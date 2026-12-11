@@ -44,9 +44,9 @@ export function renderManagePortalPage(workspace = {}) {
   <meta name="theme-color" content="${escapeHtml(accent)}" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="${escapeHtml(brand)}" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
-  <link rel="alternate icon" href="/favicon.ico?v=2" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
+  <link rel="alternate icon" href="/favicon.ico?v=3" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
   <link rel="manifest" href="/manifest.json" />
   <title>${escapeHtml(brand)} — Enquiries</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />

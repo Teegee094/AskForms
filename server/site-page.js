@@ -127,9 +127,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AskForms | Own Your Website Forms Outright ($${escapeHtml(priceAud)} Once-Off)</title>
   <meta name="description" content="Stop paying monthly subscriptions for website forms. Own a customisable pop-out form system and private Owner Portal baked directly into your website." />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
-  <link rel="alternate icon" href="/favicon.ico?v=2" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
+  <link rel="alternate icon" href="/favicon.ico?v=3" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
