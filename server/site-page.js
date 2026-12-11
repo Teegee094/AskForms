@@ -79,7 +79,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       pointer-events: none;
       animation: heroGlow 9s ease-in-out infinite;
     }
-    .hero-frame > div:not(.hero-ambient-orb) { position: relative; z-index: 2; }
+    .hero-frame > div:not(.hero-ambient-orb) { position: relative; z-index: 2; min-width: 0; max-width: 100%; }
     .hero-frame h1 {
       margin: 0 0 16px;
       font-size: clamp(32px, 3.8vw, 48px);
@@ -150,6 +150,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .hero-showcase {
       position: relative;
       z-index: 2;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
       background: rgba(255, 255, 255, 0.1);
       backdrop-filter: blur(18px);
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -160,7 +163,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 10px 12px;
       margin-bottom: 12px;
       padding: 0 4px;
       color: #ffffff;

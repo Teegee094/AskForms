@@ -1,4 +1,4 @@
-import { escapeHtml } from '../api.js?v=9';
+import { escapeHtml } from '../api.js?v=10';
 import { icons } from '../icons.js?v=7';
 import { GOOGLE_SHEETS_APPS_SCRIPT } from './catalog.js?v=2';
 
@@ -447,7 +447,7 @@ export function renderDestinationDrawer(drawerCtx = {}, formConfig = {}, workspa
       <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
     </div>
     <form id="drawer-dest-webhook-form" data-hook-idx="${hookIdx}" style="display:flex;flex-direction:column;flex:1;min-height:0;">
-      <input type="hidden" name="id" value="${escapeHtml(hook.id || '')}" />
+      <input type="hidden" name="hookId" value="${escapeHtml(hook.id || '')}" />
       <div class="drawer-body">
         <div class="toggle-row" style="padding-top:0;">
           <div>

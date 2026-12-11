@@ -21,13 +21,19 @@ const BRAND_MARK_SVG = `<svg width="24" height="24" viewBox="0 0 240 240" fill="
   <path d="M162 146L200 178L162 210" stroke="#0D9488" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
+function sanitizeBrand(name) {
+  const clean = String(name || '').trim();
+  return !clean || clean.toLowerCase() === 'centella' ? 'AskForms' : clean;
+}
+
 function wrapAdminShell({ title, bodyHtml, brandName = 'AskForms' }) {
+  const safeBrand = sanitizeBrand(brandName);
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(title)} | ${escapeHtml(brandName)}</title>
+  <title>${escapeHtml(title)} | ${escapeHtml(safeBrand)}</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
   <link rel="alternate icon" href="/favicon.ico?v=3" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
@@ -148,7 +154,7 @@ function wrapAdminShell({ title, bodyHtml, brandName = 'AskForms' }) {
 }
 
 export function renderAdminSetupPage({ workspace = {}, locked = false }) {
-  const brandName = workspace.brand_name || 'AskForms';
+  const brandName = sanitizeBrand(workspace.brand_name);
 
   if (locked) {
     return wrapAdminShell({
@@ -286,7 +292,7 @@ export function renderAdminSetupPage({ workspace = {}, locked = false }) {
 }
 
 export function renderAdminLoginPage({ workspace = {}, errorMsg = '', infoMsg = '', hostedMode = false }) {
-  const brandName = workspace.brand_name || 'AskForms';
+  const brandName = sanitizeBrand(workspace.brand_name);
   return wrapAdminShell({
     title: 'Admin Sign In',
     brandName,
@@ -348,8 +354,8 @@ export function renderAdminLoginPage({ workspace = {}, errorMsg = '', infoMsg = 
   });
 }
 
-export function renderAdminForgotPage({ workspace = {} }) {
-  const brandName = workspace.brand_name || 'AskForms';
+export function renderAdminForgotPage({ workspace = {}, emergencyResetActive = false }) {
+  const brandName = sanitizeBrand(workspace.brand_name);
   return wrapAdminShell({
     title: 'Forgot Password',
     brandName,
@@ -370,7 +376,7 @@ export function renderAdminForgotPage({ workspace = {} }) {
       </div>
       <div class="links-row">
         <a href="/admin/login">Back to Sign In</a>
-        <a href="/admin/reset">Have ADMIN_RESET_TOKEN?</a>
+        ${emergencyResetActive ? '<a href="/admin/reset">Use ADMIN_RESET_TOKEN</a>' : '<a href="/docs/password-reset">Emergency recovery docs</a>'}
       </div>
       <script>
         document.getElementById('forgot-form').addEventListener('submit', async function (e) {
@@ -404,7 +410,7 @@ export function renderAdminForgotPage({ workspace = {} }) {
 }
 
 export function renderAdminResetPage({ workspace = {}, mode = 'invalid', token = '', errorMsg = '' }) {
-  const brandName = workspace.brand_name || 'AskForms';
+  const brandName = sanitizeBrand(workspace.brand_name);
 
   if (mode === 'invalid') {
     return wrapAdminShell({

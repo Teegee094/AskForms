@@ -317,7 +317,25 @@ export const api = {
     return request('/api/channels', { method: 'PUT', body: JSON.stringify({ config }) });
   },
   testChannel: async (channelId, cfg) => {
-    if (IS_DEMO_MODE) return { ok: true, demo: true };
+    if (IS_DEMO_MODE) {
+      const def = DEMO_CHANNEL_DEFS.find((d) => d.id === channelId);
+      const data = cfg && typeof cfg === 'object' ? cfg : {};
+      if (def && Array.isArray(def.fields)) {
+        for (const f of def.fields) {
+          const val = String(data[f.key] ?? '').trim();
+          if (!val) {
+            return { ok: false, error: `Enter ${f.label} before sending a test.` };
+          }
+          if (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+            return { ok: false, error: `Enter a valid ${f.label}.` };
+          }
+          if (f.type === 'url' && !/^https?:\/\/.+/i.test(val)) {
+            return { ok: false, error: `${f.label} must start with https:// or http://.` };
+          }
+        }
+      }
+      return { ok: true, demo: true };
+    }
     return request('/api/channels/test', { method: 'POST', body: JSON.stringify({ channelId, cfg }) });
   },
   getHostedAccount: async () => (IS_DEMO_MODE ? { isHosted: false } : request('/api/hosted/account')),

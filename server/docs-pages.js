@@ -308,7 +308,7 @@ export function renderSharedSiteFooter() {
           <h4>Workspace</h4>
           <a href="/admin/login">Admin Sign In</a>
           <a href="/admin/forgot">Forgot Password</a>
-          <a href="/admin/reset">Emergency Recovery</a>
+          <a href="/docs/password-reset">Emergency Recovery</a>
         </div>
       </div>
     </footer>

@@ -1,4 +1,4 @@
-import { escapeHtml } from '../api.js?v=9';
+import { escapeHtml } from '../api.js?v=10';
 import { icons } from '../icons.js?v=7';
 
 export const LOGIC_OPERATORS = [
@@ -176,7 +176,7 @@ export function renderConditionDrawer(rule = {}, ruleIdx = -1, fields = [], page
       <div class="field-group">
         <label class="field-label" for="logic-target">Target Field</label>
         <select class="select" id="logic-target" name="target" required>
-          ${list.length ? list.map((fld) => `<option value="${escapeHtml(fld.name)}" ${fld.name === activeTarget ? 'selected' : ''}>${escapeHtml(fld.label || fld.name)} (${escapeHtml(fld.type)})</option>`).join('') : '<option value="">No fields available</option>'}
+          ${list.length ? list.map((fld) => `<option value="${escapeHtml(fld.name)}" ${fld.name === activeTarget ? 'selected' : ''}>${escapeHtml(fld.label || fld.name)} ({${escapeHtml(fld.name)}})</option>`).join('') : '<option value="">No fields available</option>'}
         </select>
       </div>
     `;
@@ -232,7 +232,7 @@ export function renderConditionDrawer(rule = {}, ruleIdx = -1, fields = [], page
         <div class="field-group">
           <label class="field-label" for="logic-if-field">If Field</label>
           <select class="select" id="logic-if-field" name="ifField" data-logic-refresh="1">
-            ${triggerCandidates.length ? triggerCandidates.map((fld) => `<option value="${escapeHtml(fld.name)}" ${fld.name === effectiveIfField ? 'selected' : ''}>${escapeHtml(fld.label || fld.name)}</option>`).join('') : '<option value="">No input fields on form</option>'}
+            ${triggerCandidates.length ? triggerCandidates.map((fld) => `<option value="${escapeHtml(fld.name)}" ${fld.name === effectiveIfField ? 'selected' : ''}>${escapeHtml(fld.label || fld.name)} ({${escapeHtml(fld.name)}})</option>`).join('') : '<option value="">No input fields on form</option>'}
           </select>
         </div>
 

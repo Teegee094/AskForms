@@ -1,10 +1,10 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=9';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=10';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
-import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=4';
-import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=3';
-import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=3';
-import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=3';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
+import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
+import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=4';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=4';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -59,6 +59,9 @@ const state = {
   previewStyle: 'hosted', // 'hosted' | 'inline' | 'drawer' | 'popover'
   builderConfig: null,
   builderPreviewHtml: '',
+  undoStack: [],
+  redoStack: [],
+  openCardMenuId: null,
   createMode: 'scratch', // 'scratch' | 'template' | 'prompt' | 'import'
   createLayout: 'classic',
   createSelectedTemplate: 'contact',
@@ -89,6 +92,53 @@ let dndState = { mode: null, fromIdx: -1, addType: null };
 
 function cloneObj(val) {
   return JSON.parse(JSON.stringify(val || {}));
+}
+
+function pushUndoSnapshot() {
+  if (!state.builderConfig) return;
+  state.undoStack.push(cloneObj(state.builderConfig));
+  if (state.undoStack.length > 40) state.undoStack.shift();
+  state.redoStack = [];
+}
+
+function applyUndo() {
+  if (!state.builderConfig || !state.undoStack.length) return;
+  state.redoStack.push(cloneObj(state.builderConfig));
+  state.builderConfig = state.undoStack.pop();
+  const fieldLen = state.builderConfig?.fields?.length || 0;
+  if (state.selectedFieldIndex >= fieldLen) state.selectedFieldIndex = fieldLen - 1;
+  state.builderPreviewHtml = '';
+  render();
+  refreshBuilderPreview(!isDemoMode());
+  showToast('Undid last change');
+}
+
+function applyRedo() {
+  if (!state.builderConfig || !state.redoStack.length) return;
+  state.undoStack.push(cloneObj(state.builderConfig));
+  state.builderConfig = state.redoStack.pop();
+  const fieldLen = state.builderConfig?.fields?.length || 0;
+  if (state.selectedFieldIndex >= fieldLen) state.selectedFieldIndex = fieldLen - 1;
+  state.builderPreviewHtml = '';
+  render();
+  refreshBuilderPreview(!isDemoMode());
+  showToast('Redid change');
+}
+
+function openStandaloneDemoForm(formId) {
+  const form =
+    (state.selectedForm && state.selectedForm.id === formId ? state.selectedForm : null) ||
+    state.forms.find((f) => f.id === formId || f.slug === formId);
+  if (!form) {
+    showToast('Form not found');
+    return;
+  }
+  const cfg = state.selectedForm && state.selectedForm.id === form.id && state.builderConfig ? state.builderConfig : form.config || {};
+  const html = buildClientPreviewDoc(form, cfg, state.workspace, { previewStyle: 'hosted' });
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function showToast(message) {
@@ -124,8 +174,11 @@ function syncSidebarClasses() {
   if (!els.app) return;
   els.app.classList.toggle('sidebar-collapsed', Boolean(state.sidebarCollapsed));
   els.app.classList.toggle('sidebar-open', Boolean(state.sidebarMobileOpen));
-  const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
-  const label = isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
+  const isMobile = window.innerWidth <= 1024;
+  const isExpanded = isMobile ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
+  const label = isMobile
+    ? isExpanded ? 'Close menu' : 'Open menu'
+    : isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
   const toggleBtn = document.getElementById('sidebar-toggle-btn');
   if (toggleBtn) {
     toggleBtn.setAttribute('aria-expanded', String(isExpanded));
@@ -199,10 +252,14 @@ function renderTopbar() {
     ? `<img src="${escapeHtml(ws.logo_url)}" alt="${escapeHtml(ws.brand_name || 'AskForms')}" class="brand-logo-img" />`
     : `${icons.brand}<span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`;
 
-  const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
+  const isMobile = window.innerWidth <= 1024;
+  const isExpanded = isMobile ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
+  const mobileLabel = isMobile
+    ? isExpanded ? 'Close menu' : 'Open menu'
+    : isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
   const leftHtml = `
     <div class="header-left">
-      <button type="button" id="sidebar-toggle-btn" class="header-icon-btn header-mobile-menu-btn ${isExpanded ? 'is-active' : ''}" data-action="toggle-sidebar" aria-label="${isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}" aria-expanded="${String(isExpanded)}" title="Toggle menu">
+      <button type="button" id="sidebar-toggle-btn" class="header-icon-btn header-mobile-menu-btn ${isExpanded ? 'is-active' : ''}" data-action="toggle-sidebar" aria-label="${mobileLabel}" aria-expanded="${String(isExpanded)}" title="Toggle menu">
         ${icons.panelLeft}
       </button>
       <button type="button" class="header-brand-btn" data-action="go-forms" title="AskForms Home">${brandHtml}</button>
@@ -221,13 +278,19 @@ function renderTopbar() {
     const f = state.selectedForm;
     const cfg = state.builderConfig || f.config || {};
     const statusState = cfg.status?.state || (f.is_active ? 'active' : 'paused');
-    const isFormActive = f.is_active !== 0 && f.is_active !== false && statusState !== 'paused';
+    const isFormActive = !f.is_archived && f.is_active !== 0 && f.is_active !== false && statusState !== 'paused';
     const isSettingsTab = ['settings', 'logic', 'destinations'].includes(state.formTab);
     const studioTabs = [
       { id: 'builder', label: 'Build', active: state.formTab === 'builder' },
       { id: 'settings', label: 'Settings', active: isSettingsTab },
       { id: 'publish', label: 'Publish', active: state.formTab === 'publish' },
     ];
+    const statusControlHtml = f.is_archived
+      ? `<span class="tag" title="Restore this form in Settings to accept submissions">Archived</span>`
+      : `<button type="button" class="status-pill-btn ${isFormActive ? 'is-active' : ''}" data-toggle-form-status="1" title="Toggle form open/paused">
+           <span class="status-pill-dot"></span>
+           <span>${statusState === 'disable_on_date' ? 'Scheduled' : statusState === 'disable_at_limit' ? 'Capped' : isFormActive ? 'Active' : 'Paused'}</span>
+         </button>`;
 
     els.topbar.innerHTML = `
       ${leftHtml}
@@ -237,10 +300,7 @@ function renderTopbar() {
           .join('')}
       </nav>
       <div class="header-right">
-        <button type="button" class="status-pill-btn ${isFormActive ? 'is-active' : ''}" data-toggle-form-status="1" title="Toggle form open/paused">
-          <span class="status-pill-dot"></span>
-          <span>${statusState === 'disable_on_date' ? 'Scheduled' : statusState === 'disable_at_limit' ? 'Capped' : isFormActive ? 'Active' : 'Paused'}</span>
-        </button>
+        ${statusControlHtml}
         <button type="button" class="btn btn-secondary btn-sm" data-action="open-design-drawer">${icons.palette} Design</button>
         <button type="button" class="btn btn-sm ${state.builderPreviewMode ? 'btn-primary' : 'btn-secondary'}" data-toggle-preview="${state.builderPreviewMode ? '0' : '1'}">${icons.eye} ${state.builderPreviewMode ? 'Exit Preview' : 'Preview'}</button>
         <button type="button" class="btn btn-primary btn-sm" data-bf-save="1">${icons.check} Save</button>
@@ -517,6 +577,11 @@ function renderFormsOverview(shouldAnimate) {
                  ? '<span class="tag tag-success">Active</span>'
                  : '<span class="tag tag-warning">Paused</span>';
 
+               const isMenuOpen = state.openCardMenuId === f.id;
+               const openActionHtml = isDemoMode()
+                 ? `<button type="button" class="btn btn-ghost btn-sm" data-open-demo-form="${escapeHtml(f.id)}" title="Open form preview">${icons.external} Open</button>`
+                 : `<a class="btn btn-ghost btn-sm" href="${escapeHtml(hostedUrl)}" target="_blank" rel="noopener" title="Open form">${icons.external} Open</a>`;
+
                return `
                  <article class="tile-card tile-card-clickable" data-select-form="${escapeHtml(f.id)}">
                    <div class="tile-head">
@@ -539,8 +604,27 @@ function renderFormsOverview(shouldAnimate) {
                      <div style="display:flex;align-items:center;gap:6px;">
                        <button type="button" class="btn btn-secondary btn-sm" data-select-form="${escapeHtml(f.id)}">Edit</button>
                        <button type="button" class="btn btn-ghost btn-sm" data-copy="${escapeHtml(hostedUrl)}" title="Copy hosted link">${icons.copy}</button>
+                       <div class="card-menu-wrap">
+                         <button type="button" class="btn btn-ghost btn-sm card-menu-trigger" data-card-menu="${escapeHtml(f.id)}" aria-label="More actions" aria-expanded="${String(isMenuOpen)}" title="More actions">&#8943;</button>
+                         ${
+                           isMenuOpen
+                             ? `<div class="card-menu-popover" role="menu">
+                                  <button type="button" class="card-menu-item" role="menuitem" data-card-action="duplicate" data-form-id="${escapeHtml(f.id)}">Duplicate</button>
+                                  <button type="button" class="card-menu-item" role="menuitem" data-card-action="rename" data-form-id="${escapeHtml(f.id)}">Rename</button>
+                                  ${
+                                    !f.is_archived
+                                      ? `<button type="button" class="card-menu-item" role="menuitem" data-card-action="toggle-active" data-form-id="${escapeHtml(f.id)}">${f.is_active ? 'Pause form' : 'Resume form'}</button>`
+                                      : ''
+                                  }
+                                  <button type="button" class="card-menu-item" role="menuitem" data-card-action="toggle-archive" data-form-id="${escapeHtml(f.id)}">${f.is_archived ? 'Restore form' : 'Archive form'}</button>
+                                  <div class="card-menu-sep"></div>
+                                  <button type="button" class="card-menu-item is-danger" role="menuitem" data-card-action="delete" data-form-id="${escapeHtml(f.id)}">Delete form</button>
+                                </div>`
+                             : ''
+                         }
+                       </div>
                      </div>
-                     <a class="btn btn-ghost btn-sm" href="${escapeHtml(hostedUrl)}" target="_blank" rel="noopener" title="Open form">${icons.external} Open</a>
+                     ${openActionHtml}
                    </div>
                  </article>
                `;
@@ -1488,7 +1572,7 @@ function renderCreateFormDrawer(presetClient = '') {
       <div class="form-grid-2">
         <div class="field-group" style="margin-bottom:0;">
           <label class="field-label" for="cf-name">Form Name</label>
-          <input class="input" id="cf-name" name="name" value="${escapeHtml(nameVal || draft?.name || 'Custom Intake Form')}" required />
+          <input class="input" id="cf-name" name="name" value="${escapeHtml(nameVal || draft?.name || '')}" placeholder="Auto-filled from prompt or enter a name" />
         </div>
         <div class="field-group" style="margin-bottom:0;">
           <label class="field-label" for="cf-client">Project / Folder</label>
@@ -1564,7 +1648,8 @@ function renderChannelDrawer(chId) {
   const ch = (state.channelsDefs || []).find((c) => c.id === chId);
   if (!ch) return '';
   const cfg = state.channelsConfig?.[chId] || {};
-  const isOn = Boolean(cfg.enabled);
+  const isNewConfig = Object.keys(cfg).length === 0;
+  const isOn = isNewConfig ? true : Boolean(cfg.enabled);
 
   return `
     <div class="drawer-header">
@@ -1841,6 +1926,9 @@ async function selectForm(formId, tab = state.formTab || 'builder') {
   state.selectedFieldIndex = -1;
   state.builderPreviewMode = false;
   state.builderPreviewHtml = '';
+  state.undoStack = [];
+  state.redoStack = [];
+  state.openCardMenuId = null;
   state.confirmDeleteFormId = null;
   state.searchOpen = false;
   state.sidebarMobileOpen = false;
@@ -1902,6 +1990,7 @@ function scheduleBuilderPreview() {
 
 function addBuilderField(type, insertAt = -1) {
   if (!state.builderConfig) return;
+  pushUndoSnapshot();
   const fields = state.builderConfig.fields || [];
   const next = buildNewField(type, fields.length + 1, fields.map((f) => f.name));
   next.name = getUniqueFieldName(next.name, fields);
@@ -2019,6 +2108,11 @@ document.addEventListener('click', async (e) => {
     updateSearchDropdownInPlace();
   }
 
+  if (state.openCardMenuId && !e.target.closest('.card-menu-wrap')) {
+    state.openCardMenuId = null;
+    render();
+  }
+
   if (e.target.id === 'drawer-backdrop' || e.target.closest('[data-action="close-drawer"]')) {
     closeDrawer();
     return;
@@ -2027,6 +2121,88 @@ document.addEventListener('click', async (e) => {
   if (e.target.id === 'sidebar-backdrop') {
     state.sidebarMobileOpen = false;
     syncSidebarClasses();
+    return;
+  }
+
+  const demoOpenBtn = e.target.closest('[data-open-demo-form]');
+  if (demoOpenBtn) {
+    e.stopPropagation();
+    openStandaloneDemoForm(demoOpenBtn.dataset.openDemoForm);
+    return;
+  }
+
+  const cardMenuBtn = e.target.closest('[data-card-menu]');
+  if (cardMenuBtn) {
+    e.stopPropagation();
+    const fid = cardMenuBtn.dataset.cardMenu;
+    state.openCardMenuId = state.openCardMenuId === fid ? null : fid;
+    render();
+    return;
+  }
+
+  const cardActBtn = e.target.closest('[data-card-action]');
+  if (cardActBtn) {
+    e.stopPropagation();
+    const act = cardActBtn.dataset.cardAction;
+    const fid = cardActBtn.dataset.formId;
+    const targetForm = state.forms.find((item) => item.id === fid);
+    state.openCardMenuId = null;
+    if (!targetForm) {
+      render();
+      return;
+    }
+    try {
+      if (act === 'duplicate') {
+        const cfgCopy = cloneObj(targetForm.config || {});
+        delete cfgCopy.slug;
+        const created = await api.createForm({
+          name: `${targetForm.name} (Copy)`,
+          client_name: targetForm.client_name || 'Website',
+          submit_label: cfgCopy.submitLabel || 'Send enquiry',
+          fields: cfgCopy.fields || targetForm.fields || [],
+          config: cfgCopy,
+        });
+        await refreshBootstrap();
+        render();
+        showToast(`Duplicated "${created?.form?.name || targetForm.name}"`);
+      } else if (act === 'rename') {
+        const nextName = window.prompt('Rename form:', targetForm.name);
+        if (nextName && nextName.trim() && nextName.trim() !== targetForm.name) {
+          await api.updateForm(targetForm.id, { name: nextName.trim() });
+          await refreshBootstrap();
+          render();
+          showToast('Form renamed');
+        } else {
+          render();
+        }
+      } else if (act === 'toggle-active') {
+        const nextActive = !targetForm.is_active;
+        const nextCfg = cloneObj(targetForm.config || {});
+        nextCfg.status = { ...(nextCfg.status || {}), state: nextActive ? 'active' : 'paused' };
+        await api.updateForm(targetForm.id, { is_active: nextActive ? 1 : 0, config: nextCfg });
+        await refreshBootstrap();
+        render();
+        showToast(nextActive ? 'Form resumed' : 'Form paused');
+      } else if (act === 'toggle-archive') {
+        const nextArchived = !targetForm.is_archived;
+        await api.updateForm(targetForm.id, { is_archived: nextArchived ? 1 : 0 });
+        await refreshBootstrap();
+        render();
+        showToast(nextArchived ? 'Form archived' : 'Form restored');
+      } else if (act === 'delete') {
+        if (window.confirm(`Delete "${targetForm.name}"? This removes the form schema and counters.`)) {
+          await api.deleteForm(targetForm.id);
+          await refreshBootstrap();
+          render();
+          showToast('Form deleted');
+        } else {
+          render();
+        }
+      }
+    } catch (err) {
+      render();
+      showToast(err.message || 'Action failed');
+    }
     return;
   }
 
@@ -2305,7 +2481,16 @@ document.addEventListener('click', async (e) => {
   const createModeBtn = e.target.closest('[data-create-mode]');
   if (createModeBtn) {
     captureCreateDrawerInputs();
-    state.createMode = createModeBtn.dataset.createMode || 'scratch';
+    const prevMode = state.createMode;
+    const nextMode = createModeBtn.dataset.createMode || 'scratch';
+    if (prevMode !== nextMode && state.drawer?.draftCreate) {
+      const currentName = String(state.drawer.draftCreate.name || '').trim();
+      const templateLabels = new Set(Object.values(FORM_TEMPLATES).map((t) => String(t.label || '').trim()));
+      if (templateLabels.has(currentName) || prevMode === 'template') {
+        state.drawer.draftCreate.name = '';
+      }
+    }
+    state.createMode = nextMode;
     renderDrawer();
     return;
   }
@@ -2396,6 +2581,16 @@ document.addEventListener('click', async (e) => {
   }
 
   // Builder Actions
+  if (e.target.closest('[data-bf-undo="1"]')) {
+    applyUndo();
+    return;
+  }
+
+  if (e.target.closest('[data-bf-redo="1"]')) {
+    applyRedo();
+    return;
+  }
+
   const addChip = e.target.closest('[data-dnd-add]');
   if (addChip) {
     addBuilderField(addChip.dataset.dndAdd);
@@ -2413,6 +2608,7 @@ document.addEventListener('click', async (e) => {
     const idx = Number(shrinkBtn.dataset.cycleShrink);
     const fld = state.builderConfig?.fields?.[idx];
     if (fld) {
+      pushUndoSnapshot();
       const order = ['full', 'half', 'third'];
       fld.shrink = order[(order.indexOf(fld.shrink || 'full') + 1) % order.length];
       state.builderPreviewHtml = '';
@@ -2428,6 +2624,7 @@ document.addEventListener('click', async (e) => {
     const idx = Number(reqBtn.dataset.bfToggleReq);
     const fld = state.builderConfig?.fields?.[idx];
     if (fld) {
+      pushUndoSnapshot();
       fld.required = !fld.required;
       state.builderPreviewHtml = '';
       render();
@@ -2443,6 +2640,7 @@ document.addEventListener('click', async (e) => {
     const fields = state.builderConfig?.fields || [];
     const fld = fields[idx];
     if (fld) {
+      pushUndoSnapshot();
       const copy = cloneObj(fld);
       copy.id = `fld_${Date.now().toString(36)}`;
       copy.name = getUniqueFieldName(`${fld.name}_copy`, fields);
@@ -2461,6 +2659,7 @@ document.addEventListener('click', async (e) => {
     const idx = Number(rmBtn.dataset.bfRemove);
     const fields = state.builderConfig?.fields || [];
     if (idx >= 0 && idx < fields.length) {
+      pushUndoSnapshot();
       fields.splice(idx, 1);
       if (state.selectedFieldIndex >= fields.length) state.selectedFieldIndex = fields.length - 1;
       if (rmBtn.dataset.closeAfter === '1') closeDrawer();
@@ -3110,6 +3309,9 @@ document.addEventListener('focusin', (e) => {
 
 document.addEventListener('submit', async (e) => {
   const formEl = e.target;
+  if (formEl && formEl.closest && formEl.closest('#app, #drawer, #modal')) {
+    e.preventDefault();
+  }
 
   if (formEl.id === 'login-form') {
     e.preventDefault();
@@ -3300,7 +3502,7 @@ document.addEventListener('submit', async (e) => {
     return;
   }
 
-  if (formEl.id === 'drawer-dest-webhook-form' && state.selectedForm) {
+  if (formEl.getAttribute('id') === 'drawer-dest-webhook-form' && state.selectedForm) {
     e.preventDefault();
     const fd = new FormData(formEl);
     const hookIdx = Number(formEl.dataset.hookIdx);
@@ -3308,7 +3510,7 @@ document.addEventListener('submit', async (e) => {
       ? state.builderConfig.destinations.webhooks
       : [];
     const nextHook = {
-      id: String(fd.get('id') || '').trim() || `wh_${Date.now().toString(36)}`,
+      id: String(fd.get('hookId') || fd.get('id') || '').trim() || `wh_${Date.now().toString(36)}`,
       label: String(fd.get('label') || 'Webhook').trim(),
       format: String(fd.get('format') || 'generic'),
       url: String(fd.get('url') || '').trim(),
@@ -3606,6 +3808,14 @@ document.addEventListener('dragend', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  const tag = (e.target?.tagName || '').toLowerCase();
+  const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && !isTyping && state.view === 'form' && state.formTab === 'builder' && !state.builderPreviewMode && !state.drawer) {
+    e.preventDefault();
+    if (e.shiftKey) applyRedo();
+    else applyUndo();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b' && state.authenticated) {
     e.preventDefault();
     if (window.innerWidth <= 1024) {
@@ -3620,12 +3830,20 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
+    if (state.openCardMenuId) {
+      state.openCardMenuId = null;
+      render();
+    }
     if (state.drawer) closeDrawer();
     if (state.searchOpen) {
       state.searchOpen = false;
       updateSearchDropdownInPlace();
     }
   }
+});
+
+window.addEventListener('resize', () => {
+  if (state.authenticated) syncSidebarClasses();
 });
 
 async function init() {

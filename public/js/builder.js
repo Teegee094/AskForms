@@ -1,4 +1,4 @@
-import { escapeHtml } from '../api.js?v=9';
+import { escapeHtml, isDemoMode } from '../api.js?v=10';
 import { icons } from '../icons.js?v=7';
 import {
   DESIGN_THEME_PRESETS,
@@ -51,93 +51,124 @@ export function buildClientPreviewDoc(form, cfg = {}, ws = {}, options = {}) {
   const cardRadius = radiusPreset === 'sharp' ? '8px' : radiusPreset === 'soft' ? '22px' : '16px';
   const inpRadius = radiusPreset === 'sharp' ? '6px' : radiusPreset === 'soft' ? '12px' : '10px';
   const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
+  const conditions = Array.isArray(cfg.conditions) ? cfg.conditions.filter((c) => c && c.enabled !== false) : [];
   const isCard = cfg.layout === 'card';
+  const reviewBeforeSubmit = Boolean(cfg.reviewBeforeSubmit);
+  const ty = cfg.thankYou || {};
   const customCss = String(design.customCss || '').replace(/<\/style/gi, '/* blocked */');
-  const brandName = ws.brand_name || 'Your Website';
+  const brandName = ws.brand_name || 'AskForms';
 
   const renderControl = (f) => {
     const span = isCard ? '12' : f.shrink === 'half' ? '6' : f.shrink === 'third' ? '4' : '12';
+    const key = escapeHtml(f.name || f.id || 'field');
     if (f.type === 'heading') {
-      return `<div class="c-12"><h3 style="margin:8px 0 2px;font-size:16px;">${escapeHtml(f.label)}</h3></div>`;
+      return `<div class="c-12 pv-field" data-field="${key}" data-type="heading"><h3 style="margin:8px 0 2px;font-size:16px;">${escapeHtml(f.label)}</h3>${f.sublabel ? `<p style="margin:2px 0 0;font-size:12.5px;color:#5f737d;">${escapeHtml(f.sublabel)}</p>` : ''}</div>`;
     }
     if (f.type === 'paragraph') {
-      return `<div class="c-12"><p style="margin:0;font-size:13px;color:#5f737d;">${escapeHtml(f.content || f.label)}</p></div>`;
+      return `<div class="c-12 pv-field" data-field="${key}" data-type="paragraph"><p style="margin:0;font-size:13px;color:#5f737d;">${escapeHtml(f.content || f.label)}</p></div>`;
     }
     if (f.type === 'divider') {
-      return `<div class="c-12"><hr style="border:0;border-top:1px solid #d8e3e8;margin:4px 0;"/></div>`;
+      return `<div class="c-12 pv-field" data-field="${key}" data-type="divider"><hr style="border:0;border-top:1px solid #d8e3e8;margin:4px 0;"/></div>`;
     }
-    const req = f.required ? ' <span style="color:#c53030;">*</span>' : '';
-    let inputHtml = `<input class="inp" type="text" placeholder="${escapeHtml(f.placeholder || f.mask || '')}" />`;
-    if (f.type === 'textarea') {
-      inputHtml = `<textarea class="inp" rows="3" placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`;
+
+    const reqMark = `<span class="req-star" style="color:#c53030;${f.required ? '' : 'display:none;'}"> *</span>`;
+    const tipHtml = f.hoverText ? ` <span class="tip-badge" title="${escapeHtml(f.hoverText)}">?</span>` : '';
+    const subHtml = f.sublabel ? `<div class="sublbl">${escapeHtml(f.sublabel)}</div>` : '';
+    const maskAttr = f.mask ? ` data-mask="${escapeHtml(f.mask)}"` : '';
+    const roAttr = f.readOnly ? ' readonly' : '';
+    const defVal = escapeHtml(f.defaultValue || '');
+
+    let inputHtml = `<input class="inp" type="text" name="${key}" value="${defVal}" placeholder="${escapeHtml(f.placeholder || f.mask || '')}"${maskAttr}${roAttr} />`;
+    if (f.type === 'email') {
+      inputHtml = `<input class="inp" type="email" name="${key}" value="${defVal}" placeholder="${escapeHtml(f.placeholder || 'alex@company.com.au')}"${roAttr} />`;
+    } else if (f.type === 'phone') {
+      inputHtml = `<input class="inp" type="tel" name="${key}" value="${defVal}" placeholder="${escapeHtml(f.placeholder || f.mask || '0412 345 678')}"${maskAttr}${roAttr} />`;
+    } else if (f.type === 'number') {
+      inputHtml = `<input class="inp" type="number" name="${key}" value="${defVal}" placeholder="${escapeHtml(f.placeholder || '')}"${roAttr} />`;
+    } else if (f.type === 'textarea') {
+      inputHtml = `<textarea class="inp" rows="3" name="${key}" placeholder="${escapeHtml(f.placeholder || '')}"${roAttr}>${defVal}</textarea>`;
     } else if (f.type === 'fullname') {
-      inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" placeholder="First name" /><input class="inp" placeholder="Last name" /></div>`;
+      inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" type="text" name="${key}_first" placeholder="First name"${roAttr} /><input class="inp" type="text" name="${key}_last" placeholder="Last name"${roAttr} /></div>`;
     } else if (f.type === 'address') {
-      inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" style="grid-column:span 2;" placeholder="Street address" /><input class="inp" placeholder="Suburb / City" /><input class="inp" placeholder="State & Postcode" /></div>`;
+      inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" style="grid-column:span 2;" name="${key}_street" placeholder="Street address"${roAttr} /><input class="inp" name="${key}_city" placeholder="Suburb / City"${roAttr} /><input class="inp" name="${key}_state" placeholder="State & Postcode"${roAttr} /></div>`;
     } else if (f.type === 'dropdown') {
-      inputHtml = `<select class="inp"><option>${escapeHtml(f.placeholder || 'Select an option...')}</option>${(f.options || []).map((o) => `<option>${escapeHtml(o)}</option>`).join('')}</select>`;
+      inputHtml = `<select class="inp" name="${key}"><option value="">${escapeHtml(f.placeholder || 'Select an option...')}</option>${(f.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('')}</select>`;
     } else if (f.type === 'radio' || f.type === 'checkbox_group') {
       const t = f.type === 'radio' ? 'radio' : 'checkbox';
       const cols = f.spreadColumns === 3 ? 'repeat(3,1fr)' : f.spreadColumns === 2 ? 'repeat(2,1fr)' : '1fr';
-      inputHtml = `<div style="display:grid;grid-template-columns:${cols};gap:6px;">${(f.options || []).map((o) => `<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;"><input type="${t}" name="${escapeHtml(f.name)}" />${escapeHtml(o)}</label>`).join('')}</div>`;
+      const opts = (f.options || []).map(
+        (o) => `<label class="choice-opt"><input type="${t}" name="${key}" value="${escapeHtml(o)}" /><span>${escapeHtml(o)}</span></label>`
+      );
+      if (f.allowOther) {
+        opts.push(
+          `<label class="choice-opt choice-other-wrap"><input type="${t}" name="${key}" value="__other__" data-other-toggle="${key}" /><span>Other:</span><input type="text" class="inp other-inp" name="${key}_other" placeholder="Please specify..." /></label>`
+        );
+      }
+      inputHtml = `<div style="display:grid;grid-template-columns:${cols};gap:6px;">${opts.join('')}</div>`;
     } else if (f.type === 'checkbox') {
-      return `<div class="c-${span}"><label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;"><input type="checkbox" />${escapeHtml(f.label)}${req}</label></div>`;
+      return `<div class="c-${span} pv-field" data-field="${key}" data-type="checkbox" data-req="${f.required ? '1' : '0'}" data-hidden-init="${f.hidden ? '1' : '0'}"><label class="choice-opt"><input type="checkbox" name="${key}" value="Yes" /><span>${escapeHtml(f.label)}${reqMark}</span></label><div class="fld-err"></div></div>`;
     } else if (f.type === 'rating') {
-      inputHtml = `<div style="display:flex;gap:6px;">${[1, 2, 3, 4, 5].map(() => `<button type="button" class="star-btn">&#9733;</button>`).join('')}</div>`;
+      inputHtml = `<div class="star-group" data-star-field="${key}"><input type="hidden" name="${key}" value="" />${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" data-star-val="${n}" aria-label="${n} stars">&#9733;</button>`).join('')}</div>`;
     } else if (f.type === 'scale') {
       const max = Math.max(3, Math.min(10, Number(f.scaleMax) || 5));
-      inputHtml = `<div><div style="display:flex;gap:5px;">${Array.from({ length: max }, (_, idx) => `<button type="button" class="scale-btn">${idx + 1}</button>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:11px;color:#5f737d;margin-top:4px;"><span>${escapeHtml(f.scaleMinLabel || 'Not at all')}</span><span>${escapeHtml(f.scaleMaxLabel || 'Extremely')}</span></div></div>`;
+      inputHtml = `<div class="scale-group" data-scale-field="${key}"><input type="hidden" name="${key}" value="" /><div style="display:flex;gap:5px;">${Array.from({ length: max }, (_, idx) => `<button type="button" class="scale-btn" data-scale-val="${idx + 1}">${idx + 1}</button>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:11px;color:#5f737d;margin-top:4px;"><span>${escapeHtml(f.scaleMinLabel || 'Not at all')}</span><span>${escapeHtml(f.scaleMaxLabel || 'Extremely')}</span></div></div>`;
     } else if (f.type === 'file') {
-      inputHtml = `<div style="border:1.5px dashed #b9cad3;border-radius:10px;padding:14px;text-align:center;font-size:12.5px;color:#5f737d;background:#f8fbfc;">Choose file (Max ${Number(f.fileMaxMb || 5)} MB)</div>`;
+      inputHtml = `<label class="file-drop"><input type="file" name="${key}" style="display:none;" ${f.fileAccept ? `accept="${escapeHtml(f.fileAccept)}"` : ''} /><span class="file-drop-lbl">Choose file (Max ${Number(f.fileMaxMb || 5)} MB)</span></label>`;
     } else if (f.type === 'signature') {
-      inputHtml = `<div style="height:70px;border:1px solid #d8e3e8;border-radius:8px;background:#fbfdfe;display:grid;place-items:center;font-size:12px;color:#5f737d;">Sign here</div>`;
+      inputHtml = `<div class="sig-wrap" data-sig-field="${key}"><input type="hidden" name="${key}" value="" /><canvas class="sig-canvas" width="560" height="120"></canvas><div class="sig-bar"><span>Draw your signature above</span><button type="button" class="sig-clear">Clear</button></div></div>`;
     } else if (f.type === 'date' || f.type === 'time') {
-      inputHtml = `<input class="inp" type="${f.type}" />`;
+      inputHtml = `<input class="inp" type="${f.type}" name="${key}" value="${defVal}"${roAttr} />`;
     }
-    return `<div class="c-${span} fld-row"><label class="lbl">${escapeHtml(f.label)}${req}</label><div class="ctrl">${inputHtml}</div></div>`;
+
+    return `<div class="c-${span} fld-row pv-field" data-field="${key}" data-type="${escapeHtml(f.type)}" data-req="${f.required ? '1' : '0'}" data-hidden-init="${f.hidden ? '1' : '0'}"><label class="lbl">${escapeHtml(f.label)}${tipHtml}${reqMark}</label><div class="ctrl">${subHtml}${inputHtml}<div class="fld-err"></div></div></div>`;
   };
 
   const visibleFields = fields.filter((f) => f.type !== 'page_break');
-  let bodyInsideCard = '';
-  if (isCard && visibleFields.length > 0) {
-    bodyInsideCard = `
-      <div class="card-progress-bar"><div class="card-progress-fill" id="pv-prog" style="width:${Math.round(100 / visibleFields.length)}%"></div></div>
-      <div id="pv-step-label" style="font-size:11.5px;color:#5f737d;font-weight:600;margin-bottom:12px;">Question 1 of ${visibleFields.length}</div>
-      ${visibleFields
-        .map((f, idx) => `<div class="pv-step" data-step="${idx}" style="${idx === 0 ? '' : 'display:none;'}"><div class="grid">${renderControl(f)}</div></div>`)
-        .join('')}
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:18px;gap:8px;">
-        <button type="button" id="pv-prev" class="btn-sec" style="visibility:hidden;">Back</button>
-        <button type="button" id="pv-next" class="btn">${visibleFields.length > 1 ? 'Next' : escapeHtml(cfg.submitLabel || 'Send enquiry')}</button>
-      </div>
-      <script>
-        (function(){
-          var idx=0, total=${visibleFields.length}, steps=document.querySelectorAll('.pv-step');
-          var prev=document.getElementById('pv-prev'), next=document.getElementById('pv-next'), lbl=document.getElementById('pv-step-label'), prog=document.getElementById('pv-prog');
-          function sync(){
-            steps.forEach(function(s,i){ s.style.display=i===idx?'':'none'; });
-            if(prev) prev.style.visibility=idx>0?'visible':'hidden';
-            if(next) next.textContent=idx<total-1?'Next':'${escapeHtml(cfg.submitLabel || 'Send enquiry').replace(/'/g, "\\'")}';
-            if(lbl) lbl.textContent='Question '+(idx+1)+' of '+total;
-            if(prog) prog.style.width=Math.round(((idx+1)/total)*100)+'%';
-          }
-          if(prev) prev.addEventListener('click',function(){ if(idx>0){ idx--; sync(); } });
-          if(next) next.addEventListener('click',function(){ if(idx<total-1){ idx++; sync(); } });
-        })();
-      </script>
-    `;
-  } else {
-    bodyInsideCard = `
-      <div class="grid">${visibleFields.map(renderControl).join('')}</div>
-      <button type="button" class="btn">${escapeHtml(cfg.submitLabel || 'Send enquiry')}</button>
-    `;
-  }
+  const runtimeMeta = JSON.stringify({
+    formName: form.name || 'Form',
+    isCard,
+    reviewBeforeSubmit,
+    submitLabel: cfg.submitLabel || 'Send enquiry',
+    thankYou: {
+      heading: ty.heading || 'Submission received',
+      body: ty.body || 'Thank you. Your submission was validated cleanly.',
+      showFillAgain: ty.showFillAgain !== false,
+    },
+    fields: visibleFields.map((f) => ({
+      name: f.name || f.id || 'field',
+      label: f.label || f.name || 'Field',
+      type: f.type,
+      required: Boolean(f.required),
+      hidden: Boolean(f.hidden),
+      validation: f.validation || {},
+    })),
+    conditions,
+  }).replace(/<\/script/gi, '<\\/script');
 
   const formCardHtml = `
-    <div class="card">
-      <h2 style="margin:0 0 4px;font-size:20px;">${escapeHtml(form.name)}</h2>
-      ${cfg.description ? `<p style="margin:0 0 16px;font-size:13px;color:#5f737d;">${escapeHtml(cfg.description)}</p>` : '<div style="height:12px;"></div>'}
-      ${bodyInsideCard}
+    <div class="card" id="pv-card">
+      <div id="pv-form-view">
+        <h2 style="margin:0 0 4px;font-size:20px;">${escapeHtml(form.name)}</h2>
+        ${cfg.description ? `<p style="margin:0 0 16px;font-size:13px;color:#5f737d;">${escapeHtml(cfg.description)}</p>` : '<div style="height:12px;"></div>'}
+        ${isCard ? `<div class="card-progress-bar"><div class="card-progress-fill" id="pv-prog" style="width:10%"></div></div><div id="pv-step-label" style="font-size:11.5px;color:#5f737d;font-weight:600;margin-bottom:12px;"></div>` : ''}
+        <form id="pv-form" novalidate>
+          <div class="grid" id="pv-grid">${visibleFields.map(renderControl).join('')}</div>
+          <div id="pv-review-box" style="display:none;margin-top:12px;"></div>
+          <div id="pv-form-err" class="form-err" style="display:none;"></div>
+          <div class="pv-actions">
+            <button type="button" id="pv-prev" class="btn-sec" style="display:none;">Back</button>
+            <button type="button" id="pv-next" class="btn" style="display:none;">Next</button>
+            <button type="submit" id="pv-submit" class="btn">${escapeHtml(cfg.submitLabel || 'Send enquiry')}</button>
+          </div>
+        </form>
+      </div>
+      <div id="pv-thanks-view" style="display:none;text-align:center;padding:18px 8px;">
+        <div class="ty-badge">&#10003;</div>
+        <h2 id="pv-ty-heading" style="margin:0 0 8px;font-size:21px;"></h2>
+        <p id="pv-ty-body" style="margin:0 auto 14px;max-width:440px;font-size:13.5px;color:#5f737d;line-height:1.55;"></p>
+        <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#eef4f6;color:#3e525c;font-size:11.5px;font-weight:600;margin-bottom:16px;">Interactive Preview · Validated locally (zero data stored)</div>
+        <div><button type="button" id="pv-reset-btn" class="btn-sec">Submit another response</button></div>
+      </div>
     </div>
   `;
 
@@ -211,6 +242,417 @@ export function buildClientPreviewDoc(form, cfg = {}, ws = {}, options = {}) {
   const inpBg = inputStyle === 'filled' ? '#f4f7f9' : inputStyle === 'underline' ? 'transparent' : '#ffffff';
   const inpBorder = inputStyle === 'underline' ? 'border:0;border-bottom:1.5px solid #c5d4dc;border-radius:0;' : `border:1px solid #d8e3e8;border-radius:${inpRadius};`;
 
+  const runtimeScript = `
+    (function(){
+      var CFG = ${runtimeMeta};
+      var form = document.getElementById('pv-form');
+      if (!form) return;
+      var fieldEls = Array.prototype.slice.call(form.querySelectorAll('.pv-field'));
+      var prevBtn = document.getElementById('pv-prev');
+      var nextBtn = document.getElementById('pv-next');
+      var submitBtn = document.getElementById('pv-submit');
+      var stepLbl = document.getElementById('pv-step-label');
+      var progBar = document.getElementById('pv-prog');
+      var formErr = document.getElementById('pv-form-err');
+      var reviewBox = document.getElementById('pv-review-box');
+      var formView = document.getElementById('pv-form-view');
+      var thanksView = document.getElementById('pv-thanks-view');
+      var resetBtn = document.getElementById('pv-reset-btn');
+      var stepIdx = 0;
+      var inReview = false;
+      var fieldMap = {};
+      CFG.fields.forEach(function(f){ fieldMap[f.name] = f; });
+
+      var showTargets = {};
+      CFG.conditions.forEach(function(c){
+        if (c.action === 'show' && c.target) showTargets[c.target] = true;
+      });
+
+      function getFieldVal(name) {
+        var f = fieldMap[name];
+        if (!f) return '';
+        if (f.type === 'fullname') {
+          var a = (form.querySelector('[name="' + name + '_first"]') || {}).value || '';
+          var b = (form.querySelector('[name="' + name + '_last"]') || {}).value || '';
+          return (a.trim() + ' ' + b.trim()).trim();
+        }
+        if (f.type === 'address') {
+          var s = (form.querySelector('[name="' + name + '_street"]') || {}).value || '';
+          var c = (form.querySelector('[name="' + name + '_city"]') || {}).value || '';
+          var st = (form.querySelector('[name="' + name + '_state"]') || {}).value || '';
+          return [s.trim(), c.trim(), st.trim()].filter(Boolean).join(', ');
+        }
+        if (f.type === 'radio') {
+          var ch = form.querySelector('input[type="radio"][name="' + name + '"]:checked');
+          if (!ch) return '';
+          if (ch.value === '__other__') {
+            var ov = (form.querySelector('[name="' + name + '_other"]') || {}).value || '';
+            return ov.trim() || 'Other';
+          }
+          return ch.value;
+        }
+        if (f.type === 'checkbox_group') {
+          var vals = [];
+          form.querySelectorAll('input[type="checkbox"][name="' + name + '"]:checked').forEach(function(el){
+            if (el.value === '__other__') {
+              var ov = (form.querySelector('[name="' + name + '_other"]') || {}).value || '';
+              vals.push(ov.trim() || 'Other');
+            } else vals.push(el.value);
+          });
+          return vals.join(', ');
+        }
+        if (f.type === 'checkbox') {
+          var cb = form.querySelector('input[type="checkbox"][name="' + name + '"]');
+          return cb && cb.checked ? 'Yes' : '';
+        }
+        if (f.type === 'file') {
+          var fi = form.querySelector('input[type="file"][name="' + name + '"]');
+          return fi && fi.files && fi.files[0] ? fi.files[0].name : '';
+        }
+        var el = form.querySelector('[name="' + name + '"]');
+        return el ? String(el.value || '').trim() : '';
+      }
+
+      function matchCond(c) {
+        var actual = getFieldVal(c.ifField).toLowerCase();
+        var expected = String(c.value || '').trim().toLowerCase();
+        switch (c.operator) {
+          case 'equals': return actual === expected;
+          case 'not_equals': return actual !== expected;
+          case 'contains': return expected !== '' && actual.indexOf(expected) !== -1;
+          case 'not_contains': return expected === '' || actual.indexOf(expected) === -1;
+          case 'empty': return actual === '';
+          case 'not_empty': return actual !== '';
+          case 'gt': return Number(actual) > Number(expected);
+          case 'lt': return Number(actual) < Number(expected);
+          default: return false;
+        }
+      }
+
+      function evalLogic() {
+        var hiddenMap = {};
+        var reqMap = {};
+        CFG.fields.forEach(function(f){
+          hiddenMap[f.name] = Boolean(f.hidden || showTargets[f.name]);
+          reqMap[f.name] = Boolean(f.required);
+        });
+        var tyOverride = '';
+        CFG.conditions.forEach(function(c){
+          if (!matchCond(c)) return;
+          if (c.action === 'show' && c.target) hiddenMap[c.target] = false;
+          else if (c.action === 'hide' && c.target) hiddenMap[c.target] = true;
+          else if (c.action === 'require' && c.target) reqMap[c.target] = true;
+          else if (c.action === 'unrequire' && c.target) reqMap[c.target] = false;
+          else if (c.action === 'thank_you' && c.target) tyOverride = c.target;
+        });
+
+        fieldEls.forEach(function(el){
+          var n = el.dataset.field;
+          var isHid = Boolean(hiddenMap[n]);
+          el.dataset.logicHidden = isHid ? '1' : '0';
+          el.dataset.dynReq = reqMap[n] ? '1' : '0';
+          var star = el.querySelector('.req-star');
+          if (star) star.style.display = reqMap[n] ? '' : 'none';
+          if (!CFG.isCard) {
+            el.style.display = isHid ? 'none' : '';
+          }
+        });
+        return { hiddenMap: hiddenMap, reqMap: reqMap, tyOverride: tyOverride };
+      }
+
+      function getVisibleSteps() {
+        return fieldEls.filter(function(el){ return el.dataset.logicHidden !== '1'; });
+      }
+
+      function syncCardView() {
+        if (!CFG.isCard) {
+          if (prevBtn) prevBtn.style.display = inReview ? '' : 'none';
+          if (nextBtn) nextBtn.style.display = 'none';
+          if (submitBtn) {
+            submitBtn.style.display = '';
+            submitBtn.textContent = inReview ? 'Confirm & Submit' : (CFG.reviewBeforeSubmit ? 'Review Answers' : CFG.submitLabel);
+          }
+          return;
+        }
+        var vis = getVisibleSteps();
+        if (vis.length === 0) return;
+        if (stepIdx >= vis.length) stepIdx = vis.length - 1;
+        if (stepIdx < 0) stepIdx = 0;
+        fieldEls.forEach(function(el){ el.style.display = 'none'; });
+        if (!inReview) {
+          vis[stepIdx].style.display = '';
+        }
+        if (stepLbl) stepLbl.textContent = inReview ? 'Review your answers' : ('Question ' + (stepIdx + 1) + ' of ' + vis.length);
+        if (progBar) progBar.style.width = (inReview ? 100 : Math.round(((stepIdx + 1) / vis.length) * 100)) + '%';
+        if (prevBtn) prevBtn.style.display = (stepIdx > 0 || inReview) ? '' : 'none';
+        var isLast = stepIdx >= vis.length - 1;
+        if (nextBtn) nextBtn.style.display = (!isLast && !inReview) ? '' : 'none';
+        if (submitBtn) {
+          submitBtn.style.display = (isLast || inReview) ? '' : 'none';
+          submitBtn.textContent = inReview ? 'Confirm & Submit' : (CFG.reviewBeforeSubmit ? 'Review Answers' : CFG.submitLabel);
+        }
+      }
+
+      function validateFieldEl(el) {
+        var errBox = el.querySelector('.fld-err');
+        if (errBox) errBox.textContent = '';
+        el.classList.remove('has-err');
+        if (el.dataset.logicHidden === '1') return true;
+        var type = el.dataset.type;
+        if (type === 'heading' || type === 'paragraph' || type === 'divider') return true;
+        var n = el.dataset.field;
+        var f = fieldMap[n] || {};
+        var req = el.dataset.dynReq === '1';
+        var val = getFieldVal(n);
+        var msg = '';
+        if (req && !val) {
+          msg = (f.label || 'This field') + ' is required.';
+        } else if (val) {
+          var preset = (f.validation && f.validation.preset) || (type === 'email' ? 'email' : 'none');
+          if ((type === 'email' || preset === 'email') && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(val)) {
+            msg = 'Enter a valid email address.';
+          } else if (preset === 'numeric' && !/^[0-9.\\-]+$/.test(val.replace(/\\s+/g, ''))) {
+            msg = 'Enter numbers only.';
+          } else if (preset === 'alphanumeric' && !/^[a-zA-Z0-9\\s]+$/.test(val)) {
+            msg = 'Use letters and numbers only.';
+          } else if (preset === 'url' && !/^https?:\\/\\/.+/.test(val)) {
+            msg = 'Enter a valid URL starting with http:// or https://.';
+          } else if (f.validation && f.validation.pattern) {
+            try { if (!(new RegExp(f.validation.pattern)).test(val)) msg = 'Format does not match expected pattern.'; } catch (e) {}
+          }
+          if (!msg && f.validation && f.validation.minLength && val.length < Number(f.validation.minLength)) {
+            msg = 'Minimum ' + f.validation.minLength + ' characters required.';
+          }
+          if (!msg && f.validation && f.validation.maxLength && val.length > Number(f.validation.maxLength)) {
+            msg = 'Maximum ' + f.validation.maxLength + ' characters allowed.';
+          }
+          if (!msg && type === 'number') {
+            var num = Number(val);
+            if (f.validation && f.validation.min !== null && f.validation.min !== undefined && f.validation.min !== '' && num < Number(f.validation.min)) msg = 'Minimum value is ' + f.validation.min + '.';
+            if (f.validation && f.validation.max !== null && f.validation.max !== undefined && f.validation.max !== '' && num > Number(f.validation.max)) msg = 'Maximum value is ' + f.validation.max + '.';
+          }
+        }
+        if (msg) {
+          if (errBox) errBox.textContent = msg;
+          el.classList.add('has-err');
+          return false;
+        }
+        return true;
+      }
+
+      function renderReview() {
+        var rows = [];
+        fieldEls.forEach(function(el){
+          if (el.dataset.logicHidden === '1') return;
+          var t = el.dataset.type;
+          if (t === 'heading' || t === 'paragraph' || t === 'divider') return;
+          var n = el.dataset.field;
+          var f = fieldMap[n] || {};
+          var val = getFieldVal(n);
+          rows.push('<div class="rev-row"><span class="rev-k">' + (f.label || n) + '</span><span class="rev-v">' + (val ? val.replace(/</g, '&lt;') : '<em>Not provided</em>') + '</span></div>');
+        });
+        reviewBox.innerHTML = '<div class="rev-box"><div style="font-weight:700;font-size:14px;margin-bottom:8px;">Review your answers</div>' + rows.join('') + '</div>';
+      }
+
+      // Interactive Stars
+      form.querySelectorAll('.star-group').forEach(function(grp){
+        var inp = grp.querySelector('input[type="hidden"]');
+        var btns = grp.querySelectorAll('.star-btn');
+        btns.forEach(function(btn){
+          btn.addEventListener('click', function(){
+            var v = Number(btn.dataset.starVal || 0);
+            inp.value = String(v);
+            btns.forEach(function(b){ b.classList.toggle('is-on', Number(b.dataset.starVal) <= v); });
+            evalLogic();
+            syncCardView();
+          });
+        });
+      });
+
+      // Interactive Scale
+      form.querySelectorAll('.scale-group').forEach(function(grp){
+        var inp = grp.querySelector('input[type="hidden"]');
+        var btns = grp.querySelectorAll('.scale-btn');
+        btns.forEach(function(btn){
+          btn.addEventListener('click', function(){
+            var v = btn.dataset.scaleVal || '';
+            inp.value = v;
+            btns.forEach(function(b){ b.classList.toggle('is-on', b.dataset.scaleVal === v); });
+            evalLogic();
+            syncCardView();
+          });
+        });
+      });
+
+      // Interactive File Label
+      form.querySelectorAll('.file-drop input[type="file"]').forEach(function(fi){
+        fi.addEventListener('change', function(){
+          var lbl = fi.parentElement.querySelector('.file-drop-lbl');
+          if (lbl) lbl.textContent = fi.files && fi.files[0] ? ('Selected: ' + fi.files[0].name) : 'Choose file';
+        });
+      });
+
+      // Interactive Signature Canvas
+      form.querySelectorAll('.sig-wrap').forEach(function(wrap){
+        var canvas = wrap.querySelector('canvas');
+        var hidden = wrap.querySelector('input[type="hidden"]');
+        var clearBtn = wrap.querySelector('.sig-clear');
+        if (!canvas || !canvas.getContext) return;
+        var ctx = canvas.getContext('2d');
+        ctx.strokeStyle = '#14383e';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        var drawing = false;
+        function pos(ev) {
+          var r = canvas.getBoundingClientRect();
+          var cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+          var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+          return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) };
+        }
+        function start(ev) {
+          drawing = true;
+          var p = pos(ev);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + 0.5, p.y + 0.5);
+          ctx.stroke();
+          hidden.value = 'signed';
+          if (ev.cancelable) ev.preventDefault();
+        }
+        function move(ev) {
+          if (!drawing) return;
+          var p = pos(ev);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+          if (ev.cancelable) ev.preventDefault();
+        }
+        function end() {
+          if (!drawing) return;
+          drawing = false;
+          try { hidden.value = canvas.toDataURL('image/png'); } catch (e) { hidden.value = 'signed'; }
+        }
+        canvas.addEventListener('pointerdown', start);
+        canvas.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        if (clearBtn) {
+          clearBtn.addEventListener('click', function(){
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            hidden.value = '';
+          });
+        }
+      });
+
+      // Input Masks (@ letter, # digit, * alnum)
+      form.querySelectorAll('[data-mask]').forEach(function(inp){
+        var mask = inp.dataset.mask || '';
+        if (!mask) return;
+        inp.addEventListener('input', function(){
+          var raw = inp.value.replace(/[^a-zA-Z0-9]/g, '');
+          var out = '', ri = 0;
+          for (var i = 0; i < mask.length && ri < raw.length; i++) {
+            var m = mask[i], ch = raw[ri];
+            if (m === '#') { if (/[0-9]/.test(ch)) { out += ch; ri++; } else { ri++; i--; } }
+            else if (m === '@') { if (/[a-zA-Z]/.test(ch)) { out += ch; ri++; } else { ri++; i--; } }
+            else if (m === '*') { out += ch; ri++; }
+            else { out += m; }
+          }
+          inp.value = out;
+        });
+      });
+
+      // Other write-in auto-check
+      form.querySelectorAll('.other-inp').forEach(function(oi){
+        oi.addEventListener('focus', function(){
+          var cb = oi.parentElement.querySelector('input[data-other-toggle]');
+          if (cb) { cb.checked = true; evalLogic(); syncCardView(); }
+        });
+      });
+
+      form.addEventListener('input', function(){ evalLogic(); syncCardView(); });
+      form.addEventListener('change', function(){ evalLogic(); syncCardView(); });
+
+      if (prevBtn) {
+        prevBtn.addEventListener('click', function(){
+          if (inReview) {
+            inReview = false;
+            reviewBox.style.display = 'none';
+            document.getElementById('pv-grid').style.display = '';
+            syncCardView();
+            return;
+          }
+          if (stepIdx > 0) { stepIdx--; syncCardView(); }
+        });
+      }
+
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function(){
+          var vis = getVisibleSteps();
+          if (vis[stepIdx] && !validateFieldEl(vis[stepIdx])) return;
+          if (stepIdx < vis.length - 1) { stepIdx++; syncCardView(); }
+        });
+      }
+
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        if (formErr) { formErr.style.display = 'none'; formErr.textContent = ''; }
+        var stateRes = evalLogic();
+        var allValid = true;
+        fieldEls.forEach(function(el){
+          if (!validateFieldEl(el)) allValid = false;
+        });
+        if (!allValid) {
+          if (formErr) { formErr.style.display = ''; formErr.textContent = 'Please fix the highlighted fields before continuing.'; }
+          return;
+        }
+        if (CFG.reviewBeforeSubmit && !inReview) {
+          inReview = true;
+          renderReview();
+          document.getElementById('pv-grid').style.display = 'none';
+          reviewBox.style.display = '';
+          syncCardView();
+          return;
+        }
+        var subId = 'prev_' + Math.random().toString(36).slice(2, 8);
+        function subTokens(str) {
+          return String(str || '').replace(/\\{([a-zA-Z0-9_]+)\\}/g, function(_, k){
+            if (k === 'form_name') return CFG.formName;
+            if (k === 'submission_id') return subId;
+            return getFieldVal(k) || '';
+          });
+        }
+        document.getElementById('pv-ty-heading').textContent = subTokens(CFG.thankYou.heading);
+        document.getElementById('pv-ty-body').textContent = subTokens(stateRes.tyOverride || CFG.thankYou.body);
+        if (resetBtn) resetBtn.style.display = CFG.thankYou.showFillAgain ? '' : 'none';
+        formView.style.display = 'none';
+        thanksView.style.display = '';
+      });
+
+      if (resetBtn) {
+        resetBtn.addEventListener('click', function(){
+          form.reset();
+          form.querySelectorAll('.sig-wrap').forEach(function(w){
+            var c = w.querySelector('canvas');
+            if (c && c.getContext) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+            var h = w.querySelector('input[type="hidden"]');
+            if (h) h.value = '';
+          });
+          form.querySelectorAll('.star-btn.is-on, .scale-btn.is-on').forEach(function(b){ b.classList.remove('is-on'); });
+          inReview = false;
+          stepIdx = 0;
+          reviewBox.style.display = 'none';
+          document.getElementById('pv-grid').style.display = '';
+          thanksView.style.display = 'none';
+          formView.style.display = '';
+          evalLogic();
+          syncCardView();
+        });
+      }
+
+      evalLogic();
+      syncCardView();
+    })();
+  `;
+
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     *{box-sizing:border-box}
     body{margin:0;padding:${previewStyle === 'hosted' ? '24px 18px' : '0'};font-family:Inter,system-ui,sans-serif;background:${previewStyle === 'hosted' ? escapeHtml(bg) : '#f8fafc'};color:#14383e;min-height:100vh}
@@ -219,11 +661,33 @@ export function buildClientPreviewDoc(form, cfg = {}, ws = {}, options = {}) {
     .c-12{grid-column:span 12}.c-6{grid-column:span 6}.c-4{grid-column:span 4}
     ${isLeft ? '.fld-row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:start}.lbl{padding-top:8px;margin-bottom:0!important}' : ''}
     .lbl{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px}
-    .inp{width:100%;padding:9px 11px;${inpBorder}font:inherit;font-size:13px;background:${inpBg};color:#14383e}
-    .star-btn{width:34px;height:34px;border-radius:8px;border:1px solid #d8e3e8;background:#fff;color:#d97706;font-size:16px;cursor:pointer}
-    .scale-btn{flex:1;height:32px;border-radius:8px;border:1px solid #d8e3e8;background:#fff;color:#14383e;font-weight:600;font-size:12.5px;cursor:pointer}
-    .btn{margin-top:16px;padding:10px 22px;border:0;border-radius:999px;background:${escapeHtml(accent)};color:${escapeHtml(accentText)};font-weight:600;font-size:13px;cursor:pointer}
-    .btn-sec{margin-top:16px;padding:9px 18px;border:1px solid #d8e3e8;border-radius:999px;background:#fff;color:#14383e;font-weight:600;font-size:13px;cursor:pointer}
+    .sublbl{font-size:11.5px;color:#5f737d;margin:-2px 0 6px}
+    .tip-badge{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:999px;background:#e4edf1;color:#14383e;font-size:10px;font-weight:700;cursor:help}
+    .inp{width:100%;padding:9px 11px;${inpBorder}font:inherit;font-size:13px;background:${inpBg};color:#14383e;outline:none}
+    .inp:focus{border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.14)}
+    .has-err .inp,.has-err .sig-canvas{border-color:#c53030}
+    .fld-err{font-size:11.5px;color:#c53030;margin-top:4px;font-weight:500}
+    .form-err{margin-top:12px;padding:9px 12px;border-radius:10px;background:#fff5f5;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;font-weight:600}
+    .choice-opt{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;cursor:pointer;background:#fff}
+    .choice-other-wrap .other-inp{flex:1;min-width:100px;padding:4px 8px;font-size:12.5px}
+    .star-group{display:flex;gap:6px}
+    .star-btn{width:36px;height:36px;border-radius:8px;border:1px solid #d8e3e8;background:#fff;color:#cbd5e1;font-size:18px;cursor:pointer}
+    .star-btn.is-on{color:#d97706;border-color:#f59e0b;background:#fffbeb}
+    .scale-btn{flex:1;height:34px;border-radius:8px;border:1px solid #d8e3e8;background:#fff;color:#14383e;font-weight:600;font-size:12.5px;cursor:pointer}
+    .scale-btn.is-on{background:${escapeHtml(accent)};color:${escapeHtml(accentText)};border-color:${escapeHtml(accent)}}
+    .file-drop{display:block;border:1.5px dashed #b9cad3;border-radius:10px;padding:14px;text-align:center;font-size:12.5px;color:#5f737d;background:#f8fbfc;cursor:pointer}
+    .sig-wrap{border:1px solid #d8e3e8;border-radius:10px;overflow:hidden;background:#fbfdfe}
+    .sig-canvas{width:100%;height:110px;display:block;touch-action:none;cursor:crosshair}
+    .sig-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;border-top:1px solid #e4edf1;font-size:11.5px;color:#5f737d;background:#fff}
+    .sig-clear{border:0;background:transparent;color:#0f766e;font:inherit;font-weight:600;cursor:pointer}
+    .pv-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}
+    .btn{padding:10px 22px;border:0;border-radius:999px;background:${escapeHtml(accent)};color:${escapeHtml(accentText)};font-weight:600;font-size:13px;cursor:pointer}
+    .btn-sec{padding:9px 18px;border:1px solid #d8e3e8;border-radius:999px;background:#fff;color:#14383e;font-weight:600;font-size:13px;cursor:pointer}
+    .rev-box{border:1px solid #d8e3e8;border-radius:12px;padding:14px;background:#f8fbfc}
+    .rev-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #e4edf1;font-size:13px}
+    .rev-row:last-child{border-bottom:0}
+    .rev-k{font-weight:600;color:#3e525c}.rev-v{color:#14383e;text-align:right}
+    .ty-badge{width:46px;height:46px;border-radius:999px;background:#d6f3ef;color:#0f766e;display:inline-grid;place-items:center;font-size:22px;font-weight:700;margin-bottom:12px}
     .card-progress-bar{height:4px;background:#e4edf1;border-radius:999px;overflow:hidden;margin-bottom:10px}
     .card-progress-fill{height:100%;background:${escapeHtml(accent)};transition:width .2s ease}
     .host-page{min-height:100vh;background:#f8fafc}
@@ -253,7 +717,7 @@ export function buildClientPreviewDoc(form, cfg = {}, ws = {}, options = {}) {
     .host-launcher-pill{padding:10px 18px;border-radius:999px;background:${escapeHtml(accent)};color:${escapeHtml(accentText)};font-size:13px;font-weight:700;box-shadow:0 10px 24px rgba(14,42,47,.24)}
     @media(max-width:520px){.c-6,.c-4{grid-column:span 12}.fld-row{grid-template-columns:1fr}.host-skel-grid{grid-template-columns:1fr}}
     ${customCss}
-  </style></head><body>${stageHtml}</body></html>`;
+  </style></head><body>${stageHtml}<script>${runtimeScript}</script></body></html>`;
 }
 
 function renderWysiwygMockBody(f, accent) {
@@ -424,7 +888,11 @@ export function renderBuilderTab(form, state) {
               <button type="button" class="preview-style-btn ${previewDevice === 'tablet' ? 'active' : ''}" data-preview-device="tablet" title="Tablet">${icons.tablet}</button>
               <button type="button" class="preview-style-btn ${previewDevice === 'mobile' ? 'active' : ''}" data-preview-device="mobile" title="Mobile">${icons.mobile}</button>
             </div>
-            <a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(cfg.slug || form.slug || form.id)}" target="_blank" rel="noopener noreferrer">${icons.external} Live URL</a>
+            ${
+              isDemoMode()
+                ? `<button type="button" class="btn btn-secondary btn-sm" data-open-demo-form="${escapeHtml(form.id)}">${icons.external} Live URL</button>`
+                : `<a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(cfg.slug || form.slug || form.id)}" target="_blank" rel="noopener noreferrer">${icons.external} Live URL</a>`
+            }
             <button type="button" class="btn btn-primary btn-sm" data-toggle-preview="0">Back to Editor</button>
           </div>
         </div>
@@ -476,6 +944,9 @@ export function renderBuilderTab(form, state) {
     })
     .join('');
 
+  const canUndo = Array.isArray(state.undoStack) && state.undoStack.length > 0;
+  const canRedo = Array.isArray(state.redoStack) && state.redoStack.length > 0;
+
   return `
     <section class="wysiwyg-stage">
       <div class="wysiwyg-stage-bar">
@@ -488,6 +959,10 @@ export function renderBuilderTab(form, state) {
           ${isCard ? '<span class="tag tag-accent">One question per card</span>' : `<span class="tag">${pageNumber} page${pageNumber > 1 ? 's' : ''}</span>`}
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="preview-style-pills" role="group" aria-label="History">
+            <button type="button" class="preview-style-btn" data-bf-undo="1" title="Undo (Ctrl+Z)" ${canUndo ? '' : 'disabled'}>Undo</button>
+            <button type="button" class="preview-style-btn" data-bf-redo="1" title="Redo (Ctrl+Shift+Z)" ${canRedo ? '' : 'disabled'}>Redo</button>
+          </div>
           <button type="button" class="btn btn-secondary btn-sm" data-add-page-break="1">${icons.scissors} + Add New Page</button>
         </div>
       </div>
@@ -673,6 +1148,8 @@ export function renderFieldDrawer(fields, drawerCtx) {
     }
   } else if (activeTab === 'advanced') {
     const v = field.validation || {};
+    const isTextLike = ['text', 'textarea', 'email', 'phone'].includes(field.type);
+    const isNumeric = field.type === 'number';
     bodyHtml = `
       <div class="field-group">
         <label class="field-label" for="fd-name">Unique Field Key (URL Prefill &amp; Email Token)</label>
@@ -682,34 +1159,31 @@ export function renderFieldDrawer(fields, drawerCtx) {
         </div>
         <div class="field-hint">Prefill URL parameter: <code>?${escapeHtml(field.name)}=value</code></div>
       </div>
-      <div class="field-group">
-        <label class="field-label" for="fd-placeholder-adv">Placeholder</label>
-        <input class="input" id="fd-placeholder-adv" name="placeholder" value="${escapeHtml(field.placeholder || '')}" />
-      </div>
-      <div class="field-group">
-        <label class="field-label" for="fd-default-adv">Default Value</label>
-        <input class="input" id="fd-default-adv" name="defaultValue" value="${escapeHtml(field.defaultValue || '')}" />
-      </div>
-      <div class="field-group">
-        <label class="field-label" for="fd-preset">Validation Format</label>
-        <select class="select" id="fd-preset" name="preset">
-          ${VALIDATION_PRESETS.map((p) => `<option value="${p.id}" ${(v.preset || 'none') === p.id ? 'selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
-        </select>
-      </div>
-      <div class="field-group">
-        <label class="field-label" for="fd-pattern">Custom Regex Pattern</label>
-        <input class="input mono" id="fd-pattern" name="pattern" value="${escapeHtml(v.pattern || '')}" placeholder="e.g. ^INV-[0-9]{4}$" />
-      </div>
       ${
-        field.type === 'number'
+        isTextLike
+          ? `<div class="field-group">
+               <label class="field-label" for="fd-preset">Validation Format</label>
+               <select class="select" id="fd-preset" name="preset">
+                 ${VALIDATION_PRESETS.map((p) => `<option value="${p.id}" ${(v.preset || 'none') === p.id ? 'selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
+               </select>
+             </div>
+             <div class="field-group">
+               <label class="field-label" for="fd-pattern">Custom Regex Pattern</label>
+               <input class="input mono" id="fd-pattern" name="pattern" value="${escapeHtml(v.pattern || '')}" placeholder="e.g. ^INV-[0-9]{4}$" />
+             </div>
+             <div class="form-grid-2">
+               <div class="field-group"><label class="field-label" for="fd-minlen">Min Length</label><input class="input" id="fd-minlen" name="minLength" type="number" min="0" value="${v.minLength ?? ''}" /></div>
+               <div class="field-group"><label class="field-label" for="fd-maxlen">Max Length</label><input class="input" id="fd-maxlen" name="maxLength" type="number" min="1" value="${v.maxLength ?? ''}" /></div>
+             </div>`
+          : ''
+      }
+      ${
+        isNumeric
           ? `<div class="form-grid-2">
                <div class="field-group"><label class="field-label" for="fd-min">Minimum Value</label><input class="input" id="fd-min" name="min" type="number" value="${v.min ?? ''}" /></div>
                <div class="field-group"><label class="field-label" for="fd-max">Maximum Value</label><input class="input" id="fd-max" name="max" type="number" value="${v.max ?? ''}" /></div>
              </div>`
-          : `<div class="form-grid-2">
-               <div class="field-group"><label class="field-label" for="fd-minlen">Min Length</label><input class="input" id="fd-minlen" name="minLength" type="number" min="0" value="${v.minLength ?? ''}" /></div>
-               <div class="field-group"><label class="field-label" for="fd-maxlen">Max Length</label><input class="input" id="fd-maxlen" name="maxLength" type="number" min="1" value="${v.maxLength ?? ''}" /></div>
-             </div>`
+          : ''
       }
     `;
   }

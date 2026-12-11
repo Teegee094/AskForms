@@ -1,5 +1,6 @@
-import { escapeHtml } from '../api.js?v=9';
+import { escapeHtml, isDemoMode } from '../api.js?v=10';
 import { icons } from '../icons.js?v=7';
+import { generateQrSvg } from './qr.js?v=1';
 
 export const PUBLISH_NAV_ITEMS = [
   { id: 'share', label: 'Quick Share', icon: 'link' },
@@ -63,10 +64,17 @@ export function renderPublishTab(form, state) {
     snippet = `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="popover" async></script>`;
   }
 
-  const qrSvgUrl = `/api/forms/${encodeURIComponent(form.id)}/qr.svg?url=${encodeURIComponent(shareUrlWithPrefill)}`;
+  const demo = isDemoMode();
+  const qrSvgUrl = demo
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(generateQrSvg(shareUrlWithPrefill, { size: 240 }))}`
+    : `/api/forms/${encodeURIComponent(form.id)}/qr.svg?url=${encodeURIComponent(shareUrlWithPrefill)}`;
+  const qrDownloadHref = demo ? qrSvgUrl : `${qrSvgUrl}&download=1`;
 
   let mainPanelHtml = '';
   if (subTab === 'share') {
+    const openLinkHtml = demo
+      ? `<button type="button" class="btn btn-secondary btn-sm" data-open-demo-form="${escapeHtml(form.id)}">${icons.external} Open</button>`
+      : `<a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(slug)}" target="_blank" rel="noopener noreferrer">${icons.external} Open</a>`;
     mainPanelHtml = `
       <div style="display:flex;flex-direction:column;gap:20px;">
         <section class="card card-padded">
@@ -75,7 +83,7 @@ export function renderPublishTab(form, state) {
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;">
             <input class="input mono" type="text" readonly value="${escapeHtml(directUrl)}" style="background:var(--surface-canvas);" />
             <button type="button" class="btn btn-primary btn-sm" data-copy-text="${escapeHtml(directUrl)}">${icons.copy} Copy Link</button>
-            <a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(slug)}" target="_blank" rel="noopener noreferrer">${icons.external} Open</a>
+            ${openLinkHtml}
           </div>
           <form id="publish-slug-form" style="display:flex;gap:8px;align-items:center;padding-top:14px;border-top:1px solid var(--border-subtle);">
             <span style="font-size:13px;color:var(--ink-muted);white-space:nowrap;">${escapeHtml(baseUrl)}/f/</span>
@@ -169,7 +177,7 @@ export function renderPublishTab(form, state) {
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
             <button type="button" class="btn btn-primary btn-sm" data-download-qr-png="${escapeHtml(slug)}">${icons.download} Download PNG</button>
-            <a class="btn btn-secondary btn-sm" href="${escapeHtml(qrSvgUrl)}&download=1" download="${escapeHtml(slug)}-qr.svg">${icons.download} Download Vector SVG</a>
+            <a class="btn btn-secondary btn-sm" href="${escapeHtml(qrDownloadHref)}" download="${escapeHtml(slug)}-qr.svg">${icons.download} Download Vector SVG</a>
             <span class="mono" style="font-size:12px;color:var(--ink-muted);max-width:340px;word-break:break-all;">${escapeHtml(shareUrlWithPrefill)}</span>
           </div>
         </div>

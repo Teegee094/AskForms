@@ -287,8 +287,10 @@ async function getWorkspace(db, reqOrigin = '', env = {}) {
     map.setup_completed === 'true' ||
     Boolean(String(map.admin_password_hash || '').trim());
 
+  const rawBrand = String(map.brand_name || '').trim();
+  const safeBrand = !rawBrand || rawBrand.toLowerCase() === 'centella' ? 'AskForms' : rawBrand;
   return {
-    brand_name: map.brand_name || 'AskForms',
+    brand_name: safeBrand,
     website_url: map.website_url || 'https://askforms.app',
     support_email: map.support_email || '',
     license_holder: license.isLicensed ? license.holder : (map.license_holder || 'Self-Hosted'),
@@ -553,7 +555,7 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/admin/forgot' && method === 'GET') {
-    return htmlResp(200, renderAdminForgotPage({ workspace: await getWorkspace(db, '', env) }));
+    return htmlResp(200, renderAdminForgotPage({ workspace: await getWorkspace(db, '', env), emergencyResetActive: isEmergencyResetActive(env) }));
   }
 
   if (pathname === '/admin/reset' && method === 'GET') {
