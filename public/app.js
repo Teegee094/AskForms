@@ -1,20 +1,26 @@
 import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=9';
-import { icons } from './icons.js?v=6';
+import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
-import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderFieldDrawer } from './js/builder.js?v=2';
-import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=2';
-import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=2';
-import { defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=2';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=3';
+import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=3';
+import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=3';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=3';
+
+const SETTINGS_NAV_ITEMS = [
+  { id: 'general', label: 'General & Status', icon: 'sliders' },
+  { id: 'emails', label: 'Emails', icon: 'mail' },
+  { id: 'conditions', label: 'Conditions', icon: 'logic' },
+  { id: 'integrations', label: 'Integrations', icon: 'webhook' },
+  { id: 'thankyou', label: 'Thank You Page', icon: 'checkCircle' },
+  { id: 'security', label: 'Security & Lifecycle', icon: 'shield' },
+];
 
 const els = {
   app: document.getElementById('app'),
-  brandLockup: document.getElementById('brand-lockup'),
   topbar: document.getElementById('topbar'),
   sidebarBackdrop: document.getElementById('sidebar-backdrop'),
   sidebar: document.getElementById('sidebar'),
-  sidebarRailToggle: document.getElementById('sidebar-rail-toggle'),
   emergencyResetBanner: document.getElementById('emergency-reset-banner'),
-  subTabBar: document.getElementById('sub-tab-bar'),
   content: document.getElementById('content'),
   drawerBackdrop: document.getElementById('drawer-backdrop'),
   drawer: document.getElementById('drawer'),
@@ -117,20 +123,13 @@ function syncSidebarClasses() {
   if (!els.app) return;
   els.app.classList.toggle('sidebar-collapsed', Boolean(state.sidebarCollapsed));
   els.app.classList.toggle('sidebar-open', Boolean(state.sidebarMobileOpen));
-  if (els.sidebarRailToggle) {
-    els.sidebarRailToggle.setAttribute('aria-expanded', String(!state.sidebarCollapsed));
-    els.sidebarRailToggle.setAttribute('aria-label', state.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
+  const toggleBtn = document.getElementById('sidebar-toggle-btn');
+  if (toggleBtn) {
+    const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
+    toggleBtn.setAttribute('aria-expanded', String(isExpanded));
+    toggleBtn.setAttribute('aria-label', isExpanded ? 'Collapse sidebar' : 'Expand sidebar');
+    toggleBtn.classList.toggle('is-active', isExpanded);
   }
-}
-
-function renderBrandLockup() {
-  if (!els.brandLockup) return;
-  const ws = state.workspace || {};
-  if (ws.logo_url && state.sidebarCollapsed) {
-    els.brandLockup.innerHTML = `<img src="${escapeHtml(ws.logo_url)}" alt="${escapeHtml(ws.brand_name || 'AskForms')}" class="brand-logo-img" />`;
-    return;
-  }
-  els.brandLockup.innerHTML = `${icons.brand}<span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`;
 }
 
 function renderSearchDropdownHtml() {
@@ -177,19 +176,29 @@ function updateSearchDropdownInPlace() {
 }
 
 function renderTopbar() {
+  const isStudio = state.view === 'form' && Boolean(state.selectedForm);
+  els.topbar.classList.toggle('is-studio', isStudio);
+
   let screenTitle = 'Forms';
-  if (state.view === 'form' && state.selectedForm) screenTitle = state.selectedForm.name;
-  else if (state.view === 'channels' || state.view === 'workspace') screenTitle = 'Settings';
+  if (isStudio) screenTitle = state.selectedForm.name;
+  else if (state.view === 'channels') screenTitle = 'Alert Channels';
+  else if (state.view === 'workspace') screenTitle = 'Brand & Hosting';
   else if (state.view === 'partner') screenTitle = 'Partner Clients';
 
-  const isFormsActive = state.view === 'forms' || state.view === 'form';
-  const isSettingsActive = state.view === 'channels' || state.view === 'workspace';
-  const isPartnerActive = state.view === 'partner';
-  const showPartner = isPartnerUser();
-  const impersonating = Boolean(state.workspace?.license?.impersonating);
+  const ws = state.workspace || {};
+  const impersonating = Boolean(ws.license?.impersonating);
+  const brandHtml = ws.logo_url
+    ? `<img src="${escapeHtml(ws.logo_url)}" alt="${escapeHtml(ws.brand_name || 'AskForms')}" class="brand-logo-img" />`
+    : `${icons.brand}<span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`;
 
-  els.topbar.innerHTML = `
+  const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
+  const leftHtml = `
     <div class="header-left">
+      <button type="button" class="header-brand-btn" data-action="go-forms" title="AskForms Home">${brandHtml}</button>
+      <button type="button" id="sidebar-toggle-btn" class="header-icon-btn ${isExpanded ? 'is-active' : ''}" data-action="toggle-sidebar" aria-label="${isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}" aria-expanded="${String(isExpanded)}" title="Toggle sidebar (Ctrl+B)">
+        ${icons.panelLeft}
+      </button>
+      <span class="header-divider" aria-hidden="true"></span>
       <h1 class="header-screen-title">${escapeHtml(screenTitle)}</h1>
       ${isDemoMode() ? '<span class="tag tag-accent">Demo</span>' : ''}
       ${
@@ -198,7 +207,42 @@ function renderTopbar() {
           : ''
       }
     </div>
+  `;
 
+  if (isStudio) {
+    const f = state.selectedForm;
+    const cfg = state.builderConfig || f.config || {};
+    const statusState = cfg.status?.state || (f.is_active ? 'active' : 'paused');
+    const isFormActive = f.is_active !== 0 && f.is_active !== false && statusState !== 'paused';
+    const isSettingsTab = ['settings', 'logic', 'destinations'].includes(state.formTab);
+    const studioTabs = [
+      { id: 'builder', label: 'Build', active: state.formTab === 'builder' },
+      { id: 'settings', label: 'Settings', active: isSettingsTab },
+      { id: 'publish', label: 'Publish', active: state.formTab === 'publish' },
+    ];
+
+    els.topbar.innerHTML = `
+      ${leftHtml}
+      <nav class="header-studio-tabs" aria-label="Form studio navigation">
+        ${studioTabs
+          .map((t) => `<button type="button" class="header-studio-tab ${t.active ? 'active' : ''}" data-form-tab="${t.id}">${t.label}</button>`)
+          .join('')}
+      </nav>
+      <div class="header-right">
+        <button type="button" class="status-pill-btn ${isFormActive ? 'is-active' : ''}" data-toggle-form-status="1" title="Toggle form open/paused">
+          <span class="status-pill-dot"></span>
+          <span>${statusState === 'disable_on_date' ? 'Scheduled' : statusState === 'disable_at_limit' ? 'Capped' : isFormActive ? 'Active' : 'Paused'}</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="open-design-drawer">${icons.palette} Design</button>
+        <button type="button" class="btn btn-sm ${state.builderPreviewMode ? 'btn-primary' : 'btn-secondary'}" data-toggle-preview="${state.builderPreviewMode ? '0' : '1'}">${icons.eye} ${state.builderPreviewMode ? 'Exit Preview' : 'Preview'}</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bf-save="1">${icons.check} Save</button>
+      </div>
+    `;
+    return;
+  }
+
+  els.topbar.innerHTML = `
+    ${leftHtml}
     <div class="header-center">
       <span class="header-search-icon">${icons.search}</span>
       <input
@@ -212,13 +256,7 @@ function renderTopbar() {
       />
       ${renderSearchDropdownHtml()}
     </div>
-
     <div class="header-right">
-      <nav class="header-nav" aria-label="Primary navigation">
-        <button type="button" class="header-nav-link ${isFormsActive ? 'active' : ''}" data-nav="forms">Forms</button>
-        <button type="button" class="header-nav-link ${isSettingsActive ? 'active' : ''}" data-nav="channels">Settings</button>
-        ${showPartner ? `<button type="button" class="header-nav-link ${isPartnerActive ? 'active' : ''}" data-nav="partner">Partner</button>` : ''}
-      </nav>
       <button type="button" class="icon-circle-btn quick-add" data-action="open-create-drawer" title="New form" aria-label="New form">
         ${icons.plus}
       </button>
@@ -232,8 +270,81 @@ function renderTopbar() {
 }
 
 function renderSidebar() {
+  const modeLabel = isDemoMode()
+    ? 'Demo Workspace'
+    : state.hostedMode
+    ? 'Hosted Workspace'
+    : 'Self-Hosted Edge';
+  const footerHtml = `<div class="sidebar-footer"><span class="form-dot"></span><span>${modeLabel}</span></div>`;
+
+  if (state.view === 'form' && state.selectedForm) {
+    const f = state.selectedForm;
+    const cfg = state.builderConfig || f.config || {};
+    const activeForms = state.forms.filter((item) => !item.is_archived);
+    const switcherHtml =
+      activeForms.length > 1
+        ? `<select id="sidebar-form-switcher" class="sidebar-form-select" aria-label="Switch form">
+             ${activeForms
+               .map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === f.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`)
+               .join('')}
+           </select>`
+        : '';
+
+    const studioTopHtml = `
+      <div class="sidebar-studio-top">
+        <button type="button" class="sidebar-back-btn" data-action="go-forms">
+          ${icons.arrowLeft}
+          <span>All Forms</span>
+        </button>
+        ${switcherHtml}
+      </div>
+    `;
+
+    let bodyHtml = '';
+    if (state.formTab === 'builder') {
+      bodyHtml = renderElementsSidebarHtml(cfg, state);
+    } else if (state.formTab === 'publish') {
+      const subTab = state.publishSubTab || 'share';
+      bodyHtml = `
+        <div class="sidebar-nav-groups">
+          <div class="sidebar-section-label">Publish</div>
+          ${PUBLISH_NAV_ITEMS.map(
+            (item) => `
+              <button type="button" class="sidebar-nav-btn ${subTab === item.id ? 'active' : ''}" data-publish-subtab="${item.id}">
+                ${icons[item.icon] || icons.link}
+                <span>${escapeHtml(item.label)}</span>
+              </button>`
+          ).join('')}
+        </div>
+      `;
+    } else {
+      const activeSub =
+        state.formTab === 'logic'
+          ? 'conditions'
+          : state.formTab === 'destinations'
+          ? 'integrations'
+          : state.settingsSubTab || 'general';
+      bodyHtml = `
+        <div class="sidebar-nav-groups">
+          <div class="sidebar-section-label">Form Settings</div>
+          ${SETTINGS_NAV_ITEMS.map(
+            (item) => `
+              <button type="button" class="sidebar-nav-btn ${activeSub === item.id ? 'active' : ''}" data-settings-subtab="${item.id}">
+                ${icons[item.icon] || icons.sliders}
+                <span>${escapeHtml(item.label)}</span>
+              </button>`
+          ).join('')}
+        </div>
+      `;
+    }
+
+    els.sidebar.innerHTML = `<div class="sidebar-inner">${studioTopHtml}${bodyHtml}${footerHtml}</div>`;
+    return;
+  }
+
   const isForms = state.view === 'forms';
-  const isSettings = state.view === 'channels' || state.view === 'workspace';
+  const isChannels = state.view === 'channels';
+  const isWorkspace = state.view === 'workspace';
   const isPartner = state.view === 'partner';
   const showPartner = isPartnerUser();
 
@@ -247,7 +358,7 @@ function renderSidebar() {
 
   const treeHtml =
     groupsMap.size === 0
-      ? `<div style="padding:12px 6px;font-size:12.5px;color:rgba(230,255,250,0.65);">No active forms yet.</div>`
+      ? `<div style="padding:10px 12px;font-size:12.5px;color:var(--ink-muted);">No active forms yet.</div>`
       : Array.from(groupsMap.entries())
           .map(([project, items]) => {
             const isCollapsed = state.collapsedProjects.has(project);
@@ -283,98 +394,24 @@ function renderSidebar() {
 
   els.sidebar.innerHTML = `
     <div class="sidebar-inner">
-      <div class="sidebar-brand-top"></div>
-
-      <div class="sidebar-mobile-nav">
-        <button type="button" class="sidebar-nav-btn ${isForms ? 'active' : ''}" data-nav="forms">${icons.forms} <span>Forms</span></button>
-        <button type="button" class="sidebar-nav-btn ${isSettings ? 'active' : ''}" data-nav="channels">${icons.gear} <span>Settings</span></button>
-        ${showPartner ? `<button type="button" class="sidebar-nav-btn ${isPartner ? 'active' : ''}" data-nav="partner">${icons.shield} <span>Partner</span></button>` : ''}
-      </div>
-
       <div class="sidebar-nav-groups">
+        <div class="sidebar-section-label">Workspace</div>
         <button type="button" class="sidebar-nav-btn ${isForms ? 'active' : ''}" data-nav="forms">${icons.forms} <span>All Forms</span></button>
-        <button type="button" class="sidebar-nav-btn ${isSettings ? 'active' : ''}" data-nav="channels">${icons.gear} <span>Workspace Settings</span></button>
+        <button type="button" class="sidebar-nav-btn ${isChannels ? 'active' : ''}" data-nav="channels">${icons.bell} <span>Alert Channels</span></button>
+        <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace">${icons.palette} <span>Brand &amp; Hosting</span></button>
         ${showPartner ? `<button type="button" class="sidebar-nav-btn ${isPartner ? 'active' : ''}" data-nav="partner">${icons.shield} <span>Partner Clients</span></button>` : ''}
       </div>
 
       <div class="sidebar-divider"></div>
 
+      <div class="sidebar-nav-groups" style="padding-top:0;">
+        <div class="sidebar-section-label">Projects</div>
+      </div>
       <div class="sidebar-tree">${treeHtml}</div>
 
-      <div class="sidebar-footer">
-        Zero-storage edge pass-through
-      </div>
+      ${footerHtml}
     </div>
   `;
-}
-
-function renderSubTabBar() {
-  if (state.view === 'form' && state.selectedForm) {
-    const f = state.selectedForm;
-    const cfg = state.builderConfig || f.config || {};
-    const statusState = cfg.status?.state || (f.is_active ? 'active' : 'paused');
-    const isFormActive = f.is_active !== 0 && f.is_active !== false && statusState !== 'paused';
-    const isSettingsTab = ['settings', 'logic', 'destinations'].includes(state.formTab);
-    const tabs = [
-      { id: 'builder', label: 'Build', active: state.formTab === 'builder' },
-      { id: 'settings', label: 'Settings', active: isSettingsTab },
-      { id: 'publish', label: 'Publish', active: state.formTab === 'publish' },
-    ];
-    els.subTabBar.classList.remove('hidden');
-    els.subTabBar.innerHTML = `
-      <div class="sub-tab-bar-inner">
-        <div class="studio-bar-wrap">
-          <nav class="underline-tabs studio-bar-tabs" aria-label="Form studio navigation">
-            ${tabs
-              .map(
-                (t) =>
-                  `<button type="button" class="underline-tab ${t.active ? 'active' : ''}" data-form-tab="${t.id}">${t.label}</button>`
-              )
-              .join('')}
-          </nav>
-          <div class="studio-bar-actions" style="padding:6px 0;">
-            <button type="button" class="status-pill-btn ${isFormActive ? 'is-active' : ''}" data-toggle-form-status="1" title="Toggle form open/paused">
-              <span class="status-pill-dot"></span>
-              <span>${statusState === 'disable_on_date' ? 'Scheduled' : statusState === 'disable_at_limit' ? 'Capped' : isFormActive ? 'Active' : 'Paused'}</span>
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" data-action="open-design-drawer">${icons.palette} Design</button>
-            <button type="button" class="btn btn-sm ${state.builderPreviewMode ? 'btn-primary' : 'btn-secondary'}" data-toggle-preview="${state.builderPreviewMode ? '0' : '1'}">${icons.eye} ${state.builderPreviewMode ? 'Exit Preview' : 'Preview'}</button>
-            <button type="button" class="btn btn-primary btn-sm" data-bf-save="1">${icons.check} Save</button>
-          </div>
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  if (state.view === 'channels' || state.view === 'workspace') {
-    const ws = state.workspace || {};
-    els.subTabBar.classList.remove('hidden');
-    els.subTabBar.innerHTML = `
-      <div class="sub-tab-bar-inner">
-        <nav class="underline-tabs" aria-label="Settings sections">
-          <button type="button" class="underline-tab ${state.view === 'channels' ? 'active' : ''}" data-nav="channels">Alert Channels</button>
-          <button type="button" class="underline-tab ${state.view === 'workspace' ? 'active' : ''}" data-nav="workspace">Brand &amp; Hosting</button>
-        </nav>
-        <div class="toolbar-group" style="padding:6px 0;">
-          ${
-            state.view === 'channels'
-              ? `<button type="button" class="btn btn-primary btn-sm" data-action="save-channels">${icons.check} Save Changes</button>`
-              : `<button type="button" class="btn btn-secondary btn-sm" data-action="export-brand-kit">${icons.download} Export Brand Kit</button>
-                 <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                   Import Brand Kit
-                   <input type="file" id="import-brand-input" accept="application/json,.json" style="display:none;" />
-                 </label>`
-          }
-          ${ws.license?.isLicensed && !isDemoMode() ? `<span class="tag tag-success">${escapeHtml(ws.license.licensedDomain)}</span>` : ''}
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  els.subTabBar.classList.add('hidden');
-  els.subTabBar.innerHTML = '';
 }
 
 function wrapContent(innerHtml, shouldAnimate) {
@@ -638,15 +675,6 @@ function renderSplitSettingsWorkspace(f, st) {
   const inputFields = (cfg.fields || []).filter((fld) => !['heading', 'paragraph', 'divider', 'page_break'].includes(fld.type));
   const tyTokens = ['name', 'email', ...inputFields.map((fld) => fld.name).filter((n) => n !== 'name' && n !== 'email')].slice(0, 6);
 
-  const navItems = [
-    { id: 'general', label: 'General & Status' },
-    { id: 'emails', label: 'Emails' },
-    { id: 'conditions', label: 'Conditions' },
-    { id: 'integrations', label: 'Integrations' },
-    { id: 'thankyou', label: 'Thank You Page' },
-    { id: 'security', label: 'Security & Lifecycle' },
-  ];
-
   let mainHtml = '';
   if (activeSub === 'general') {
     mainHtml = `
@@ -848,18 +876,13 @@ function renderSplitSettingsWorkspace(f, st) {
   }
 
   return `
-    <div class="studio-split-layout">
-      <nav class="studio-split-rail" aria-label="Form Settings Sections">
-        ${navItems
-          .map(
-            (item) => `
-          <button type="button" class="split-nav-btn ${activeSub === item.id ? 'active' : ''}" data-settings-subtab="${item.id}">
-            <span>${escapeHtml(item.label)}</span>
-          </button>`
-          )
-          .join('')}
-      </nav>
-      <div class="studio-split-main">${mainHtml}</div>
+    <div class="studio-panel-container">
+      <div class="studio-collapsed-nav" role="tablist" aria-label="Form Settings Sections">
+        ${SETTINGS_NAV_ITEMS.map(
+          (item) => `<button type="button" class="filter-pill ${activeSub === item.id ? 'active' : ''}" data-settings-subtab="${item.id}">${escapeHtml(item.label)}</button>`
+        ).join('')}
+      </div>
+      ${mainHtml}
     </div>
   `;
 }
@@ -969,7 +992,23 @@ function renderWorkspaceView(shouldAnimate) {
     { hex: '#f8fafc', label: 'Slate Mist' },
   ];
 
+  const toolbarHtml = `
+    <div class="toolbar-row">
+      <div class="toolbar-group">
+        ${ws.license?.isLicensed && !demo ? `<span class="tag tag-success">${escapeHtml(ws.license.licensedDomain)}</span>` : '<span style="font-size:13px;color:var(--ink-muted);">Workspace branding, custom domains, and mail defaults.</span>'}
+      </div>
+      <div class="toolbar-group">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="export-brand-kit">${icons.download} Export Brand Kit</button>
+        <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+          Import Brand Kit
+          <input type="file" id="import-brand-input" accept="application/json,.json" style="display:none;" />
+        </label>
+      </div>
+    </div>
+  `;
+
   const html = `
+    ${toolbarHtml}
     <form id="workspace-settings-form" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(290px,0.8fr);gap:24px;align-items:start;">
       <div style="display:flex;flex-direction:column;gap:20px;">
         <section class="card card-padded">
@@ -1172,7 +1211,7 @@ function renderWorkspaceView(shouldAnimate) {
         </div>
       </div>
 
-      <div style="position:sticky;top:92px;">
+      <div style="position:sticky;top:84px;">
         <div class="card" style="overflow:hidden;">
           <div id="brand-preview-head" style="padding:16px 20px;background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:space-between;gap:10px;">
             <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:700;">
@@ -1273,12 +1312,9 @@ function renderPartnerClientsView(shouldAnimate) {
 }
 
 function renderLoginScreen(errorMessage = '') {
-  els.brandLockup?.classList.add('hidden');
   els.sidebar.classList.add('hidden');
-  els.sidebarRailToggle?.classList.add('hidden');
   els.emergencyResetBanner?.classList.add('hidden');
   els.topbar.classList.add('hidden');
-  els.subTabBar.classList.add('hidden');
   els.content.style.padding = '0';
 
   els.content.innerHTML = `
@@ -1934,18 +1970,14 @@ function render() {
   const shouldAnimate = routeKey !== lastRouteKey;
   lastRouteKey = routeKey;
 
-  els.brandLockup?.classList.remove('hidden');
   els.sidebar.classList.remove('hidden');
-  els.sidebarRailToggle?.classList.remove('hidden');
   els.topbar.classList.remove('hidden');
   els.content.style.padding = '';
-  syncSidebarClasses();
 
-  renderBrandLockup();
   renderTopbar();
+  syncSidebarClasses();
   renderSidebar();
   renderEmergencyBanner();
-  renderSubTabBar();
 
   if (state.view === 'forms') renderFormsOverview(shouldAnimate);
   else if (state.view === 'form') renderFormWorkspace(shouldAnimate);
@@ -2000,7 +2032,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (action === 'toggle-sidebar') {
-      if (window.innerWidth <= 1120) {
+      if (window.innerWidth <= 1024) {
         state.sidebarMobileOpen = !state.sidebarMobileOpen;
       } else {
         state.sidebarCollapsed = !state.sidebarCollapsed;
@@ -2009,7 +2041,6 @@ document.addEventListener('click', async (e) => {
         } catch {}
       }
       syncSidebarClasses();
-      renderBrandLockup();
       return;
     }
     if (action === 'open-create-drawer') {
@@ -2189,6 +2220,7 @@ document.addEventListener('click', async (e) => {
   if (setSubBtn) {
     state.formTab = 'settings';
     state.settingsSubTab = setSubBtn.dataset.settingsSubtab || 'general';
+    state.sidebarMobileOpen = false;
     closeDrawer();
     render();
     return;
@@ -2198,6 +2230,7 @@ document.addEventListener('click', async (e) => {
   if (pubSubBtn) {
     state.formTab = 'publish';
     state.publishSubTab = pubSubBtn.dataset.publishSubtab || 'share';
+    state.sidebarMobileOpen = false;
     render();
     return;
   }
@@ -2827,6 +2860,11 @@ document.addEventListener('click', async (e) => {
 // EVENTS: CHANGE / INPUT / SUBMIT / DRAG & DROP / KEYBOARD
 // ============================================================
 document.addEventListener('change', async (e) => {
+  if (e.target.id === 'sidebar-form-switcher' && e.target.value) {
+    await selectForm(e.target.value, state.formTab || 'builder');
+    return;
+  }
+
   if (e.target.id === 'forms-project-filter') {
     state.projectFilter = e.target.value;
     render();
@@ -3537,6 +3575,19 @@ document.addEventListener('dragend', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b' && state.authenticated) {
+    e.preventDefault();
+    if (window.innerWidth <= 1024) {
+      state.sidebarMobileOpen = !state.sidebarMobileOpen;
+    } else {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      try {
+        localStorage.setItem('askforms_sidebar_collapsed', state.sidebarCollapsed ? '1' : '0');
+      } catch {}
+    }
+    syncSidebarClasses();
+    return;
+  }
   if (e.key === 'Escape') {
     if (state.drawer) closeDrawer();
     if (state.searchOpen) {

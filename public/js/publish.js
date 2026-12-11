@@ -1,5 +1,12 @@
 import { escapeHtml } from '../api.js?v=9';
-import { icons } from '../icons.js?v=6';
+import { icons } from '../icons.js?v=7';
+
+export const PUBLISH_NAV_ITEMS = [
+  { id: 'share', label: 'Quick Share', icon: 'link' },
+  { id: 'embed', label: 'Embed on Website', icon: 'code' },
+  { id: 'prefill', label: 'URL Prefill', icon: 'sliders' },
+  { id: 'qr', label: 'QR Code', icon: 'qr' },
+];
 
 export const EMBED_MODES = [
   { id: 'inline', label: 'Inline Embed', desc: 'Responsive iframe inside any webpage container' },
@@ -57,13 +64,6 @@ export function renderPublishTab(form, state) {
   }
 
   const qrSvgUrl = `/api/forms/${encodeURIComponent(form.id)}/qr.svg?url=${encodeURIComponent(shareUrlWithPrefill)}`;
-
-  const navItems = [
-    { id: 'share', label: 'Quick Share' },
-    { id: 'embed', label: 'Embed on Website' },
-    { id: 'prefill', label: 'URL Prefill' },
-    { id: 'qr', label: 'QR Code' },
-  ];
 
   let mainPanelHtml = '';
   if (subTab === 'share') {
@@ -178,18 +178,13 @@ export function renderPublishTab(form, state) {
   }
 
   return `
-    <div class="studio-split-layout">
-      <nav class="studio-split-rail" aria-label="Publish Sections">
-        ${navItems
-          .map(
-            (item) => `
-          <button type="button" class="split-nav-btn ${subTab === item.id ? 'active' : ''}" data-publish-subtab="${item.id}">
-            <span>${escapeHtml(item.label)}</span>
-          </button>`
-          )
-          .join('')}
-      </nav>
-      <div class="studio-split-main">${mainPanelHtml}</div>
+    <div class="studio-panel-container">
+      <div class="studio-collapsed-nav" role="tablist" aria-label="Publish Sections">
+        ${PUBLISH_NAV_ITEMS.map(
+          (item) => `<button type="button" class="filter-pill ${subTab === item.id ? 'active' : ''}" data-publish-subtab="${item.id}">${escapeHtml(item.label)}</button>`
+        ).join('')}
+      </div>
+      ${mainPanelHtml}
     </div>
   `;
 }

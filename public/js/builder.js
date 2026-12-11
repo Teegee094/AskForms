@@ -1,5 +1,5 @@
 import { escapeHtml } from '../api.js?v=9';
-import { icons } from '../icons.js?v=6';
+import { icons } from '../icons.js?v=7';
 import {
   DESIGN_THEME_PRESETS,
   FIELD_TYPE_LABELS,
@@ -194,13 +194,61 @@ function renderWysiwygMockBody(f, accent) {
   return `${labelRow}${ctrl}`;
 }
 
+export function renderElementsSidebarHtml(cfg = {}, state = {}) {
+  const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
+  const searchQ = String(state.elementSearch || '').trim().toLowerCase();
+  const filteredGroups = PALETTE_GROUPS.map((grp) => {
+    const items = grp.items.filter(
+      (item) => !searchQ || item.label.toLowerCase().includes(searchQ) || item.type.toLowerCase().includes(searchQ)
+    );
+    return { ...grp, items };
+  }).filter((grp) => grp.items.length > 0);
+
+  return `
+    <div class="sidebar-elements-wrap">
+      <div class="elements-rail-head">
+        <h2 class="elements-rail-title">Form Elements</h2>
+        <span class="tag">${fields.length} on canvas</span>
+      </div>
+      <div class="elements-search">
+        <span class="elements-search-icon">${icons.search}</span>
+        <input id="elements-search-input" type="search" value="${escapeHtml(state.elementSearch || '')}" placeholder="Search elements..." autocomplete="off" />
+      </div>
+      <div id="elements-palette-body">
+        ${
+          filteredGroups.length
+            ? filteredGroups
+                .map(
+                  (grp) => `
+                  <div class="elements-group">
+                    <div class="elements-group-title">${escapeHtml(grp.label)}</div>
+                    <div class="elements-list">
+                      ${grp.items
+                        .map(
+                          (item) => `
+                          <button type="button" class="element-item" draggable="true" data-dnd-add="${item.type}">
+                            <span class="element-item-ico">${iconForFieldType(item.type)}</span>
+                            <span>${escapeHtml(item.label)}</span>
+                          </button>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>`
+                )
+                .join('')
+            : '<div style="padding:12px;text-align:center;font-size:12.5px;color:var(--ink-muted);">No matching elements</div>'
+        }
+      </div>
+    </div>
+  `;
+}
+
 export function renderBuilderTab(form, state) {
   const cfg = state.builderConfig || form.config || {};
   const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
   const design = cfg.design || {};
   const isCard = cfg.layout === 'card';
   const selectedIdx = Number.isInteger(state.selectedFieldIndex) ? state.selectedFieldIndex : -1;
-  const searchQ = String(state.elementSearch || '').trim().toLowerCase();
   const previewMode = Boolean(state.builderPreviewMode);
   const previewDevice = state.previewDevice || 'desktop';
   const paperSurface = design.surfaceColor || state.workspace?.surface_color || '#ffffff';
@@ -228,13 +276,6 @@ export function renderBuilderTab(form, state) {
       </div>
     `;
   }
-
-  const filteredGroups = PALETTE_GROUPS.map((grp) => {
-    const items = grp.items.filter(
-      (item) => !searchQ || item.label.toLowerCase().includes(searchQ) || item.type.toLowerCase().includes(searchQ)
-    );
-    return { ...grp, items };
-  }).filter((grp) => grp.items.length > 0);
 
   let pageNumber = 1;
   const fieldBlocksHtml = fields
@@ -276,87 +317,49 @@ export function renderBuilderTab(form, state) {
     .join('');
 
   return `
-    <div class="studio-build-layout">
-      <aside class="elements-rail" aria-label="Form Elements">
-        <div class="elements-rail-head">
-          <h2 class="elements-rail-title">Form Elements</h2>
-          <span class="tag">${fields.length} on canvas</span>
+    <section class="wysiwyg-stage">
+      <div class="wysiwyg-stage-bar">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm collapsed-only-btn" data-action="toggle-sidebar">${icons.plus} Elements</button>
+          <div class="seg-control cols-2" style="width:210px;">
+            <button type="button" class="seg-btn ${!isCard ? 'active' : ''}" data-set-layout="classic">Classic Form</button>
+            <button type="button" class="seg-btn ${isCard ? 'active' : ''}" data-set-layout="card">Card Flow</button>
+          </div>
+          ${isCard ? '<span class="tag tag-accent">One question per card</span>' : `<span class="tag">${pageNumber} page${pageNumber > 1 ? 's' : ''}</span>`}
         </div>
-        <div class="elements-search">
-          <span class="elements-search-icon">${icons.search}</span>
-          <input id="elements-search-input" type="search" value="${escapeHtml(state.elementSearch || '')}" placeholder="Search elements..." autocomplete="off" />
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" data-add-page-break="1">${icons.scissors} + Add New Page</button>
         </div>
-        <div id="elements-palette-body">
+      </div>
+
+      <div class="wysiwyg-paper" style="--paper-surface:${escapeHtml(paperSurface)};--paper-accent:${escapeHtml(paperAccent)};--paper-accent-text:${escapeHtml(paperAccentText)};">
+        <div class="wysiwyg-header">
+          <input class="wysiwyg-title-input" id="bf-form-title" value="${escapeHtml(form.name || '')}" placeholder="Form heading..." aria-label="Form title" />
+          <input class="wysiwyg-desc-input" id="bf-description" value="${escapeHtml(cfg.description || '')}" placeholder="Add optional subtitle or instructions..." aria-label="Form description" />
+        </div>
+
+        <div class="wysiwyg-grid" id="dnd-canvas-grid">
           ${
-            filteredGroups.length
-              ? filteredGroups
-                  .map(
-                    (grp) => `
-                    <div class="elements-group">
-                      <div class="elements-group-title">${escapeHtml(grp.label)}</div>
-                      <div class="elements-list">
-                        ${grp.items
-                          .map(
-                            (item) => `
-                            <button type="button" class="element-item" draggable="true" data-dnd-add="${item.type}">
-                              <span class="element-item-ico">${iconForFieldType(item.type)}</span>
-                              <span>${escapeHtml(item.label)}</span>
-                            </button>`
-                          )
-                          .join('')}
-                      </div>
-                    </div>`
-                  )
-                  .join('')
-              : '<div style="padding:12px;text-align:center;font-size:12.5px;color:var(--ink-muted);">No matching elements</div>'
+            fields.length > 0
+              ? fieldBlocksHtml
+              : `<div class="wysiwyg-span-12" style="padding:42px;text-align:center;border:1.5px dashed var(--border-subtle);border-radius:14px;color:var(--ink-muted);">
+                   Click or drag any element from the sidebar to start building.
+                 </div>`
           }
         </div>
-      </aside>
 
-      <section class="wysiwyg-stage">
-        <div class="wysiwyg-stage-bar">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div class="seg-control cols-2" style="width:210px;">
-              <button type="button" class="seg-btn ${!isCard ? 'active' : ''}" data-set-layout="classic">Classic Form</button>
-              <button type="button" class="seg-btn ${isCard ? 'active' : ''}" data-set-layout="card">Card Flow</button>
-            </div>
-            ${isCard ? '<span class="tag tag-accent">One question per card</span>' : `<span class="tag">${pageNumber} page${pageNumber > 1 ? 's' : ''}</span>`}
+        <div class="wysiwyg-footer-row">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label for="bf-submit-label" style="font-size:12px;font-weight:600;color:var(--ink-muted);">Submit Label</label>
+            <input class="input" id="bf-submit-label" style="width:190px;height:34px;font-size:13px;" value="${escapeHtml(cfg.submitLabel || 'Send enquiry')}" />
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-secondary);cursor:pointer;">
+              <input type="checkbox" id="bf-review-before-submit" ${cfg.reviewBeforeSubmit ? 'checked' : ''} /> Review before submit
+            </label>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" data-add-page-break="1">${icons.scissors} + Add New Page</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-action="open-design-drawer">${icons.palette} Form Designer</button>
-          </div>
+          <div class="wysiwyg-submit-preview" id="wysiwyg-submit-preview">${escapeHtml(cfg.submitLabel || 'Send enquiry')}</div>
         </div>
-
-        <div class="wysiwyg-paper" style="--paper-surface:${escapeHtml(paperSurface)};--paper-accent:${escapeHtml(paperAccent)};--paper-accent-text:${escapeHtml(paperAccentText)};">
-          <div class="wysiwyg-header">
-            <input class="wysiwyg-title-input" id="bf-form-title" value="${escapeHtml(form.name || '')}" placeholder="Form heading..." aria-label="Form title" />
-            <input class="wysiwyg-desc-input" id="bf-description" value="${escapeHtml(cfg.description || '')}" placeholder="Add optional subtitle or instructions..." aria-label="Form description" />
-          </div>
-
-          <div class="wysiwyg-grid" id="dnd-canvas-grid">
-            ${
-              fields.length > 0
-                ? fieldBlocksHtml
-                : `<div class="wysiwyg-span-12" style="padding:42px;text-align:center;border:1.5px dashed var(--border-subtle);border-radius:14px;color:var(--ink-muted);">
-                     Click or drag any element from Form Elements on the left to start building.
-                   </div>`
-            }
-          </div>
-
-          <div class="wysiwyg-footer-row">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <label for="bf-submit-label" style="font-size:12px;font-weight:600;color:var(--ink-muted);">Submit Label</label>
-              <input class="input" id="bf-submit-label" style="width:190px;height:34px;font-size:13px;" value="${escapeHtml(cfg.submitLabel || 'Send enquiry')}" />
-              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-secondary);cursor:pointer;">
-                <input type="checkbox" id="bf-review-before-submit" ${cfg.reviewBeforeSubmit ? 'checked' : ''} /> Review before submit
-              </label>
-            </div>
-            <div class="wysiwyg-submit-preview" id="wysiwyg-submit-preview">${escapeHtml(cfg.submitLabel || 'Send enquiry')}</div>
-          </div>
-        </div>
-      </section>
-    </div>
+      </div>
+    </section>
   `;
 }
 

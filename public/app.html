@@ -10,21 +10,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=9" />
+  <link rel="stylesheet" href="/styles.css?v=10" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <div id="brand-lockup" class="brand-lockup" data-action="go-forms"></div>
-    <header class="site-header" id="topbar"></header>
+    <header class="app-header" id="topbar"></header>
     <div class="workspace-body">
       <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
       <aside class="sidebar" id="sidebar"></aside>
-      <button type="button" id="sidebar-rail-toggle" class="sidebar-rail-handle" data-action="toggle-sidebar" aria-label="Collapse sidebar" aria-expanded="true" title="Toggle sidebar">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
       <div class="main-column">
         <div id="emergency-reset-banner" class="emergency-reset-banner hidden"></div>
-        <div id="sub-tab-bar" class="sub-tab-bar hidden"></div>
         <main class="content" id="content"></main>
       </div>
     </div>
@@ -38,6 +33,6 @@
 
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=16"></script>
+  <script type="module" src="/app.js?v=17"></script>
 </body>
 </html>

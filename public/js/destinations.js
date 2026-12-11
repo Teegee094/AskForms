@@ -1,5 +1,5 @@
 import { escapeHtml } from '../api.js?v=9';
-import { icons } from '../icons.js?v=6';
+import { icons } from '../icons.js?v=7';
 import { GOOGLE_SHEETS_APPS_SCRIPT } from './catalog.js?v=2';
 
 const WEBHOOK_PRESETS = [
