@@ -6,52 +6,84 @@ export function isDemoMode() {
   return IS_DEMO_MODE;
 }
 
-const DEMO_STORAGE_KEY = 'askforms_demo_session_v3';
+const DEMO_STORAGE_KEY = 'askforms_demo_studio_v4';
 
 const DEMO_CHANNEL_DEFS = [
-  { id: 'email_resend', name: 'Email (Resend)', cost: 'Free (3,000/mo)', description: 'Formatted enquiry emails with 1-click Reply-To.', fields: [{ key: 'to', label: 'Recipient Email', placeholder: 'owner@yourdomain.com.au', type: 'email' }, { key: 'apiKey', label: 'Resend API Key', placeholder: 're_xxxxxxxxx', type: 'password' }] },
-  { id: 'ntfy', name: 'ntfy Push', cost: '100% Free & Open Source', description: 'Instant native iOS & Android push alerts via ntfy.sh.', fields: [{ key: 'topic', label: 'ntfy Topic Name', placeholder: 'askforms-mybusiness', type: 'text' }] },
-  { id: 'telegram', name: 'Telegram', cost: '100% Free Unlimited', description: 'Instant push alerts to your phone or team group.', fields: [{ key: 'botToken', label: 'Bot Token', placeholder: '123456:ABC-DEF...', type: 'password' }, { key: 'chatId', label: 'Chat ID', placeholder: '-1001234567890', type: 'text' }] },
-  { id: 'discord', name: 'Discord', cost: '100% Free Unlimited', description: 'Rich embed enquiry cards posted into your Discord channel.', fields: [{ key: 'webhookUrl', label: 'Channel Webhook URL', placeholder: 'https://discord.com/api/webhooks/...', type: 'url' }] },
-  { id: 'slack', name: 'Slack', cost: '100% Free', description: 'Clean enquiry summary cards sent straight into Slack.', fields: [{ key: 'webhookUrl', label: 'Incoming Webhook URL', placeholder: 'https://hooks.slack.com/services/...', type: 'url' }] },
-  { id: 'whatsapp', name: 'WhatsApp', cost: 'Free (CallMeBot)', description: 'Direct WhatsApp push alerts to your mobile.', fields: [{ key: 'phone', label: 'Phone (+61...)', placeholder: '+61412345678', type: 'text' }, { key: 'apiKey', label: 'CallMeBot API Key', placeholder: '1234567', type: 'password' }] },
-  { id: 'teams', name: 'Microsoft Teams', cost: '100% Free', description: 'Enquiry cards posted directly into Microsoft Teams.', fields: [{ key: 'webhookUrl', label: 'Teams Webhook URL', placeholder: 'https://outlook.office.com/webhook/...', type: 'url' }] },
-  { id: 'google_chat', name: 'Google Chat', cost: '100% Free', description: 'Instant notifications into your Google Chat Space.', fields: [{ key: 'webhookUrl', label: 'Space Webhook URL', placeholder: 'https://chat.googleapis.com/v1/spaces/...', type: 'url' }] },
-  { id: 'line', name: 'LINE', cost: 'Free Tier (200/mo)', description: 'Direct push notifications to your LINE account.', fields: [{ key: 'channelToken', label: 'Channel Access Token', placeholder: 'LINE Messaging API token', type: 'password' }, { key: 'toId', label: 'User or Group ID', placeholder: 'U4af4980629...', type: 'text' }] },
-  { id: 'wechat', name: 'WeChat Work', cost: '100% Free', description: 'Markdown alerts sent to a WeChat Work group robot.', fields: [{ key: 'webhookUrl', label: 'WeCom Robot Webhook URL', placeholder: 'https://qyapi.weixin.qq.com/...', type: 'url' }] },
-  { id: 'gotify', name: 'Gotify Push', cost: '100% Free & Open Source', description: 'Self-hosted open-source mobile push notifications.', fields: [{ key: 'serverUrl', label: 'Gotify Server URL', placeholder: 'https://push.yourdomain.com', type: 'url' }, { key: 'appToken', label: 'Application Token', placeholder: 'Axxxxxxxxxx', type: 'password' }] },
-  { id: 'custom_webhook', name: 'Custom Webhook', cost: '100% Free', description: 'Send JSON payloads to Make, n8n, Zapier, or any CRM.', fields: [{ key: 'webhookUrl', label: 'Endpoint URL', placeholder: 'https://hook.make.com/...', type: 'url' }] },
+  { id: 'email_resend', name: 'Email (Resend)', cost: 'Free (3,000/mo)', description: 'Formatted emails with Reply-To and PDF summary.', fields: [{ key: 'to', label: 'Recipient Email', placeholder: 'owner@yourdomain.com.au', type: 'email' }, { key: 'apiKey', label: 'Resend API Key', placeholder: 're_xxxxxxxxx', type: 'password' }] },
+  { id: 'ntfy', name: 'ntfy Push', cost: 'Free Open Source', description: 'Instant iOS & Android push alerts via ntfy.sh.', fields: [{ key: 'topic', label: 'ntfy Topic Name', placeholder: 'askforms-alerts', type: 'text' }] },
+  { id: 'telegram', name: 'Telegram', cost: 'Free', description: 'Push alerts directly to your Telegram chat.', fields: [{ key: 'botToken', label: 'Bot Token', placeholder: '123456:ABC-DEF...', type: 'password' }, { key: 'chatId', label: 'Chat ID', placeholder: '-1001234567890', type: 'text' }] },
+  { id: 'discord', name: 'Discord', cost: 'Free', description: 'Rich embed notification cards posted into Discord.', fields: [{ key: 'webhookUrl', label: 'Webhook URL', placeholder: 'https://discord.com/api/webhooks/...', type: 'url' }] },
+  { id: 'slack', name: 'Slack', cost: 'Free', description: 'Clean enquiry summary cards sent straight into Slack.', fields: [{ key: 'webhookUrl', label: 'Incoming Webhook URL', placeholder: 'https://hooks.slack.com/services/...', type: 'url' }] },
+  { id: 'teams', name: 'Microsoft Teams', cost: 'Free', description: 'Cards posted directly into Microsoft Teams channels.', fields: [{ key: 'webhookUrl', label: 'Teams Webhook URL', placeholder: 'https://outlook.office.com/webhook/...', type: 'url' }] },
 ];
 
 function createDefaultDemoStore() {
+  const starterConfig = {
+    layout: 'classic',
+    slug: 'client-intake',
+    description: 'Participant referral and intake form.',
+    submitLabel: 'Submit Intake',
+    showProgressBar: true,
+    fields: [
+      { id: 'f_1', name: 'name', type: 'fullname', label: 'Full name', required: true, shrink: 'full', options: [], validation: { preset: 'none' } },
+      { id: 'f_2', name: 'email', type: 'email', label: 'Email address', placeholder: 'alex@company.com.au', required: true, shrink: 'half', options: [], validation: { preset: 'email' } },
+      { id: 'f_3', name: 'phone', type: 'phone', label: 'Mobile number', mask: '#### ### ###', placeholder: '0412 345 678', required: true, shrink: 'half', options: [], validation: { preset: 'none' } },
+      { id: 'f_4', name: 'funding_type', type: 'radio', label: 'Funding Type', options: ['NDIS Plan Managed', 'NDIS Self Managed', 'Private Fee'], allowOther: true, required: true, shrink: 'full', validation: { preset: 'none' } },
+      { id: 'f_5', name: 'ndis_number', type: 'text', label: 'NDIS Number', mask: '#########', placeholder: '9 digits', required: false, shrink: 'full', options: [], validation: { preset: 'numeric' } },
+      { id: 'f_6', name: 'consent_signature', type: 'signature', label: 'Signature', required: true, shrink: 'full', options: [], validation: { preset: 'none' } },
+    ],
+    conditions: [
+      { id: 'c_1', enabled: true, ifField: 'funding_type', operator: 'contains', value: 'NDIS', action: 'show', target: 'ndis_number' },
+      { id: 'c_2', enabled: true, ifField: 'funding_type', operator: 'contains', value: 'NDIS', action: 'require', target: 'ndis_number' },
+    ],
+    thankYou: { mode: 'message', heading: 'Submission received', body: 'Thank you. Your submission was forwarded directly to our team.', redirectUrl: '', showFillAgain: true },
+    security: { passwordEnabled: false, honeypot: true, turnstileSiteKey: '', allowedOrigins: '*', rateLimitPerHour: 120 },
+    destinations: {
+      email: { enabled: false, provider: 'resend', to: 'intake@example.com.au', subject: 'New Intake: {name}', attachPdf: true, attachUploads: true, hideEmptyFields: true },
+      autoresponder: { enabled: false, emailField: 'email', subject: 'We received your submission', body: 'Thanks {name}, we will reply shortly.', attachPdf: false },
+      webhooks: [],
+    },
+  };
+
   return {
     workspace: {
       brand_name: 'AskForms',
-      website_url: '',
+      website_url: 'https://askforms.app',
       support_email: '',
-      license_holder: 'Interactive Preview',
+      license_holder: 'Preview Studio',
       logo_url: '',
       accent_color: '#14383e',
       accent_text_color: '#ffffff',
-      bg_color: '#f7fafc',
+      bg_color: '#eef4f6',
       surface_color: '#ffffff',
       font_preset: 'minimal',
       radius_preset: 'balanced',
-      thanks_heading: 'Enquiry received',
-      thanks_body: 'Thanks for reaching out. Our team will get back to you shortly.',
-      email_footer: 'Sent via AskForms',
+      thanks_heading: 'Submission received',
+      thanks_body: 'Thank you for your response. Your details were forwarded securely.',
+      email_footer: '',
+      remove_branding: true,
       email_provider: 'local',
       mail_from: 'forms@yourdomain.com.au',
       auth_enabled: false,
-      license: {
-        isLicensed: true,
-        licensedDomain: 'preview.askforms.app',
-        holder: 'Interactive Preview',
-        message: 'Temporary preview session (nothing is saved to our servers)',
-      },
+      license: { isLicensed: true, licensedDomain: 'preview.askforms.app', holder: 'Preview Studio', message: 'Browser-only demo studio (zero data stored)' },
     },
-    forms: [],
-    submissions: [],
+    forms: [
+      {
+        id: 'client-intake',
+        slug: 'client-intake',
+        name: 'Client Service Intake',
+        client_name: 'Burra Care',
+        is_active: 1,
+        is_archived: 0,
+        forwarded_count: 14,
+        spam_count: 2,
+        delivery_ok_count: 14,
+        delivery_fail_count: 0,
+        last_forwarded_at: new Date(Date.now() - 3600000).toISOString(),
+        fields: starterConfig.fields,
+        config: starterConfig,
+      },
+    ],
     channelsConfig: {},
   };
 }
@@ -72,112 +104,43 @@ function saveDemoStore(store) {
   } catch {}
 }
 
-function demoFormsWithCounts(store) {
-  return store.forms.map((f) => {
-    const subs = store.submissions.filter((s) => s.form_id === f.id);
-    const valid = subs.filter((s) => !s.is_spam);
-    const spam = subs.filter((s) => s.is_spam);
-    return {
-      ...f,
-      submission_count: valid.length,
-      spam_count: spam.length,
-      last_submission_at: subs[0]?.created_at || null,
-      active_webhooks: 0,
-    };
-  });
-}
-
 function demoStats(store) {
+  const activeForms = store.forms.filter((f) => f.is_active && !f.is_archived).length;
+  const archivedForms = store.forms.filter((f) => f.is_archived).length;
+  const forwardedTotal = store.forms.reduce((sum, f) => sum + Number(f.forwarded_count || 0), 0);
+  const spamBlocked = store.forms.reduce((sum, f) => sum + Number(f.spam_count || 0), 0);
   return {
-    activeForms: store.forms.filter((f) => f.is_active && !f.is_archived).length,
-    archivedForms: store.forms.filter((f) => f.is_archived).length,
+    activeForms,
+    archivedForms,
     totalForms: store.forms.length,
-    validSubmissions: store.submissions.filter((s) => !s.is_spam).length,
-    spamBlocked: store.submissions.filter((s) => s.is_spam).length,
-    emailsSent: 0,
-    webhookTotal: 0,
-    webhookOk: 0,
+    validSubmissions: forwardedTotal,
+    forwardedTotal,
+    spamBlocked,
     deliveryRate: 100,
-  };
-}
-
-function demoAssistantReply(message, store) {
-  const lower = String(message || '').toLowerCase();
-  if (/analytic|stat|metric|how many|count|performance|top form|spam|summary|report/i.test(lower)) {
-    const forms = demoFormsWithCounts(store);
-    const st = demoStats(store);
-    return {
-      intent: 'analytics',
-      reply: `Demo Workspace Analytics:\n\n• Active forms: ${st.activeForms}\n• Total enquiries captured: ${st.validSubmissions}\n• Spam bots blocked: ${st.spamBlocked}\n\nBreakdown:\n` + forms.map((f) => `• ${f.name}: ${f.submission_count} enquiries`).join('\n'),
-    };
-  }
-  if (/inbox|enquir|submission|lead|unread|find|search|urgent|recent|latest/i.test(lower) && !/create|build|make|new form|design/i.test(lower)) {
-    const matches = store.submissions.filter((s) => !s.is_spam);
-    return {
-      intent: 'inbox',
-      reply: `Found ${matches.length} enquiries in your demo inbox:\n\n` + matches.map((s) => `• ${s.sender_name} (${s.form_name}) [${s.status}]: "${s.data?.message || ''}"`).join('\n'),
-    };
-  }
-  const fields = [
-    { name: 'topic', label: 'What can we help with?', type: 'select', required: true, options: ['Quote Request', 'Booking Enquiry', 'General Question'] },
-  ];
-  if (/suburb|postcode|location|address/i.test(lower)) fields.push({ name: 'suburb', label: 'Suburb or Postcode', type: 'text', required: true, placeholder: 'Surry Hills 2010' });
-  if (/roof/i.test(lower)) fields.push({ name: 'roof_type', label: 'Roof Type', type: 'select', required: true, options: ['Colorbond / Metal', 'Tile', 'Flat Roof'] });
-  if (/solar/i.test(lower)) fields.push({ name: 'has_solar', label: 'Solar Panels Installed?', type: 'select', required: false, options: ['Yes', 'No'] });
-  if (/date|day|time|appoint|book/i.test(lower)) fields.push({ name: 'preferred_date', label: 'Preferred Day & Time', type: 'select', required: true, options: ['Next Available', 'Weekday Morning', 'Weekday Afternoon'] });
-  if (/budget|price/i.test(lower)) fields.push({ name: 'budget', label: 'Approximate Budget', type: 'select', required: false, options: ['Under $2,000', '$2,000 to $5,000', '$5,000+'] });
-  fields.push(
-    { name: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Alex Mercer' },
-    { name: 'email', label: 'Email Address', type: 'email', required: true, placeholder: 'alex@example.com.au' },
-    { name: 'phone', label: 'Mobile Number', type: 'tel', required: true, placeholder: '0412 345 678' },
-    { name: 'message', label: 'Details', type: 'textarea', required: true, placeholder: 'Tell us more...' }
-  );
-  const title = /roof/i.test(lower) ? 'Roofing Quote Form' : /appoint|clinic|physio/i.test(lower) ? 'Clinic Appointment Form' : /event|table|wedding/i.test(lower) ? 'Event Booking Form' : 'Custom Enquiry Form';
-  const draftForm = {
-    id: 'custom-' + Math.random().toString(36).slice(2, 6),
-    name: title,
-    client_name: 'Custom Forms',
-    submit_label: 'Send Enquiry',
-    multi_step: fields.length >= 6 ? 1 : 0,
-    fields,
-  };
-  return {
-    intent: 'create_form',
-    draftForm,
-    reply: `I designed "${draftForm.name}" with ${fields.length} custom fields:\n\n` + fields.map((f) => `• ${f.label} (${f.type})`).join('\n') + `\n\nClick "Create Form Now" below to add it to your demo workspace!`,
   };
 }
 
 async function request(path, options = {}) {
   const res = await fetch(path, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
   });
-
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || data.errors?.[0]?.message || `HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(data.error || data.errors?.[0]?.message || `HTTP ${res.status}`);
   return data;
 }
 
 export const api = {
   authStatus: async () => {
-    if (IS_DEMO_MODE) {
-      const store = loadDemoStore();
-      return { authEnabled: false, authenticated: true, demoMode: true, workspace: store.workspace };
-    }
+    if (IS_DEMO_MODE) return { authEnabled: false, authenticated: true, demoMode: true, emergencyResetActive: false, workspace: loadDemoStore().workspace };
     return request('/api/auth/status');
   },
-  login: (password, domain = '') => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password, domain }) }),
+  login: (password, domain = '', email = '') => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password, domain, email }) }),
   logout: () => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/auth/logout', { method: 'POST' })),
   bootstrap: async () => {
     if (IS_DEMO_MODE) {
       const store = loadDemoStore();
-      return { baseUrl: window.location.origin, stats: demoStats(store), forms: demoFormsWithCounts(store), workspace: store.workspace };
+      return { baseUrl: window.location.origin, stats: demoStats(store), forms: store.forms, workspace: store.workspace };
     }
     return request('/api/bootstrap');
   },
@@ -190,80 +153,92 @@ export const api = {
     }
     return request('/api/workspace', { method: 'PATCH', body: JSON.stringify(payload) });
   },
-  uploadLogo: async (file) => {
-    if (IS_DEMO_MODE) {
-      const url = URL.createObjectURL(file);
-      const store = loadDemoStore();
-      store.workspace.logo_url = url;
-      saveDemoStore(store);
-      return { logo_url: url, workspace: store.workspace };
-    }
-    const fd = new FormData();
-    fd.append('logo', file);
-    const res = await fetch('/api/workspace/logo', { method: 'POST', body: fd });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
-  },
-  clearDemoData: () => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/workspace/clear-demo', { method: 'POST' })),
   activateLicense: (license_key) => request('/api/license/activate', { method: 'POST', body: JSON.stringify({ license_key }) }),
-  issueLicense: (domain, holder, activate = true) =>
-    request('/api/license/issue', { method: 'POST', body: JSON.stringify({ domain, holder, activate }) }),
   removeLicense: () => request('/api/license/remove', { method: 'POST' }),
+  clearDemoData: () => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/workspace/clear-demo', { method: 'POST' })),
   listForms: async () => {
-    if (IS_DEMO_MODE) return { forms: demoFormsWithCounts(loadDemoStore()) };
+    if (IS_DEMO_MODE) return { forms: loadDemoStore().forms };
     return request('/api/forms');
   },
   getForm: async (id) => {
     if (IS_DEMO_MODE) {
       const store = loadDemoStore();
-      const f = demoFormsWithCounts(store).find((item) => item.id === id) || demoFormsWithCounts(store)[0];
-      return { form: f, webhooks: [] };
+      const f = store.forms.find((item) => item.id === id) || store.forms[0];
+      return { form: f, webhooks: f?.config?.destinations?.webhooks || [] };
     }
     return request(`/api/forms/${encodeURIComponent(id)}`);
   },
   createForm: async (payload) => {
     if (IS_DEMO_MODE) {
       const store = loadDemoStore();
-      const name = String(payload.name || 'Custom Form').trim();
-      const id = payload.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '-' + Math.random().toString(36).slice(2, 5);
+      const name = String(payload.name || 'New Form').trim();
+      const slug = (payload.slug || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '-' + Math.random().toString(36).slice(2, 5);
+      const baseFields = payload.fields || payload.config?.fields || [
+        { id: 'f_1', name: 'name', type: 'fullname', label: 'Full name', required: true, shrink: 'full', options: [], validation: { preset: 'none' } },
+        { id: 'f_2', name: 'email', type: 'email', label: 'Email address', placeholder: 'alex@example.com.au', required: true, shrink: 'half', options: [], validation: { preset: 'email' } },
+        { id: 'f_3', name: 'message', type: 'textarea', label: 'Details', placeholder: 'Tell us more...', required: true, shrink: 'full', options: [], validation: { preset: 'none' } },
+      ];
       const created = {
-        id,
+        id: slug,
+        slug,
         name,
         client_name: payload.client_name || 'Website',
-        theme_preset: payload.theme_preset || 'teagee',
-        email_recipients: payload.email_recipients || '',
-        allowed_origins: payload.allowed_origins || '*',
-        redirect_url: '',
-        enable_honeypot: 1,
-        send_autoresponse: 1,
         is_active: 1,
         is_archived: 0,
-        submit_label: payload.submit_label || 'Send Enquiry',
-        multi_step: payload.multi_step ? 1 : 0,
-        review_gate_url: '',
-        fields:
-          Array.isArray(payload.fields) && payload.fields.length > 0
-            ? payload.fields
-            : [
-                { name: 'name', label: 'Full name', type: 'text', placeholder: 'Alex Mercer', required: true, half: true },
-                { name: 'email', label: 'Email address', type: 'email', placeholder: 'alex@example.com.au', required: true, half: true },
-                { name: 'message', label: 'How can we help?', type: 'textarea', placeholder: 'Tell us what you need...', required: true, half: false },
-              ],
+        forwarded_count: 0,
+        spam_count: 0,
+        delivery_ok_count: 0,
+        delivery_fail_count: 0,
+        fields: baseFields,
+        config: {
+          layout: payload.config?.layout || 'classic',
+          slug,
+          description: '',
+          submitLabel: payload.submit_label || 'Send enquiry',
+          showProgressBar: true,
+          fields: baseFields,
+          conditions: [],
+          thankYou: { mode: 'message', heading: 'Submission received', body: 'Thank you for your response.', redirectUrl: '', showFillAgain: true },
+          security: { passwordEnabled: false, honeypot: true, turnstileSiteKey: '', allowedOrigins: '*', rateLimitPerHour: 120 },
+          destinations: {
+            email: { enabled: false, provider: 'resend', to: payload.email_recipients || '', subject: 'New submission: {form_name}', attachPdf: true, attachUploads: true, hideEmptyFields: true },
+            autoresponder: { enabled: false, emailField: 'email', subject: 'We received your submission', body: 'Thanks {name}, we have received your response.', attachPdf: false },
+            webhooks: [],
+          },
+        },
       };
       store.forms.unshift(created);
       saveDemoStore(store);
-      return { form: { ...created, submission_count: 0, spam_count: 0, active_webhooks: 0 } };
+      return { form: created };
     }
     return request('/api/forms', { method: 'POST', body: JSON.stringify(payload) });
   },
   updateForm: async (id, payload) => {
     if (IS_DEMO_MODE) {
       const store = loadDemoStore();
-      store.forms = store.forms.map((f) => (f.id === id ? { ...f, ...payload } : f));
+      store.forms = store.forms.map((f) => {
+        if (f.id !== id) return f;
+        const nextConfig = {
+          ...(f.config || {}),
+          ...(payload.config || {}),
+        };
+        if (payload.slug !== undefined) nextConfig.slug = payload.slug;
+        if (payload.new_form_password) {
+          nextConfig.security = { ...(nextConfig.security || {}), passwordEnabled: true };
+        } else if (payload.clear_form_password) {
+          nextConfig.security = { ...(nextConfig.security || {}), passwordEnabled: false };
+        }
+        const { new_form_password, clear_form_password, clear_email_api_key, ...restPayload } = payload;
+        return {
+          ...f,
+          ...restPayload,
+          slug: nextConfig.slug || restPayload.slug || f.slug,
+          fields: nextConfig.fields || restPayload.fields || f.fields,
+          config: nextConfig,
+        };
+      });
       saveDemoStore(store);
-      const updated = demoFormsWithCounts(store).find((f) => f.id === id);
-      return { form: updated };
+      return { form: store.forms.find((f) => f.id === id) };
     }
     return request(`/api/forms/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
   },
@@ -276,33 +251,20 @@ export const api = {
     }
     return request(`/api/forms/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
-  listSubmissions: async (id, filter = 'inbox', q = '') => {
-    if (IS_DEMO_MODE) {
-      const store = loadDemoStore();
-      const list = store.submissions.filter((s) => s.form_id === id && (filter === 'spam' ? s.is_spam : !s.is_spam));
-      return { submissions: list };
-    }
-    return request(`/api/forms/${encodeURIComponent(id)}/submissions?filter=${encodeURIComponent(filter)}&q=${encodeURIComponent(q)}`);
+  previewFormHtml: async (id, payload) => {
+    if (IS_DEMO_MODE) return null;
+    return request(`/api/forms/${encodeURIComponent(id)}/preview-html`, { method: 'POST', body: JSON.stringify(payload) });
   },
-  clearSubmissions: (id) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/forms/${encodeURIComponent(id)}/submissions`, { method: 'DELETE' })),
-  updateSubmission: (subId, payload) =>
-    IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/submissions/${encodeURIComponent(subId)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  toggleSpam: (subId, is_spam) =>
-    IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/submissions/${encodeURIComponent(subId)}`, { method: 'PATCH', body: JSON.stringify({ is_spam }) }),
-  deleteSubmission: (subId) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/submissions/${encodeURIComponent(subId)}`, { method: 'DELETE' })),
-  createWebhook: (formId, payload) =>
-    IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/forms/${encodeURIComponent(formId)}/webhooks`, { method: 'POST', body: JSON.stringify(payload) }),
-  toggleWebhook: (whId, is_active) =>
-    IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/webhooks/${encodeURIComponent(whId)}`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
-  testWebhook: (whId) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/webhooks/${encodeURIComponent(whId)}/test`, { method: 'POST' })),
-  deleteWebhook: (whId) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request(`/api/webhooks/${encodeURIComponent(whId)}`, { method: 'DELETE' })),
-  listMailLogs: (formId = '') => (IS_DEMO_MODE ? Promise.resolve({ logs: [] }) : request(`/api/mail-logs${formId ? `?formId=${encodeURIComponent(formId)}` : ''}`)),
-  listWebhookLogs: (formId = '') => (IS_DEMO_MODE ? Promise.resolve({ logs: [] }) : request(`/api/webhook-logs${formId ? `?formId=${encodeURIComponent(formId)}` : ''}`)),
+  testWebhook: async (id, hook) => {
+    if (IS_DEMO_MODE) return { ok: true, status: 200, durationMs: 28 };
+    return request(`/api/forms/${encodeURIComponent(id)}/test-webhook`, { method: 'POST', body: JSON.stringify({ hook }) });
+  },
+  testEmail: async (id, emailCfg) => {
+    if (IS_DEMO_MODE) return { ok: Boolean(emailCfg?.to), status: emailCfg?.to ? 200 : 400, provider: emailCfg?.provider || 'resend', error: emailCfg?.to ? '' : 'Enter a recipient email first.' };
+    return request(`/api/forms/${encodeURIComponent(id)}/test-email`, { method: 'POST', body: JSON.stringify({ emailCfg }) });
+  },
   getChannels: async () => {
-    if (IS_DEMO_MODE) {
-      const store = loadDemoStore();
-      return { definitions: DEMO_CHANNEL_DEFS, config: store.channelsConfig || {} };
-    }
+    if (IS_DEMO_MODE) return { definitions: DEMO_CHANNEL_DEFS, config: loadDemoStore().channelsConfig || {} };
     return request('/api/channels');
   },
   saveChannels: async (config) => {
@@ -318,19 +280,14 @@ export const api = {
     if (IS_DEMO_MODE) return { ok: true, demo: true };
     return request('/api/channels/test', { method: 'POST', body: JSON.stringify({ channelId, cfg }) });
   },
-  askAssistant: async (message, byok = {}) => {
-    if (IS_DEMO_MODE) {
-      return demoAssistantReply(message, loadDemoStore());
-    }
-    return request('/api/assistant', { method: 'POST', body: JSON.stringify({ message, byok }) });
-  },
+  getHostedAccount: async () => (IS_DEMO_MODE ? { isHosted: false } : request('/api/hosted/account')),
+  addHostedDomain: (hostname) => request('/api/hosted/domains', { method: 'POST', body: JSON.stringify({ hostname }) }),
+  deleteHostedDomain: (id) => request(`/api/hosted/domains/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  toggleBrandingAddon: (remove_branding) => request('/api/hosted/branding-addon', { method: 'POST', body: JSON.stringify({ remove_branding }) }),
   listPartnerClients: () => request('/api/partner/clients'),
-  createPartnerClient: (domain, holder) =>
-    request('/api/partner/clients', { method: 'POST', body: JSON.stringify({ domain, holder }) }),
-  impersonateClient: (domain, holder) =>
-    request('/api/partner/impersonate', { method: 'POST', body: JSON.stringify({ domain, holder }) }),
-  exitImpersonation: () =>
-    request('/api/partner/exit-impersonation', { method: 'POST' }),
+  createPartnerClient: (domain, holder) => request('/api/partner/clients', { method: 'POST', body: JSON.stringify({ domain, holder }) }),
+  impersonateClient: (domain, holder) => request('/api/partner/impersonate', { method: 'POST', body: JSON.stringify({ domain, holder }) }),
+  exitImpersonation: () => request('/api/partner/exit-impersonation', { method: 'POST' }),
 };
 
 export function escapeHtml(value) {
@@ -344,10 +301,7 @@ export function escapeHtml(value) {
 
 function parseDate(iso) {
   if (!iso) return null;
-  const normalized =
-    typeof iso === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(iso)
-      ? `${iso.replace(' ', 'T')}Z`
-      : iso;
+  const normalized = typeof iso === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(iso) ? `${iso.replace(' ', 'T')}Z` : iso;
   const date = new Date(normalized);
   return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -365,19 +319,6 @@ export function formatRelativeTime(iso) {
   const diffDay = Math.round(diffHr / 24);
   if (diffDay < 30) return `${diffDay}d ago`;
   return date.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-export function formatTimestamp(iso) {
-  if (!iso) return 'Never';
-  const date = parseDate(iso);
-  if (!date) return iso;
-  return date.toLocaleString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 export async function copyText(text, showToast) {

@@ -8,44 +8,89 @@ import { loadEnv } from './env.js';
 loadEnv();
 
 import {
-  buildClearOwnerSessionCookie,
-  buildClearSessionCookie,
-  buildOwnerSessionCookie,
-  buildSessionCookie,
-  createOwnerSessionToken,
-  createSessionToken,
-  hashPassword,
-  isAuthEnabled,
-  isOwnerAuthenticated,
-  isOwnerPinEnabled,
-  isRequestAuthenticated,
-  verifyAdminPassword,
-  verifyOwnerPin,
-} from './auth.js';
-import {
+  addCustomDomain,
   db,
-  DEFAULT_ENQUIRY_FIELDS,
+  deleteCustomDomain,
   deleteSetting,
+  getAccountByEmail,
+  getAccountById,
+  getAdminSessionVersion,
+  getDomainByHostname,
+  getFormByIdOrSlug,
   getFormWithCounts,
   getGlobalStats,
+  getOrCreateSessionSecret,
   getSetting,
+  getSubscriptionByAccountId,
   getWorkspaceConfig,
+  hydrateFormRow,
+  incrementAdminSessionVersion,
+  incrementHostedSubmissionCount,
+  listDomainsByAccount,
   listFormsWithCounts,
-  parseFormFields,
+  recordStatelessForwardStats,
+  setHostedAccountResetNonce,
   setSetting,
-  UPLOADS_DIR,
+  updateHostedAccountPassword,
+  updateSubscriptionBranding,
+  updateSubscriptionByStripeCustomer,
+  upsertHostedAccount,
+  upsertSubscription,
 } from './db.js';
 import { dispatchSingleChannel, NOTIFICATION_CHANNEL_DEFS, parseChannelsConfig } from './channels.js';
 import { MCP_TOOLS_MANIFEST, parseNaturalLanguageForm, runScopedAssistant } from './mcp.js';
-import { handleIngestOptions, handleIngestPost } from './ingest.js';
-import { renderManagePortalPage, renderManifestJson } from './manage-page.js';
 import { issueLicenseKey, normalizeDomain, verifyLicenseKey } from './license.js';
-import { parseMultipart } from './multipart.js';
-import { renderClientDemoPage, renderEmbedPage, renderThanksPage } from './pages.js';
 import { renderCommercialSitePage } from './site-page.js';
+import { renderPasswordResetDocsPage, renderSelfHostedGuidePage } from './docs-pages.js';
 import { seedIfEmpty } from './seed.js';
 import { getShowcaseTemplate } from './templates.js';
-import { dispatchWebhooks } from './webhooks.js';
+
+import {
+  buildAdminSessionCookie,
+  buildClearAdminCookie,
+  checkCloudflareAccessHeader,
+  createAdminSessionToken,
+  createEmailResetToken,
+  isEmergencyResetActive,
+  readAdminSessionCookie,
+  verifyEmailResetToken,
+  verifyEmergencyResetToken,
+} from '../core/auth.js';
+import {
+  renderAdminForgotPage,
+  renderAdminLoginPage,
+  renderAdminResetPage,
+  renderAdminSetupPage,
+} from '../core/admin-pages.js';
+import { evaluateHostedPolicy, validateCustomHostname } from '../core/hosted.js';
+import {
+  createDeliveryToken,
+  createStripeCheckoutSession,
+  provisionPrivateRepoCopy,
+  verifyDeliveryToken,
+  verifyStripeWebhookSignature,
+} from '../core/delivery.js';
+import {
+  hashSecret,
+  parseCookiesHeader,
+  randomId,
+  signToken,
+  timingSafeEqual,
+  verifySecret,
+  verifyToken,
+} from '../core/crypto.js';
+import {
+  buildWebhookPayload,
+  dispatchEmailStateless,
+  dispatchWebhookWithRetry,
+  processStatelessSubmission,
+  renderNotificationEmailHtml,
+  renderNotificationEmailText,
+} from '../core/ingest.js';
+import { generateSubmissionPdf, pdfBytesToBase64 } from '../core/pdf.js';
+import { generateQrSvg } from '../core/qr.js';
+import { renderPasswordGatePage, renderPublicFormPage, renderThanksPage } from '../core/renderer.js';
+import { mergeFormConfigUpdate, normalizeFormConfig, slugifySlug } from '../core/schema.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -53,6 +98,16 @@ const PUBLIC_DIR = path.resolve(__dirname, '../public');
 const PORT = Number(process.env.PORT || 3840);
 const HOST = process.env.HOST || '127.0.0.1';
 const BASE_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+
+function isHostedMode() {
+  return String(process.env.ASKFORMS_MODE || '').trim().toLowerCase() === 'hosted';
+}
+
+function isSetupCompleted() {
+  if (String(process.env.ADMIN_PASSWORD || '').trim()) return true;
+  if (getSetting('admin_setup_completed', getSetting('setup_completed', 'false')) === 'true') return true;
+  return Boolean(String(getSetting('admin_password_hash', '') || '').trim());
+}
 
 if (String(process.env.SEED_DEMO || 'true').toLowerCase() !== 'false') {
   seedIfEmpty(BASE_URL);
@@ -74,65 +129,79 @@ const MIME_TYPES = {
   '.csv': 'text/csv; charset=utf-8',
 };
 
-function sendJson(res, statusCode, payload) {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
+  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders });
   res.end(JSON.stringify(payload));
 }
 
-function readJsonBody(req) {
+function sendHtml(res, statusCode, html, extraHeaders = {}) {
+  res.writeHead(statusCode, { 'Content-Type': 'text/html; charset=utf-8', ...extraHeaders });
+  res.end(html);
+}
+
+function readRawBuffer(req, maxBytes = 20 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let total = 0;
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
-        reject(new Error('Body too large'));
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Payload exceeds maximum 20 MB limit.'));
         req.destroy();
+        return;
       }
+      chunks.push(chunk);
     });
-    req.on('end', () => {
-      if (!raw.trim()) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(new Error('Invalid JSON body'));
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
 
-function slugifyId(input) {
-  const cleaned = String(input || '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48);
-  return cleaned || `f_${crypto.randomBytes(4).toString('hex')}`;
-}
-
-function csvEscape(value) {
-  const str = String(value ?? '');
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+async function readJsonBody(req) {
+  const buf = await readRawBuffer(req, 4 * 1024 * 1024);
+  const raw = buf.toString('utf8').trim();
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error('Invalid JSON body');
   }
-  return str;
 }
 
-function serveFile(res, filePath, fallbackName = null) {
+function corsHeaders(origin) {
+  return {
+    'Access-Control-Allow-Origin': origin || '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Accept, Content-Type, X-Requested-With',
+    Vary: 'Origin',
+  };
+}
+
+function extractPrefill(url) {
+  const prefill = {};
+  url.searchParams.forEach((v, k) => {
+    if (!['theme', 'demo', 'view', 'form'].includes(k)) prefill[k] = v;
+  });
+  return prefill;
+}
+
+async function isFormUnlocked(req, form, config) {
+  if (!config.security?.passwordEnabled || !config.security?.passwordHash) return true;
+  const cookies = parseCookiesHeader(req.headers.cookie || '');
+  const cookieVal = cookies[`af_unlock_${config.slug}`] || cookies[`af_unlock_${form.id}`] || '';
+  if (!cookieVal) return false;
+  const payload = await verifyToken(cookieVal, getOrCreateSessionSecret());
+  return Boolean(payload && (payload.formId === form.id || payload.slug === config.slug));
+}
+
+function serveFile(res, filePath) {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not found');
     return;
   }
-
   const ext = path.extname(filePath).toLowerCase();
-  const mime = MIME_TYPES[ext] || 'application/octet-stream';
-  const headers = { 'Content-Type': mime };
-  if (fallbackName) {
-    headers['Content-Disposition'] = `inline; filename="${fallbackName.replace(/"/g, '')}"`;
-  }
-  res.writeHead(200, headers);
+  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -142,375 +211,910 @@ const server = http.createServer(async (req, res) => {
     const pathname = url.pathname;
     const method = (req.method || 'GET').toUpperCase();
 
-    // ---------------------------------------------------------
-    // 1. PUBLIC FORMSPREE-COMPATIBLE INGESTION: /f/:formId
-    // ---------------------------------------------------------
-    const ingestMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/?$/);
-    if (ingestMatch) {
-      const formId = ingestMatch[1];
-      if (method === 'OPTIONS') {
-        return handleIngestOptions(req, res);
-      }
-      if (method === 'POST') {
-        return await handleIngestPost(req, res, formId, BASE_URL);
-      }
-      return sendJson(res, 405, { error: 'Use POST to submit data to this endpoint.' });
+    // Legacy zero-retention removed routes -> 410 Gone
+    if (
+      pathname === '/manage' ||
+      pathname.startsWith('/uploads/') ||
+      pathname.startsWith('/api/manage/') ||
+      pathname.startsWith('/api/submissions/') ||
+      pathname === '/api/mail-logs' ||
+      pathname === '/api/webhook-logs' ||
+      /^\/api\/forms\/[a-zA-Z0-9_-]+\/(submissions|export\.(csv|json))$/.test(pathname)
+    ) {
+      return sendJson(res, 410, { error: 'Removed: AskForms uses zero-retention pass-through ingestion.' });
     }
 
-    // ---------------------------------------------------------
-    // 2. STANDALONE CLIENT PAGES: /manage, /manifest.json, /thanks, /embed/:id, /demo/:id
-    // ---------------------------------------------------------
-    if (pathname === '/manage' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderManagePortalPage(getWorkspaceConfig()));
-      return;
-    }
-
+    // Phase 3 Marketing & Documentation Pages
     if ((pathname === '/' || pathname === '/site') && method === 'GET') {
       const firstForm = db.prepare('SELECT id FROM forms ORDER BY created_at ASC LIMIT 1').get();
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderCommercialSitePage(getWorkspaceConfig(), firstForm?.id || 'audit-intake', BASE_URL));
-      return;
+      return sendHtml(res, 200, renderCommercialSitePage(getWorkspaceConfig(), firstForm?.id || 'template-quote', BASE_URL));
     }
 
-    if (pathname === '/manifest.json' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8' });
-      res.end(renderManifestJson(getWorkspaceConfig()));
+    if ((pathname === '/self-hosted-guide' || pathname === '/setup') && method === 'GET') {
+      return sendHtml(
+        res,
+        200,
+        renderSelfHostedGuidePage({ baseUrl: BASE_URL, query: Object.fromEntries(url.searchParams.entries()), env: process.env })
+      );
+    }
+
+    if (pathname === '/docs/password-reset' && method === 'GET') {
+      return sendHtml(res, 200, renderPasswordResetDocsPage({ baseUrl: BASE_URL }));
+    }
+
+    // Session & Environment Context (shared across Admin UI + API routes)
+    const sessionSecret = getOrCreateSessionSecret();
+    const setupCompleted = isSetupCompleted();
+    const hostedMode = isHostedMode();
+
+    async function resolveNodeSession() {
+      const cookieHeader = req.headers.cookie || '';
+      const tokenPayload = await readAdminSessionCookie(cookieHeader, sessionSecret);
+      if (tokenPayload && tokenPayload.role) {
+        if (tokenPayload.role === 'tenant' && tokenPayload.accountId) {
+          const acc = getAccountById(tokenPayload.accountId);
+          if (acc && Number(tokenPayload.sv || 1) === Number(acc.session_version || 1)) {
+            return {
+              role: 'tenant',
+              accountId: acc.id,
+              email: acc.email,
+              holder: acc.org_name || acc.email,
+              domain: '',
+              sv: Number(acc.session_version || 1),
+            };
+          }
+          return null;
+        }
+        if (tokenPayload.role === 'admin') {
+          const expectedSv = getAdminSessionVersion();
+          if (Number(tokenPayload.sv || 1) === expectedSv) {
+            return {
+              role: 'admin',
+              email: tokenPayload.email || getSetting('admin_email', ''),
+              holder: tokenPayload.holder || 'AskForms',
+              domain: tokenPayload.domain || '',
+              sv: expectedSv,
+            };
+          }
+          return null;
+        }
+        if (tokenPayload.role === 'partner' || tokenPayload.role === 'client') {
+          return tokenPayload;
+        }
+      }
+
+      const adminEmail = getSetting('admin_email', '');
+      const cfAccess = checkCloudflareAccessHeader(req.headers, process.env, adminEmail);
+      if (cfAccess) {
+        return {
+          role: 'admin',
+          email: cfAccess.email,
+          holder: 'Cloudflare Access',
+          domain: '',
+          source: 'cf_access',
+          sv: getAdminSessionVersion(),
+        };
+      }
+      return null;
+    }
+
+    const nodeSession = await resolveNodeSession();
+    const isNodeAuthed = Boolean(nodeSession);
+
+    function getScopedWorkspace() {
+      const base = getWorkspaceConfig();
+      const { resend_api_key: _drop, ...safe } = base;
+      if (!nodeSession) {
+        return { ...safe, brand_name: 'AskForms', logo_url: '', auth_enabled: true };
+      }
+      if (nodeSession.role === 'tenant') {
+        return {
+          ...safe,
+          brand_name: nodeSession.holder || 'AskForms',
+          license_holder: nodeSession.holder || 'Hosted Workspace',
+          auth_enabled: true,
+          session_role: 'tenant',
+          account_id: nodeSession.accountId,
+        };
+      }
+      if (nodeSession.role === 'client') {
+        return {
+          ...safe,
+          brand_name: nodeSession.holder || 'AskForms',
+          license_holder: nodeSession.holder || '',
+          website_url: nodeSession.domain ? `https://${nodeSession.domain}` : safe.website_url,
+          auth_enabled: true,
+          session_role: 'client',
+        };
+      }
+      return { ...safe, auth_enabled: true, session_role: nodeSession.role || 'admin' };
+    }
+
+    // Phase 2 Admin UI Pages
+    if (pathname === '/admin/setup' && method === 'GET') {
+      return sendHtml(
+        res,
+        setupCompleted ? 403 : 200,
+        renderAdminSetupPage({ workspace: getWorkspaceConfig(), locked: setupCompleted })
+      );
+    }
+
+    if (pathname === '/admin/login' && method === 'GET') {
+      if (!hostedMode && !setupCompleted) {
+        res.writeHead(302, { Location: '/admin/setup' });
+        res.end();
+        return;
+      }
+      const infoMsg =
+        url.searchParams.get('reset') === '1'
+          ? 'Your password has been updated. Sign in with your new credentials.'
+          : url.searchParams.get('subscribed') === '1'
+            ? 'Subscription confirmed. Sign in with your workspace email.'
+            : '';
+      return sendHtml(res, 200, renderAdminLoginPage({ workspace: getWorkspaceConfig(), infoMsg, hostedMode }));
+    }
+
+    if (pathname === '/admin/forgot' && method === 'GET') {
+      return sendHtml(res, 200, renderAdminForgotPage({ workspace: getWorkspaceConfig() }));
+    }
+
+    if (pathname === '/admin/reset' && method === 'GET') {
+      const rawTok = (url.searchParams.get('token') || '').trim();
+      if (rawTok) {
+        const unverified = await verifyToken(rawTok, sessionSecret);
+        let validPayload = null;
+        if (unverified && unverified.purpose === 'admin_pw_reset') {
+          if (unverified.accountId) {
+            const acc = getAccountById(unverified.accountId);
+            validPayload = acc ? await verifyEmailResetToken(rawTok, sessionSecret, acc.session_version, acc.reset_nonce) : null;
+          } else {
+            const expectedSv = getAdminSessionVersion();
+            const expectedNonce = getSetting('admin_reset_nonce', '');
+            validPayload = await verifyEmailResetToken(rawTok, sessionSecret, expectedSv, expectedNonce);
+          }
+        }
+        const ws = getWorkspaceConfig();
+        if (!validPayload) {
+          return sendHtml(res, 400, renderAdminResetPage({ workspace: ws, mode: 'invalid', errorMsg: 'Reset link is invalid, expired, or has already been used.' }));
+        }
+        return sendHtml(res, 200, renderAdminResetPage({ workspace: ws, mode: 'email', token: rawTok }));
+      }
+
+      if (!isEmergencyResetActive(process.env)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      return sendHtml(res, 200, renderAdminResetPage({ workspace: getWorkspaceConfig(), mode: 'emergency' }));
+    }
+
+    if ((pathname === '/admin' || pathname === '/app') && method === 'GET') {
+      if (url.searchParams.get('demo') !== '1' && !isNodeAuthed) {
+        const target = !hostedMode && !setupCompleted ? '/admin/setup' : '/admin/login';
+        res.writeHead(302, { Location: target });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
+      fs.createReadStream(path.join(PUBLIC_DIR, 'app.html')).pipe(res);
       return;
     }
 
     if (pathname === '/thanks' && method === 'GET') {
       const formId = url.searchParams.get('form');
-      const form = formId ? db.prepare('SELECT * FROM forms WHERE id = ?').get(formId) : null;
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderThanksPage(form, getWorkspaceConfig()));
+      const form = formId ? getFormByIdOrSlug(formId) : null;
+      return sendHtml(res, 200, renderThanksPage(form, getWorkspaceConfig()));
+    }
+
+    // Per-form password unlock endpoint: POST /f/:slug/unlock
+    const unlockMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/unlock\/?$/);
+    if (unlockMatch && method === 'POST') {
+      const slugOrId = unlockMatch[1];
+      const domRow = getDomainByHostname(req.headers.host || '');
+      const form = getFormByIdOrSlug(slugOrId, domRow?.account_id || '');
+      if (!form) return sendJson(res, 404, { error: 'Form not found' });
+      const hydrated = hydrateFormRow(form, true);
+      const config = hydrated.config;
+      const rawBuf = await readRawBuffer(req, 1024 * 1024);
+      const ct = req.headers['content-type'] || '';
+      let password = '';
+      let redirect = `/f/${encodeURIComponent(config.slug)}`;
+      if (ct.includes('application/json')) {
+        const b = JSON.parse(rawBuf.toString('utf8') || '{}');
+        password = String(b.password || '');
+        if (b.redirect) redirect = String(b.redirect);
+      } else {
+        const params = new URLSearchParams(rawBuf.toString('utf8'));
+        password = String(params.get('password') || '');
+        if (params.get('redirect')) redirect = String(params.get('redirect'));
+      }
+
+      const ok = await verifySecret(password, config.security?.passwordHash || '');
+      const wantsJson = (req.headers.accept || '').includes('application/json') || ct.includes('application/json');
+
+      if (!ok) {
+        if (wantsJson) return sendJson(res, 401, { ok: false, error: 'Incorrect password.' });
+        return sendHtml(
+          res,
+          401,
+          renderPasswordGatePage({
+            form,
+            slug: config.slug,
+            baseUrl: BASE_URL,
+            workspace: getWorkspaceConfig(),
+            embedded: redirect.startsWith('/embed/'),
+            errorMsg: 'Incorrect password. Please try again.',
+            redirectAfter: redirect,
+          })
+        );
+      }
+
+      const token = await signToken({ formId: form.id, slug: config.slug }, getOrCreateSessionSecret(), 86400);
+      const cookieHeader = `af_unlock_${config.slug}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`;
+      if (wantsJson) {
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader });
+      }
+      const safeRedirect = redirect.startsWith('/') ? redirect : `/f/${encodeURIComponent(config.slug)}`;
+      res.writeHead(303, { Location: safeRedirect, 'Set-Cookie': cookieHeader });
+      res.end();
       return;
     }
 
-    const embedMatch = pathname.match(/^\/embed\/([a-zA-Z0-9_-]+)\/?$/);
+    // Public Form Page & Stateless Pass-Through Ingestion: GET/POST/OPTIONS /f/:slug
+    const formRouteMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/?$/);
+    if (formRouteMatch) {
+      const slugOrId = formRouteMatch[1];
+      const origin = req.headers.origin || '';
+      const referer = req.headers.referer || '';
+
+      if (method === 'OPTIONS') {
+        res.writeHead(204, corsHeaders(origin));
+        res.end();
+        return;
+      }
+
+      const domRow = getDomainByHostname(req.headers.host || '');
+      const preferredAccountId = domRow?.account_id || '';
+
+      if (method === 'GET') {
+        const showcaseTpl = getShowcaseTemplate(slugOrId);
+        const form = showcaseTpl || getFormByIdOrSlug(slugOrId, preferredAccountId);
+        if (!form) return sendJson(res, 404, { error: 'Form not found' });
+        const hydrated = showcaseTpl
+          ? { ...form, config: normalizeFormConfig(form) }
+          : hydrateFormRow(form, true);
+        const ws = getWorkspaceConfig(origin || referer);
+        const sub = form.account_id ? getSubscriptionByAccountId(form.account_id) : null;
+        const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: sub, workspace: ws });
+        const unlocked = showcaseTpl ? true : await isFormUnlocked(req, form, hydrated.config);
+        return sendHtml(
+          res,
+          200,
+          renderPublicFormPage({
+            form,
+            config: hydrated.config,
+            workspace: ws,
+            baseUrl: BASE_URL,
+            embedded: false,
+            unlocked,
+            prefill: extractPrefill(url),
+            removeBranding: policy.removeBranding,
+          })
+        );
+      }
+
+      if (method === 'POST') {
+        const showcaseTpl = getShowcaseTemplate(slugOrId);
+        if (showcaseTpl) {
+          await readRawBuffer(req).catch(() => {});
+          return sendJson(res, 200, { ok: true, isDemoTemplate: true, submissionId: `demo_${crypto.randomBytes(4).toString('hex')}` }, corsHeaders(origin));
+        }
+
+        const form = getFormByIdOrSlug(slugOrId, preferredAccountId);
+        if (!form) return sendJson(res, 404, { ok: false, error: 'Form not found.' }, corsHeaders(origin));
+        const hydrated = hydrateFormRow(form, true);
+        const ws = { ...getWorkspaceConfig(origin || referer), resend_api_key: getSetting('resend_api_key', process.env.RESEND_API_KEY || '') };
+        const sub = form.account_id ? getSubscriptionByAccountId(form.account_id) : null;
+        const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: sub, workspace: ws });
+
+        if (policy.isHosted && policy.quotaExceeded) {
+          return sendJson(
+            res,
+            429,
+            { ok: false, error: 'Monthly hosted submission limit reached for this workspace.' },
+            corsHeaders(origin)
+          );
+        }
+
+        const rawBuf = await readRawBuffer(req);
+        const webReq = new Request(url.toString(), {
+          method: 'POST',
+          headers: req.headers,
+          body: rawBuf,
+        });
+
+        const result = await processStatelessSubmission({
+          request: webReq,
+          form,
+          config: hydrated.config,
+          workspace: ws,
+          env: process.env,
+          channelsConfigJson: getSetting('notification_channels_json'),
+          baseUrl: BASE_URL,
+          unlockSecret: getOrCreateSessionSecret(),
+          onStatsUpdate: (stats) => {
+            recordStatelessForwardStats(form.id, stats);
+            if (!stats.isSpam && form.account_id) {
+              incrementHostedSubmissionCount(form.account_id, policy.usageMonth);
+            }
+          },
+        });
+
+        if (result.wantsJson || result.status >= 400) {
+          return sendJson(res, result.status, result.body, corsHeaders(origin));
+        }
+        res.writeHead(303, { Location: result.redirectUrl || '/thanks', ...corsHeaders(origin) });
+        res.end();
+        return;
+      }
+
+      return sendJson(res, 405, { error: 'Use GET or POST.' }, corsHeaders(origin));
+    }
+
+    // Embed & Demo routes
+    const embedMatch = pathname.match(/^\/(?:embed|demo)\/([a-zA-Z0-9_-]+)\/?$/);
     if (embedMatch && method === 'GET') {
-      const form = db.prepare('SELECT * FROM forms WHERE id = ?').get(embedMatch[1]) || getShowcaseTemplate(embedMatch[1]);
+      const slugOrId = embedMatch[1];
+      const isDemo = pathname.startsWith('/demo/');
+      const domRow = getDomainByHostname(req.headers.host || '');
+      const showcaseTpl = getShowcaseTemplate(slugOrId);
+      const form = showcaseTpl || getFormByIdOrSlug(slugOrId, domRow?.account_id || '');
       if (!form) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Form not found');
         return;
       }
+      const hydrated = showcaseTpl
+        ? { ...form, config: normalizeFormConfig(form) }
+        : hydrateFormRow(form, true);
       const reqSource = req.headers.origin || req.headers.referer || '';
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderEmbedPage(form, parseFormFields(form), BASE_URL, getWorkspaceConfig(reqSource)));
-      return;
+      const ws = getWorkspaceConfig(reqSource);
+      const sub = form.account_id ? getSubscriptionByAccountId(form.account_id) : null;
+      const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: sub, workspace: ws });
+      const unlocked = showcaseTpl ? true : await isFormUnlocked(req, form, hydrated.config);
+      return sendHtml(
+        res,
+        200,
+        renderPublicFormPage({
+          form,
+          config: hydrated.config,
+          workspace: ws,
+          baseUrl: BASE_URL,
+          embedded: !isDemo,
+          unlocked,
+          prefill: extractPrefill(url),
+          removeBranding: policy.removeBranding,
+        })
+      );
     }
 
-    const demoMatch = pathname.match(/^\/demo\/([a-zA-Z0-9_-]+)\/?$/);
-    if (demoMatch && method === 'GET') {
-      const form = db.prepare('SELECT * FROM forms WHERE id = ?').get(demoMatch[1]);
-      if (!form) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Form not found');
-        return;
-      }
-      const theme = url.searchParams.get('theme') || 'brand';
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderClientDemoPage(form, parseFormFields(form), theme, BASE_URL, getWorkspaceConfig()));
-      return;
-    }
-
-    // ---------------------------------------------------------
-    // 3. UPLOADED ATTACHMENTS: /uploads/:filename
-    // ---------------------------------------------------------
-    if (pathname.startsWith('/uploads/') && method === 'GET') {
-      const requested = path.basename(pathname.slice('/uploads/'.length));
-      const fullPath = path.join(UPLOADS_DIR, requested);
-      return serveFile(res, fullPath, requested);
-    }
-
-    // ---------------------------------------------------------
-    // 4. BUILT-IN LOCAL WEBHOOK SINK (for live webhook testing)
-    // ---------------------------------------------------------
+    // Local test webhook sink (verifies HMAC signatures without storing payloads)
     if (pathname === '/api/webhook-sink' && method === 'POST') {
       const body = await readJsonBody(req).catch(() => ({}));
       return sendJson(res, 200, {
         received: true,
-        event: req.headers['x-formflow-event'] || 'submission.created',
-        signaturePresent: Boolean(req.headers['x-formflow-signature']),
+        event: req.headers['x-askforms-event'] || 'submission.created',
+        signaturePresent: Boolean(req.headers['x-askforms-signature']),
         submissionId: body?.submission?.id || null,
         receivedAt: new Date().toISOString(),
       });
     }
 
-    // ---------------------------------------------------------
-    // 4B. AUTHENTICATION ROUTES (Public)
-    // ---------------------------------------------------------
+    // Auth & Onboarding API routes
     if (pathname === '/api/auth/status' && method === 'GET') {
       return sendJson(res, 200, {
-        authEnabled: isAuthEnabled(),
-        authenticated: isRequestAuthenticated(req),
-        workspace: getWorkspaceConfig(),
+        authEnabled: true,
+        authenticated: isNodeAuthed,
+        setupCompleted,
+        hostedMode,
+        emergencyResetActive: isEmergencyResetActive(process.env),
+        session: nodeSession,
+        workspace: getScopedWorkspace(),
       });
     }
 
     if (pathname === '/api/auth/login' && method === 'POST') {
       const body = await readJsonBody(req);
-      if (!isAuthEnabled() || verifyAdminPassword(body.password, body.domain)) {
-        const token = createSessionToken();
-        res.writeHead(200, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Set-Cookie': buildSessionCookie(token),
-        });
-        res.end(JSON.stringify({ ok: true }));
-        return;
+      const candidate = String(body.password || '');
+      const candidateTrim = candidate.trim();
+      const reqDomain = normalizeDomain(body.domain || '');
+      const reqEmail = String(body.email || '').trim().toLowerCase();
+
+      let nextSession = null;
+      if (candidateTrim.startsWith('ASK1.') || candidateTrim.startsWith('ASKP1.')) {
+        const verifiedKey = verifyLicenseKey(candidateTrim, reqDomain);
+        if (!verifiedKey.valid) return sendJson(res, 401, { error: verifiedKey.reason || 'Invalid license key.' });
+        nextSession = {
+          role: verifiedKey.keyType === 'partner' ? 'partner' : 'client',
+          domain: verifiedKey.domain,
+          holder: verifiedKey.holder,
+          sv: 1,
+        };
+      } else if (reqEmail) {
+        const acc = getAccountByEmail(reqEmail);
+        if (acc && (await verifySecret(candidate, acc.password_hash))) {
+          nextSession = {
+            role: 'tenant',
+            accountId: acc.id,
+            email: acc.email,
+            holder: acc.org_name || acc.email,
+            domain: '',
+            sv: Number(acc.session_version || 1),
+          };
+        }
       }
-      return sendJson(res, 401, { error: 'Invalid domain or license key.' });
+
+      if (!nextSession && candidate) {
+        const storedAdminEmail = getSetting('admin_email', '').toLowerCase();
+        const storedHash = getSetting('admin_password_hash', '');
+        const envAdminPass = String(process.env.ADMIN_PASSWORD || '').trim();
+        const emailOk = !reqEmail || !storedAdminEmail || reqEmail === storedAdminEmail;
+
+        if (emailOk && storedHash && (await verifySecret(candidate, storedHash))) {
+          nextSession = {
+            role: 'admin',
+            email: storedAdminEmail,
+            holder: getSetting('brand_name', 'AskForms'),
+            domain: reqDomain || '',
+            sv: getAdminSessionVersion(),
+          };
+        } else if (emailOk && envAdminPass && timingSafeEqual(candidateTrim, envAdminPass)) {
+          nextSession = {
+            role: 'admin',
+            email: storedAdminEmail || reqEmail,
+            holder: getSetting('brand_name', 'AskForms'),
+            domain: reqDomain || '',
+            sv: getAdminSessionVersion(),
+          };
+        }
+      }
+
+      if (nextSession) {
+        const token = await createAdminSessionToken(nextSession, sessionSecret);
+        return sendJson(
+          res,
+          200,
+          { ok: true, session: nextSession },
+          { 'Set-Cookie': buildAdminSessionCookie(token, BASE_URL) }
+        );
+      }
+      return sendJson(res, 401, { error: 'Invalid credentials.' });
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Set-Cookie': buildClearSessionCookie(),
-      });
-      res.end(JSON.stringify({ ok: true }));
-      return;
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildClearAdminCookie(BASE_URL) });
     }
 
-    // ---------------------------------------------------------
-    // 4C. OWNER PORTAL (/manage) API — 6-Digit PIN Gated
-    // ---------------------------------------------------------
-    if (pathname === '/api/manage/status' && method === 'GET') {
-      return sendJson(res, 200, {
-        pinEnabled: isOwnerPinEnabled(),
-        authenticated: isOwnerAuthenticated(req),
-      });
-    }
-
-    if (pathname === '/api/manage/login' && method === 'POST') {
+    if (pathname === '/api/admin/setup' && method === 'POST') {
+      if (setupCompleted) {
+        return sendJson(res, 403, { error: 'Setup is permanently locked.' });
+      }
       const body = await readJsonBody(req);
-      if (!isOwnerPinEnabled() || verifyOwnerPin(body.pin)) {
-        res.writeHead(200, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Set-Cookie': buildOwnerSessionCookie(createOwnerSessionToken()),
-        });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-      return sendJson(res, 401, { error: 'Incorrect PIN.' });
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!email || !email.includes('@')) return sendJson(res, 400, { error: 'Enter a valid admin email address.' });
+      if (password.length < 8) return sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
+
+      const pwHash = await hashSecret(password);
+      const brandName = String(body.brand_name || 'AskForms').trim() || 'AskForms';
+      setSetting('admin_email', email);
+      setSetting('admin_password_hash', pwHash);
+      setSetting('admin_setup_completed', 'true');
+      setSetting('setup_completed', 'true');
+      setSetting('admin_session_version', '1');
+      setSetting('admin_reset_nonce', '');
+      setSetting('brand_name', brandName);
+
+      const provider = String(body.email_provider || '').trim();
+      if (provider && provider !== 'none') setSetting('email_provider', provider);
+      if (body.mail_from) setSetting('mail_from', String(body.mail_from).trim());
+      if (body.email_api_key) setSetting('resend_api_key', String(body.email_api_key).trim());
+      if (body.smtp_relay_url) setSetting('smtp_relay_url', String(body.smtp_relay_url).trim());
+      if (body.default_webhook_url) setSetting('default_webhook_url', String(body.default_webhook_url).trim());
+
+      const sessionPayload = { role: 'admin', sv: 1, email, holder: brandName, domain: '' };
+      const token = await createAdminSessionToken(sessionPayload, sessionSecret);
+      return sendJson(
+        res,
+        200,
+        { ok: true, redirect: '/admin', session: sessionPayload },
+        { 'Set-Cookie': buildAdminSessionCookie(token, BASE_URL) }
+      );
     }
 
-    if (pathname === '/api/manage/logout' && method === 'POST') {
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Set-Cookie': buildClearOwnerSessionCookie(),
+    if (pathname === '/api/admin/forgot-password' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const reqEmail = String(body.email || '').trim().toLowerCase();
+      const genericResp = { ok: true, message: 'If an account matches that email, a 15-minute reset link has been sent.' };
+      if (!reqEmail || !reqEmail.includes('@')) return sendJson(res, 200, genericResp);
+
+      let tokenPayload = null;
+      const acc = getAccountByEmail(reqEmail);
+      if (acc) {
+        const nonce = randomId('rst', 12);
+        setHostedAccountResetNonce(acc.id, nonce);
+        tokenPayload = { email: acc.email, nonce, sv: Number(acc.session_version || 1), accountId: acc.id };
+      } else if (!hostedMode) {
+        const adminEmail = getSetting('admin_email', '').toLowerCase();
+        if (adminEmail && adminEmail === reqEmail) {
+          const nonce = randomId('rst', 12);
+          setSetting('admin_reset_nonce', nonce);
+          tokenPayload = { email: adminEmail, nonce, sv: getAdminSessionVersion(), accountId: '' };
+        }
+      }
+
+      if (tokenPayload) {
+        const resetToken = await createEmailResetToken(tokenPayload, sessionSecret);
+        const resetUrl = `${BASE_URL}/admin/reset?token=${encodeURIComponent(resetToken)}`;
+        const ws = getWorkspaceConfig();
+        const resendKey = getSetting('resend_api_key', process.env.RESEND_API_KEY || '');
+        const smtpRelayUrl = getSetting('smtp_relay_url', '');
+        const provider =
+          ws.email_provider && ws.email_provider !== 'local'
+            ? ws.email_provider
+            : resendKey
+              ? 'resend'
+              : smtpRelayUrl
+                ? 'smtp_relay'
+                : '';
+        if (provider) {
+          const brandName = ws.brand_name || 'AskForms';
+          await dispatchEmailStateless(
+            {
+              provider,
+              apiKey: resendKey,
+              smtpRelayUrl,
+              from: `${brandName} <${ws.mail_from || 'onboarding@resend.dev'}>`,
+              to: tokenPayload.email,
+            },
+            {
+              subject: `Reset your ${brandName} admin password`,
+              html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#14383e;"><h2>Password reset request</h2><p>Use this single-use link within 15 minutes to reset your ${brandName} password:</p><p><a href="${resetUrl}" style="display:inline-block;padding:12px 20px;background:#14383e;color:#ffffff;border-radius:9999px;text-decoration:none;font-weight:600;">Choose New Password</a></p><p style="font-size:13px;color:#5f737d;">Or paste this link: ${resetUrl}</p></div>`,
+              text: `Reset your ${brandName} password within 15 minutes: ${resetUrl}`,
+            }
+          ).catch(() => {});
+        }
+      }
+
+      return sendJson(res, 200, genericResp);
+    }
+
+    if (pathname === '/api/admin/reset' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const newPassword = String(body.newPassword || '');
+      if (newPassword.length < 8) return sendJson(res, 400, { error: 'New password must be at least 8 characters.' });
+
+      const rawToken = String(body.token || '').trim();
+      if (rawToken) {
+        const unverified = await verifyToken(rawToken, sessionSecret);
+        if (!unverified || unverified.purpose !== 'admin_pw_reset') {
+          return sendJson(res, 400, { error: 'Reset link is invalid or expired.' });
+        }
+        if (unverified.accountId) {
+          const acc = getAccountById(unverified.accountId);
+          const verified = acc ? await verifyEmailResetToken(rawToken, sessionSecret, acc.session_version, acc.reset_nonce) : null;
+          if (!verified) return sendJson(res, 400, { error: 'Reset link has already been used or expired.' });
+          updateHostedAccountPassword(acc.id, await hashSecret(newPassword));
+        } else {
+          const expectedSv = getAdminSessionVersion();
+          const expectedNonce = getSetting('admin_reset_nonce', '');
+          const verified = await verifyEmailResetToken(rawToken, sessionSecret, expectedSv, expectedNonce);
+          if (!verified) return sendJson(res, 400, { error: 'Reset link has already been used or expired.' });
+          setSetting('admin_password_hash', await hashSecret(newPassword));
+          setSetting('admin_setup_completed', 'true');
+          setSetting('setup_completed', 'true');
+          incrementAdminSessionVersion();
+          setSetting('admin_reset_nonce', '');
+        }
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildClearAdminCookie(BASE_URL) });
+      }
+
+      if (!isEmergencyResetActive(process.env)) {
+        return sendJson(res, 404, { error: 'Emergency reset endpoint is not enabled.' });
+      }
+      if (!verifyEmergencyResetToken(body.resetToken, process.env)) {
+        return sendJson(res, 401, { error: 'Invalid ADMIN_RESET_TOKEN secret.' });
+      }
+
+      setSetting('admin_password_hash', await hashSecret(newPassword));
+      setSetting('admin_setup_completed', 'true');
+      setSetting('setup_completed', 'true');
+      incrementAdminSessionVersion();
+      setSetting('admin_reset_nonce', '');
+
+      return sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          warning: 'Delete ADMIN_RESET_TOKEN from Cloudflare Dashboard > Settings > Variables and Secrets immediately.',
+        },
+        { 'Set-Cookie': buildClearAdminCookie(BASE_URL) }
+      );
+    }
+
+    // Phase 4 Public Checkout, Stripe Webhook, GitHub Delivery & Hosted Signup
+    if (pathname === '/api/checkout' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const result = await createStripeCheckoutSession({
+        plan: body.plan,
+        domain: body.domain,
+        holder: body.holder,
+        email: body.email,
+        removeBranding: Boolean(body.removeBranding),
+        baseUrl: BASE_URL,
+        env: process.env,
       });
-      res.end(JSON.stringify({ ok: true }));
-      return;
+      return sendJson(res, result.status || (result.ok ? 200 : 400), result);
     }
 
-    if (pathname === '/api/manage/enquiries' && method === 'GET') {
-      if (!isOwnerAuthenticated(req)) {
-        return sendJson(res, 401, { error: 'PIN required.' });
+    if (pathname === '/api/webhooks/stripe' && method === 'POST') {
+      const rawBuf = await readRawBuffer(req, 2 * 1024 * 1024);
+      const rawBody = rawBuf.toString('utf8');
+      const sig = req.headers['stripe-signature'] || '';
+      const valid = await verifyStripeWebhookSignature(rawBody, sig, process.env.STRIPE_WEBHOOK_SECRET || '');
+      if (!valid) return sendJson(res, 400, { error: 'Invalid Stripe webhook signature.' });
+
+      let event;
+      try {
+        event = JSON.parse(rawBody);
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid webhook JSON.' });
       }
-      const filter = url.searchParams.get('filter') || 'new';
-      const search = (url.searchParams.get('q') || '').trim().toLowerCase();
-      let rows;
-      if (['new', 'replied', 'closed'].includes(filter)) {
-        rows = db
-          .prepare(`
-            SELECT s.*, f.name AS form_name
-            FROM submissions s
-            JOIN forms f ON f.id = s.form_id
-            WHERE s.is_spam = 0 AND s.status = ?
-            ORDER BY s.created_at DESC
-            LIMIT 200
-          `)
-          .all(filter);
-      } else {
-        rows = db
-          .prepare(`
-            SELECT s.*, f.name AS form_name
-            FROM submissions s
-            JOIN forms f ON f.id = s.form_id
-            WHERE s.is_spam = 0
-            ORDER BY s.created_at DESC
-            LIMIT 200
-          `)
-          .all();
-      }
-      const enquiries = rows
-        .map((r) => ({
-          ...r,
-          data: JSON.parse(r.data_json || '{}'),
-          attachments: JSON.parse(r.attachments_json || '[]'),
-        }))
-        .filter((item) => {
-          if (!search) return true;
-          return (
-            JSON.stringify(item.data).toLowerCase().includes(search) ||
-            (item.sender_name || '').toLowerCase().includes(search) ||
-            (item.sender_email || '').toLowerCase().includes(search) ||
-            (item.form_name || '').toLowerCase().includes(search)
+
+      if (event.type === 'checkout.session.completed') {
+        const sess = event.data?.object || {};
+        const meta = sess.metadata || {};
+        if (meta.plan === 'hosted') {
+          const email = String(meta.email || sess.customer_details?.email || '').trim().toLowerCase();
+          if (email && email.includes('@')) {
+            let acc = getAccountByEmail(email);
+            if (!acc) {
+              acc = upsertHostedAccount({
+                email,
+                passwordHash: await hashSecret(randomId('pw', 16)),
+                orgName: String(meta.holder || email).trim(),
+              });
+            }
+            upsertSubscription({
+              accountId: acc.id,
+              stripeCustomerId: String(sess.customer || ''),
+              stripeSubscriptionId: String(sess.subscription || ''),
+              plan: 'hosted_starter',
+              status: 'active',
+              removeBranding: meta.remove_branding === 'true',
+              monthlyLimit: Number(process.env.HOSTED_MONTHLY_LIMIT || 2500),
+            });
+          }
+        } else if (sess.id) {
+          setSetting(
+            `delivery_session_${sess.id}`,
+            JSON.stringify({
+              sessionId: sess.id,
+              domain: meta.domain || '',
+              holder: meta.holder || meta.domain || 'Workspace',
+              email: meta.email || sess.customer_details?.email || '',
+            })
           );
-        });
-      return sendJson(res, 200, { enquiries });
-    }
-
-    const manageSubMatch = pathname.match(/^\/api\/manage\/enquiries\/([a-zA-Z0-9_-]+)$/);
-    if (manageSubMatch && method === 'PATCH') {
-      if (!isOwnerAuthenticated(req)) {
-        return sendJson(res, 401, { error: 'PIN required.' });
+        }
+      } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
+        const subObj = event.data?.object || {};
+        const nextStatus = event.type === 'customer.subscription.deleted' ? 'canceled' : (subObj.status || 'active');
+        let removeBranding;
+        if (event.type === 'customer.subscription.deleted') {
+          removeBranding = false;
+        } else if (subObj.metadata && subObj.metadata.remove_branding !== undefined) {
+          removeBranding = subObj.metadata.remove_branding === 'true';
+        } else if (process.env.STRIPE_PRICE_REMOVE_BRANDING && Array.isArray(subObj.items?.data)) {
+          removeBranding = subObj.items.data.some((it) => it?.price?.id === process.env.STRIPE_PRICE_REMOVE_BRANDING);
+        }
+        let updated = subObj.customer ? updateSubscriptionByStripeCustomer(subObj.customer, { status: nextStatus, removeBranding }) : null;
+        if (!updated && subObj.id) {
+          updateSubscriptionByStripeCustomer(subObj.id, { status: nextStatus, removeBranding });
+        }
       }
-      const subId = manageSubMatch[1];
-      const existing = db.prepare('SELECT * FROM submissions WHERE id = ?').get(subId);
-      if (!existing) return sendJson(res, 404, { error: 'Enquiry not found.' });
-      const body = await readJsonBody(req);
-      const status = body.status && ['new', 'replied', 'closed'].includes(body.status) ? body.status : (existing.status || 'new');
-      const notes = body.notes !== undefined ? String(body.notes) : (existing.notes || '');
-      db.prepare('UPDATE submissions SET status = ?, notes = ? WHERE id = ?').run(status, notes, subId);
-      return sendJson(res, 200, { updated: true, status, notes });
+
+      return sendJson(res, 200, { received: true });
     }
 
-    // ---------------------------------------------------------
-    // 4D. PUBLIC STRIPE CHECKOUT & LICENSE PURCHASE (/site)
-    // ---------------------------------------------------------
+    if (pathname === '/api/delivery/session' && method === 'GET') {
+      const qDelivery = (url.searchParams.get('delivery') || '').trim();
+      if (qDelivery) {
+        const payload = await verifyDeliveryToken(qDelivery, sessionSecret);
+        if (!payload) return sendJson(res, 400, { error: 'Invalid or expired delivery token.' });
+        return sendJson(res, 200, { ok: true, domain: payload.domain, holder: payload.holder, email: payload.email, deliveryToken: qDelivery });
+      }
+
+      const sessionId = (url.searchParams.get('session_id') || '').trim();
+      if (!sessionId) return sendJson(res, 400, { error: 'Missing session_id or delivery token.' });
+
+      let record = null;
+      const storedRaw = getSetting(`delivery_session_${sessionId}`, '');
+      if (storedRaw) {
+        try {
+          record = JSON.parse(storedRaw);
+        } catch {}
+      }
+
+      if (!record && process.env.STRIPE_API_KEY) {
+        const stripeRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+          headers: { Authorization: `Bearer ${process.env.STRIPE_API_KEY}` },
+        });
+        if (stripeRes.ok) {
+          const sData = await stripeRes.json().catch(() => ({}));
+          if (sData.payment_status === 'paid') {
+            record = {
+              sessionId: sData.id,
+              domain: sData.metadata?.domain || '',
+              holder: sData.metadata?.holder || sData.metadata?.domain || 'Workspace',
+              email: sData.customer_details?.email || sData.metadata?.email || '',
+            };
+          }
+        }
+      }
+
+      if (!record) return sendJson(res, 404, { error: 'Delivery session not found or not paid yet.' });
+      const deliveryToken = await createDeliveryToken(record, sessionSecret);
+      return sendJson(res, 200, { ok: true, ...record, deliveryToken });
+    }
+
+    if (pathname === '/api/github/start' && method === 'GET') {
+      const qDelivery = (url.searchParams.get('delivery') || '').trim();
+      const payload = await verifyDeliveryToken(qDelivery, sessionSecret);
+      if (!payload) return sendJson(res, 400, { error: 'Invalid or expired delivery token.' });
+      if (!process.env.GITHUB_CLIENT_ID) {
+        return sendJson(res, 503, { error: 'GITHUB_CLIENT_ID is not configured on this server.' });
+      }
+      const redirectUri = `${BASE_URL}/api/github/callback`;
+      const ghAuthUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(process.env.GITHUB_CLIENT_ID)}&scope=repo&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(qDelivery)}`;
+      res.writeHead(302, { Location: ghAuthUrl });
+      res.end();
+      return;
+    }
+
+    if (pathname === '/api/github/callback' && method === 'GET') {
+      const code = (url.searchParams.get('code') || '').trim();
+      const stateTok = (url.searchParams.get('state') || '').trim();
+      const payload = await verifyDeliveryToken(stateTok, sessionSecret);
+      if (!code || !payload) return sendJson(res, 400, { error: 'Invalid GitHub OAuth callback or delivery state.' });
+      if (!process.env.GITHUB_CLIENT_ID || !process.env.GITHUB_CLIENT_SECRET) {
+        return sendJson(res, 503, { error: 'GitHub OAuth app credentials are not configured.' });
+      }
+      const tokRes = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: process.env.GITHUB_CLIENT_ID,
+          client_secret: process.env.GITHUB_CLIENT_SECRET,
+          code,
+        }),
+      });
+      const tokData = await tokRes.json().catch(() => ({}));
+      if (!tokRes.ok || !tokData.access_token) {
+        return sendJson(res, 400, { error: tokData.error_description || 'GitHub OAuth exchange failed.' });
+      }
+      const slugRepo = payload.domain
+        ? `askforms-${String(payload.domain).split('.')[0].replace(/[^a-z0-9-]+/g, '-')}`
+        : 'askforms-self-hosted';
+      const copied = await provisionPrivateRepoCopy({
+        buyerToken: tokData.access_token,
+        repoName: slugRepo,
+        description: `Self-hosted AskForms instance for ${payload.domain || payload.holder}`,
+        templateOwner: process.env.GITHUB_TEMPLATE_OWNER,
+        templateRepo: process.env.GITHUB_TEMPLATE_REPO,
+        templateToken: process.env.GITHUB_TEMPLATE_TOKEN,
+      });
+      res.writeHead(302, {
+        Location: `${BASE_URL}/self-hosted-guide?repo=${encodeURIComponent(copied.htmlUrl)}&deploy=${encodeURIComponent(copied.deployUrl)}`,
+      });
+      res.end();
+      return;
+    }
+
+    if (pathname === '/api/hosted/signup' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const orgName = String(body.orgName || body.holder || 'Hosted Workspace').trim() || 'Hosted Workspace';
+      if (!email || !email.includes('@')) return sendJson(res, 400, { error: 'Enter a valid email address.' });
+      if (password.length < 8) return sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
+      if (getAccountByEmail(email)) return sendJson(res, 409, { error: 'An account with this email already exists.' });
+
+      const acc = upsertHostedAccount({
+        email,
+        passwordHash: await hashSecret(password),
+        orgName,
+      });
+      const sub = upsertSubscription({
+        accountId: acc.id,
+        stripeCustomerId: String(body.stripeCustomerId || ''),
+        stripeSubscriptionId: String(body.stripeSubscriptionId || ''),
+        plan: 'hosted_starter',
+        status: 'active',
+        removeBranding: Boolean(body.removeBranding ?? body.remove_branding),
+        monthlyLimit: Math.max(1, Number(body.monthlyLimit || process.env.HOSTED_MONTHLY_LIMIT || 2500)),
+      });
+
+      const nextSession = { role: 'tenant', accountId: acc.id, email: acc.email, holder: acc.org_name, domain: '', sv: 1 };
+      const token = await createAdminSessionToken(nextSession, sessionSecret);
+      return sendJson(
+        res,
+        201,
+        { ok: true, account: { id: acc.id, email: acc.email, org_name: acc.org_name, created_at: acc.created_at }, subscription: sub, session: nextSession },
+        { 'Set-Cookie': buildAdminSessionCookie(token, BASE_URL) }
+      );
+    }
+
+    // Legacy Checkout endpoints
     if (pathname === '/api/license/checkout' && method === 'POST') {
       const body = await readJsonBody(req);
       const cleanDomain = normalizeDomain(body.domain);
       const holder = String(body.holder || cleanDomain).trim();
-      if (!cleanDomain || !cleanDomain.includes('.')) {
-        return sendJson(res, 400, { error: 'Enter a valid domain (e.g. harbourplumbing.com.au)' });
-      }
+      if (!cleanDomain || !cleanDomain.includes('.')) return sendJson(res, 400, { error: 'Enter a valid domain.' });
       const stripeKey = process.env.STRIPE_API_KEY || '';
-      if (!stripeKey) {
-        return sendJson(res, 400, { error: 'STRIPE_API_KEY is not configured on this server.' });
-      }
+      if (!stripeKey) return sendJson(res, 400, { error: 'STRIPE_API_KEY is not configured.' });
       const priceAud = Number(process.env.LICENSE_PRICE_AUD || 149);
-      const partnerSetupAud = Number(process.env.PARTNER_SETUP_PRICE_AUD || 99);
-      const partnerName = process.env.PARTNER_NAME || 'TeaGee Labs';
-      const includePartnerSetup = Boolean(body.includePartnerSetup);
-      const isSetupOnly = body.plan === 'partner-setup-only';
-
       const params = new URLSearchParams({
         mode: 'payment',
-        'managed_payments[enabled]': 'false',
         success_url: `${BASE_URL}/?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${BASE_URL}/?domain=${encodeURIComponent(cleanDomain)}`,
         'metadata[domain]': cleanDomain,
         'metadata[holder]': holder,
-        'metadata[partner_name]': partnerName,
-        'metadata[include_partner_setup]': includePartnerSetup || isSetupOnly ? 'true' : 'false',
-        'metadata[plan]': isSetupOnly ? 'partner-setup-only' : includePartnerSetup ? 'license-and-setup' : 'license',
+        'line_items[0][price_data][currency]': 'aud',
+        'line_items[0][price_data][unit_amount]': String(Math.round(priceAud * 100)),
+        'line_items[0][price_data][product_data][name]': `AskForms Lifetime License (${cleanDomain})`,
+        'line_items[0][quantity]': '1',
       });
-
-      if (isSetupOnly) {
-        params.set('line_items[0][price_data][currency]', 'aud');
-        params.set('line_items[0][price_data][unit_amount]', String(Math.round(partnerSetupAud * 100)));
-        params.set('line_items[0][price_data][product_data][name]', `${partnerName} Partner Setup & Hosting (${cleanDomain})`);
-        params.set('line_items[0][price_data][product_data][description]', `Done-for-you Cloudflare hosting, custom forms, and website connection by ${partnerName} for ${cleanDomain}`);
-        params.set('line_items[0][quantity]', '1');
-      } else {
-        params.set('line_items[0][price_data][currency]', 'aud');
-        params.set('line_items[0][price_data][unit_amount]', String(Math.round(priceAud * 100)));
-        params.set('line_items[0][price_data][product_data][name]', `AskForms Lifetime Website License (${cleanDomain})`);
-        params.set('line_items[0][price_data][product_data][description]', `Single-website lifetime license locked to ${cleanDomain} (${holder})`);
-        params.set('line_items[0][quantity]', '1');
-        if (includePartnerSetup) {
-          params.set('line_items[1][price_data][currency]', 'aud');
-          params.set('line_items[1][price_data][unit_amount]', String(Math.round(partnerSetupAud * 100)));
-          params.set('line_items[1][price_data][product_data][name]', `${partnerName} Setup & Hosting (${cleanDomain})`);
-          params.set('line_items[1][price_data][product_data][description]', `Done-for-you Cloudflare deployment, custom form build, and website connection by ${partnerName}`);
-          params.set('line_items[1][quantity]', '1');
-        }
-      }
-
       const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${stripeKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
+        headers: { Authorization: `Bearer ${stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: params.toString(),
       });
       const session = await stripeRes.json();
-      if (!stripeRes.ok || !session.url) {
-        return sendJson(res, 400, { error: session?.error?.message || 'Unable to create Stripe Checkout session.' });
-      }
-      return sendJson(res, 200, {
-        checkoutUrl: session.url,
-        sessionId: session.id,
-        domain: cleanDomain,
-      });
+      if (!stripeRes.ok || !session.url) return sendJson(res, 400, { error: session?.error?.message || 'Checkout failed.' });
+      return sendJson(res, 200, { checkoutUrl: session.url, sessionId: session.id, domain: cleanDomain });
     }
 
     if (pathname === '/api/license/verify-session' && method === 'GET') {
       const sessionId = (url.searchParams.get('session_id') || '').trim();
       const stripeKey = process.env.STRIPE_API_KEY || '';
-      if (!sessionId || !stripeKey) {
-        return sendJson(res, 400, { error: 'Missing session_id or Stripe configuration.' });
-      }
+      if (!sessionId || !stripeKey) return sendJson(res, 400, { error: 'Missing session_id or Stripe config.' });
       const stripeRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
         headers: { Authorization: `Bearer ${stripeKey}` },
       });
       const session = await stripeRes.json();
-      if (!stripeRes.ok) {
-        return sendJson(res, 400, { error: session?.error?.message || 'Unable to verify Stripe session.' });
-      }
-      if (session.payment_status !== 'paid') {
-        return sendJson(res, 402, { paid: false, status: session.payment_status });
-      }
+      if (!stripeRes.ok) return sendJson(res, 400, { error: session?.error?.message || 'Unable to verify session.' });
+      if (session.payment_status !== 'paid') return sendJson(res, 402, { paid: false, status: session.payment_status });
       const cleanDomain = normalizeDomain(session.metadata?.domain || '');
       const holder = String(session.metadata?.holder || cleanDomain).trim();
-      const partnerName = String(session.metadata?.partner_name || process.env.PARTNER_NAME || 'TeaGee Labs').trim();
-      const includePartnerSetup = session.metadata?.include_partner_setup === 'true';
-      const customerEmail = session.customer_details?.email || '';
-      const { key, payload } = issueLicenseKey({ domain: cleanDomain, holder });
-
-      // Deliver license key exclusively to the checkout email (never exposed in browser JSON)
-      const resendKey = process.env.RESEND_API_KEY || getSetting('resend_api_key') || '';
-      let emailSent = false;
-      if (resendKey && customerEmail) {
-        try {
-          const mailRes = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              from: process.env.MAIL_FROM || 'AskForms <onboarding@resend.dev>',
-              to: [customerEmail],
-              subject: `Your AskForms License Key & Setup Instructions (${cleanDomain})`,
-              html: `<div style="font-family:Inter,sans-serif;max-width:580px;margin:0 auto;padding:24px;color:#12262a;"><h2 style="color:#14383e;">Welcome to AskForms!</h2><p>Your lifetime website license for <strong>${cleanDomain}</strong> is active.</p><pre style="background:#0c262b;color:#4fd1c5;padding:14px;border-radius:10px;word-break:break-all;white-space:pre-wrap;">${key}</pre>${includePartnerSetup ? `<p><strong>${partnerName} Setup Included:</strong> ${partnerName} has been notified and will reach out to deploy and host your AskForms workspace on Cloudflare.</p>` : '<p><strong>Quick Self-Deploy (3 Steps):</strong><br/>1. <code>git clone https://github.com/Teegee094/AskForms.git &amp;&amp; cd AskForms &amp;&amp; npm install</code><br/>2. <code>npm run deploy:cf</code><br/>3. Open <code>/app</code> on your deployment and paste your license key above.</p>'}</div>`,
-            }),
-          });
-          emailSent = mailRes.ok;
-        } catch {}
-      }
-
-      return sendJson(res, 200, {
-        paid: true,
-        domain: payload.domain,
-        holder: payload.holder,
-        partnerName,
-        includePartnerSetup,
-        customerEmail,
-        emailSent,
-      });
+      const { payload } = issueLicenseKey({ domain: cleanDomain, holder });
+      return sendJson(res, 200, { paid: true, domain: payload.domain, holder: payload.holder });
     }
 
-    // MCP (Model Context Protocol) Endpoint — supports Bearer token or session cookie
+    // MCP JSON-RPC
     if (pathname === '/api/mcp' && method === 'POST') {
       const authHeader = req.headers.authorization || '';
       const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      if (!isRequestAuthenticated(req) && !verifyAdminPassword(bearer)) {
+      const envAdminPass = String(process.env.ADMIN_PASSWORD || '').trim();
+      const isBearerValid = Boolean(bearer && envAdminPass && timingSafeEqual(bearer, envAdminPass));
+      if (!isNodeAuthed && !isBearerValid) {
         return sendJson(res, 401, { jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized MCP request.' } });
       }
+      const mcpAccountId = nodeSession?.role === 'tenant' ? String(nodeSession.accountId || '') : null;
       const rpc = await readJsonBody(req).catch(() => ({}));
       const id = rpc.id ?? 1;
       if (rpc.method === 'initialize') {
-        return sendJson(res, 200, {
-          jsonrpc: '2.0',
-          id,
-          result: {
-            protocolVersion: '2024-11-05',
-            serverInfo: { name: 'AskForms MCP Server', version: '1.0.0' },
-            capabilities: { tools: {} },
-          },
-        });
+        return sendJson(res, 200, { jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', serverInfo: { name: 'AskForms MCP Server', version: '2.0.0' }, capabilities: { tools: {} } } });
       }
       if (rpc.method === 'tools/list') {
         return sendJson(res, 200, { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS_MANIFEST } });
@@ -518,54 +1122,89 @@ const server = http.createServer(async (req, res) => {
       if (rpc.method === 'tools/call') {
         const toolName = rpc.params?.name;
         const args = rpc.params?.arguments || {};
-        if (toolName === 'list_forms') {
-          return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(listFormsWithCounts(), null, 2) }] } });
-        }
-        if (toolName === 'get_analytics') {
-          return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(getGlobalStats(), null, 2) }] } });
-        }
-        if (toolName === 'get_recent_enquiries') {
-          const limit = Math.min(50, Number(args.limit) || 10);
-          const q = String(args.query || '').trim().toLowerCase();
-          const rows = db
-            .prepare('SELECT s.*, f.name AS form_name FROM submissions s JOIN forms f ON f.id = s.form_id WHERE s.is_spam = 0 ORDER BY s.created_at DESC LIMIT ?')
-            .all(limit)
-            .map((r) => ({ ...r, data: JSON.parse(r.data_json || '{}') }))
-            .filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q));
-          return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(rows, null, 2) }] } });
-        }
+        if (toolName === 'list_forms') return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(listFormsWithCounts(mcpAccountId), null, 2) }] } });
+        if (toolName === 'get_analytics') return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(getGlobalStats(mcpAccountId), null, 2) }] } });
+        if (toolName === 'get_recent_enquiries') return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Zero Form Submission Storage is active.' }] } });
         if (toolName === 'create_form') {
           const draft = parseNaturalLanguageForm(args.prompt || args.name || 'Custom Form');
           const formName = String(args.name || draft.name).trim();
           const clientName = String(args.client_name || draft.client_name).trim();
-          const fields = Array.isArray(args.fields) && args.fields.length > 0 ? args.fields : draft.fields;
-          db.prepare(
-            `INSERT INTO forms (id, name, client_name, theme_preset, email_recipients, allowed_origins, fields_json, submit_label, multi_step, review_gate_url)
-             VALUES (?, ?, ?, 'teagee', '', '*', ?, ?, ?, '')`
-          ).run(draft.id, formName, clientName, JSON.stringify(fields), draft.submit_label, draft.multi_step ? 1 : 0);
-          return sendJson(res, 200, {
-            jsonrpc: '2.0',
-            id,
-            result: { content: [{ type: 'text', text: JSON.stringify({ created: true, id: draft.id, name: formName, embedUrl: `${BASE_URL}/embed/${draft.id}` }, null, 2) }] },
+          const config = normalizeFormConfig({
+            id: draft.id,
+            slug: draft.id,
+            name: formName,
+            fields: Array.isArray(args.fields) && args.fields.length > 0 ? args.fields : draft.fields,
+            submit_label: draft.submit_label,
+            multi_step: draft.multi_step,
           });
+          db.prepare(`INSERT INTO forms (id, slug, account_id, name, client_name, theme_preset, allowed_origins, fields_json, config_json, submit_label, multi_step) VALUES (?, ?, ?, ?, ?, 'teagee', '*', ?, ?, ?, ?)`)
+            .run(draft.id, config.slug, mcpAccountId || '', formName, clientName, JSON.stringify(config.fields), JSON.stringify(config), config.submitLabel, config.layout === 'card' ? 1 : 0);
+          return sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ created: true, id: draft.id, slug: config.slug, url: `${BASE_URL}/f/${config.slug}` }, null, 2) }] } });
         }
       }
       return sendJson(res, 200, { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } });
     }
 
-    // Gate all admin API routes when ADMIN_PASSWORD is active
-    if (pathname.startsWith('/api/') && !isRequestAuthenticated(req)) {
+    // Admin API auth gate
+    if (pathname.startsWith('/api/') && !isNodeAuthed) {
       return sendJson(res, 401, { error: 'Authentication required.', authRequired: true });
     }
 
-    // ---------------------------------------------------------
-    // 5. DASHBOARD REST API
-    // ---------------------------------------------------------
-    if (pathname === '/api/channels' && method === 'GET') {
+    const tenantAccountId = nodeSession?.role === 'tenant' ? String(nodeSession.accountId || '') : null;
+    const canAccessForm = (form) => tenantAccountId === null || String(form?.account_id || '') === String(tenantAccountId);
+
+    // Hosted Multi-Tenant Account Endpoints
+    if (pathname === '/api/hosted/account' && method === 'GET') {
+      if (nodeSession?.role !== 'tenant' || !nodeSession.accountId) {
+        return sendJson(res, 200, { isHosted: false });
+      }
+      const acc = getAccountById(nodeSession.accountId);
+      if (!acc) return sendJson(res, 404, { error: 'Hosted account not found.' });
+      const sub = getSubscriptionByAccountId(acc.id);
+      const doms = listDomainsByAccount(acc.id);
+      const policy = evaluateHostedPolicy({ formAccountId: acc.id, subscription: sub, workspace: getWorkspaceConfig() });
       return sendJson(res, 200, {
-        definitions: NOTIFICATION_CHANNEL_DEFS,
-        config: parseChannelsConfig(getSetting('notification_channels_json')),
+        isHosted: true,
+        account: { id: acc.id, email: acc.email, org_name: acc.org_name, created_at: acc.created_at },
+        subscription: sub,
+        domains: doms,
+        policy,
       });
+    }
+
+    if (pathname === '/api/hosted/domains' && method === 'POST') {
+      if (nodeSession?.role !== 'tenant' || !nodeSession.accountId) {
+        return sendJson(res, 403, { error: 'Hosted account required.' });
+      }
+      const body = await readJsonBody(req);
+      const hostname = validateCustomHostname(body.hostname || '');
+      if (!hostname) return sendJson(res, 400, { error: 'Enter a valid public hostname such as forms.yourcompany.com' });
+      if (getDomainByHostname(hostname)) return sendJson(res, 409, { error: 'That custom domain is already registered.' });
+      const domain = addCustomDomain({ accountId: nodeSession.accountId, hostname });
+      return sendJson(res, 201, { domain });
+    }
+
+    const hostedDomMatch = pathname.match(/^\/api\/hosted\/domains\/([a-zA-Z0-9_-]+)$/);
+    if (hostedDomMatch && method === 'DELETE') {
+      if (nodeSession?.role !== 'tenant' || !nodeSession.accountId) {
+        return sendJson(res, 403, { error: 'Hosted account required.' });
+      }
+      deleteCustomDomain(hostedDomMatch[1], nodeSession.accountId);
+      return sendJson(res, 200, { deleted: true });
+    }
+
+    if (pathname === '/api/hosted/branding-addon' && method === 'POST') {
+      if (nodeSession?.role !== 'tenant' || !nodeSession.accountId) {
+        return sendJson(res, 403, { error: 'Hosted account required.' });
+      }
+      const body = await readJsonBody(req);
+      const removeBranding = Boolean(body.remove_branding ?? body.removeBranding);
+      const sub = updateSubscriptionBranding(nodeSession.accountId, removeBranding);
+      return sendJson(res, 200, { ok: true, subscription: sub });
+    }
+
+    if (pathname === '/api/channels' && method === 'GET') {
+      return sendJson(res, 200, { definitions: NOTIFICATION_CHANNEL_DEFS, config: parseChannelsConfig(getSetting('notification_channels_json')) });
     }
 
     if (pathname === '/api/channels' && method === 'PUT') {
@@ -577,18 +1216,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/assistant' && method === 'POST') {
       const body = await readJsonBody(req);
-      const forms = listFormsWithCounts();
-      const subs = db
-        .prepare('SELECT s.*, f.name AS form_name FROM submissions s LEFT JOIN forms f ON f.id = s.form_id ORDER BY s.created_at DESC LIMIT 100')
-        .all()
-        .map((r) => ({ ...r, data: JSON.parse(r.data_json || '{}') }));
-      const reply = await runScopedAssistant({
-        message: body.message,
-        forms,
-        submissions: subs,
-        stats: getGlobalStats(),
-        byok: body.byok || {},
-      });
+      const reply = await runScopedAssistant({ message: body.message, forms: listFormsWithCounts(tenantAccountId), submissions: [], stats: getGlobalStats(tenantAccountId), byok: body.byok || {} });
       return sendJson(res, 200, reply);
     }
 
@@ -598,188 +1226,120 @@ const server = http.createServer(async (req, res) => {
         formName: 'AskForms Test Alert',
         senderName: 'AskForms Verification',
         senderEmail: 'test@askforms.app',
-        fields: { message: 'This is a live test notification from your AskForms dashboard.' },
+        fields: { message: 'Live test notification from AskForms.' },
         submissionId: 'test_' + Date.now(),
-        portalUrl: `${BASE_URL}/manage`,
+        portalUrl: `${BASE_URL}/admin`,
       });
       return sendJson(res, result.ok ? 200 : 400, result);
     }
+
     if (pathname === '/api/bootstrap' && method === 'GET') {
       return sendJson(res, 200, {
         baseUrl: BASE_URL,
-        stats: getGlobalStats(),
-        forms: listFormsWithCounts(),
-        workspace: getWorkspaceConfig(),
+        stats: getGlobalStats(tenantAccountId),
+        forms: listFormsWithCounts(tenantAccountId),
+        workspace: getScopedWorkspace(),
       });
     }
 
     if (pathname === '/api/workspace' && method === 'GET') {
-      return sendJson(res, 200, { workspace: getWorkspaceConfig() });
+      return sendJson(res, 200, { workspace: getScopedWorkspace() });
     }
 
     if (pathname === '/api/license/activate' && method === 'POST') {
+      if (tenantAccountId !== null) return sendJson(res, 403, { error: 'Workspace settings are managed by the instance owner.' });
       const body = await readJsonBody(req);
       const rawKey = String(body.license_key || '').trim();
       const verified = verifyLicenseKey(rawKey);
-      if (!verified.valid) {
-        return sendJson(res, 400, { error: verified.reason });
-      }
+      if (!verified.valid) return sendJson(res, 400, { error: verified.reason });
       setSetting('license_key', rawKey);
       setSetting('license_holder', verified.holder);
       setSetting('website_url', `https://${verified.domain}`);
-      return sendJson(res, 200, {
-        activated: true,
-        verified,
-        workspace: getWorkspaceConfig(),
-      });
-    }
-
-    if (pathname === '/api/license/issue' && method === 'POST') {
-      const body = await readJsonBody(req);
-      try {
-        const { key, payload } = issueLicenseKey({
-          domain: body.domain,
-          holder: body.holder,
-        });
-        if (body.activate !== false) {
-          setSetting('license_key', key);
-          setSetting('license_holder', payload.holder);
-          setSetting('website_url', `https://${payload.domain}`);
-        }
-        return sendJson(res, 200, {
-          key,
-          payload,
-          workspace: getWorkspaceConfig(),
-        });
-      } catch (err) {
-        return sendJson(res, 400, { error: err.message });
-      }
+      return sendJson(res, 200, { activated: true, verified, workspace: getScopedWorkspace() });
     }
 
     if (pathname === '/api/license/remove' && method === 'POST') {
+      if (tenantAccountId !== null) return sendJson(res, 403, { error: 'Workspace settings are managed by the instance owner.' });
       deleteSetting('license_key');
-      return sendJson(res, 200, {
-        removed: true,
-        workspace: getWorkspaceConfig(),
-      });
-    }
-
-    if (pathname === '/api/workspace/logo' && method === 'POST') {
-      const contentType = req.headers['content-type'] || '';
-      if (!contentType.includes('multipart/form-data')) {
-        return sendJson(res, 400, { error: 'Expected multipart/form-data upload.' });
-      }
-      const chunks = [];
-      let total = 0;
-      for await (const chunk of req) {
-        total += chunk.length;
-        if (total > 3 * 1024 * 1024) return sendJson(res, 413, { error: 'Logo must be under 3 MB.' });
-        chunks.push(chunk);
-      }
-      const { attachments } = parseMultipart(Buffer.concat(chunks), contentType);
-      const file = attachments[0];
-      if (!file) return sendJson(res, 400, { error: 'No logo file received.' });
-      setSetting('logo_url', file.url);
-      return sendJson(res, 200, { logo_url: file.url, workspace: getWorkspaceConfig() });
+      return sendJson(res, 200, { removed: true, workspace: getScopedWorkspace() });
     }
 
     if (pathname === '/api/workspace' && method === 'PATCH') {
+      if (tenantAccountId !== null) return sendJson(res, 403, { error: 'Workspace settings are managed by the instance owner.' });
       const body = await readJsonBody(req);
       const hexRe = /^#[0-9a-fA-F]{6}$/;
       if (body.brand_name !== undefined) setSetting('brand_name', String(body.brand_name).trim() || 'AskForms');
       if (body.website_url !== undefined) setSetting('website_url', String(body.website_url).trim());
       if (body.support_email !== undefined) setSetting('support_email', String(body.support_email).trim());
-      if (body.license_holder !== undefined) setSetting('license_holder', String(body.license_holder).trim() || 'Self-Hosted Edition');
+      if (body.license_holder !== undefined) setSetting('license_holder', String(body.license_holder).trim() || 'Self-Hosted');
       if (body.logo_url !== undefined) setSetting('logo_url', String(body.logo_url).trim());
-      if (body.accent_color !== undefined && hexRe.test(String(body.accent_color).trim())) {
-        setSetting('accent_color', String(body.accent_color).trim());
-      }
-      if (body.accent_text_color !== undefined && hexRe.test(String(body.accent_text_color).trim())) {
-        setSetting('accent_text_color', String(body.accent_text_color).trim());
-      }
-      if (body.bg_color !== undefined && hexRe.test(String(body.bg_color).trim())) {
-        setSetting('bg_color', String(body.bg_color).trim());
-      }
-      if (body.surface_color !== undefined && hexRe.test(String(body.surface_color).trim())) {
-        setSetting('surface_color', String(body.surface_color).trim());
-      }
-      if (body.font_preset !== undefined && ['editorial', 'modern', 'minimal', 'classic'].includes(body.font_preset)) {
-        setSetting('font_preset', body.font_preset);
-      }
-      if (body.radius_preset !== undefined && ['sharp', 'balanced', 'soft'].includes(body.radius_preset)) {
-        setSetting('radius_preset', body.radius_preset);
-      }
+      if (body.accent_color !== undefined && hexRe.test(String(body.accent_color).trim())) setSetting('accent_color', String(body.accent_color).trim());
+      if (body.accent_text_color !== undefined && hexRe.test(String(body.accent_text_color).trim())) setSetting('accent_text_color', String(body.accent_text_color).trim());
+      if (body.bg_color !== undefined && hexRe.test(String(body.bg_color).trim())) setSetting('bg_color', String(body.bg_color).trim());
+      if (body.surface_color !== undefined && hexRe.test(String(body.surface_color).trim())) setSetting('surface_color', String(body.surface_color).trim());
+      if (body.font_preset !== undefined && ['editorial', 'modern', 'minimal', 'classic'].includes(body.font_preset)) setSetting('font_preset', body.font_preset);
+      if (body.radius_preset !== undefined && ['sharp', 'balanced', 'soft'].includes(body.radius_preset)) setSetting('radius_preset', body.radius_preset);
       if (body.thanks_heading !== undefined) setSetting('thanks_heading', String(body.thanks_heading).trim() || 'Submission received');
       if (body.thanks_body !== undefined) setSetting('thanks_body', String(body.thanks_body).trim());
       if (body.email_footer !== undefined) setSetting('email_footer', String(body.email_footer).trim());
-      if (body.client_view !== undefined) setSetting('client_view', body.client_view ? 'true' : 'false');
-      if (body.email_provider !== undefined && ['local', 'resend'].includes(body.email_provider)) {
+      if (body.remove_branding !== undefined) setSetting('remove_branding', body.remove_branding ? 'true' : 'false');
+      if (body.email_provider !== undefined && ['local', 'resend', 'postmark', 'smtp_relay'].includes(body.email_provider)) {
         setSetting('email_provider', body.email_provider);
       }
       if (body.mail_from !== undefined) setSetting('mail_from', String(body.mail_from).trim() || 'forms@yourdomain.com.au');
-      if (body.resend_api_key !== undefined && String(body.resend_api_key).trim() !== '') {
-        setSetting('resend_api_key', String(body.resend_api_key).trim());
-      }
-      if (body.clear_resend_key) {
-        deleteSetting('resend_api_key');
-      }
+      if (body.resend_api_key !== undefined && String(body.resend_api_key).trim() !== '') setSetting('resend_api_key', String(body.resend_api_key).trim());
+      if (body.email_api_key !== undefined && String(body.email_api_key).trim() !== '') setSetting('resend_api_key', String(body.email_api_key).trim());
+      if (body.smtp_relay_url !== undefined) setSetting('smtp_relay_url', String(body.smtp_relay_url).trim());
+      if (body.default_webhook_url !== undefined) setSetting('default_webhook_url', String(body.default_webhook_url).trim());
+      if (body.admin_email !== undefined) setSetting('admin_email', String(body.admin_email).trim().toLowerCase());
+      if (body.clear_resend_key) deleteSetting('resend_api_key');
 
       let extraCookie = null;
       if (body.new_admin_password !== undefined && String(body.new_admin_password).trim() !== '') {
         const pw = String(body.new_admin_password).trim();
-        if (pw.length < 6) return sendJson(res, 400, { error: 'Admin password must be at least 6 characters.' });
-        setSetting('admin_password_hash', hashPassword(pw));
-        extraCookie = buildSessionCookie(createSessionToken());
-      }
-      if (body.disable_admin_password && !(process.env.ADMIN_PASSWORD || '').trim()) {
-        deleteSetting('admin_password_hash');
-      }
-      if (body.new_owner_pin !== undefined && String(body.new_owner_pin).trim() !== '') {
-        const pin = String(body.new_owner_pin).trim();
-        if (!/^\d{6}$/.test(pin)) return sendJson(res, 400, { error: 'Owner PIN must be exactly 6 digits.' });
-        setSetting('owner_pin_hash', hashPassword(pin));
-      }
-      if (body.disable_owner_pin && !(process.env.OWNER_PIN || '').trim()) {
-        deleteSetting('owner_pin_hash');
+        if (pw.length < 8) return sendJson(res, 400, { error: 'Admin password must be at least 8 characters.' });
+        setSetting('admin_password_hash', await hashSecret(pw));
+        setSetting('admin_setup_completed', 'true');
+        setSetting('setup_completed', 'true');
+        const nextSv = incrementAdminSessionVersion();
+        setSetting('admin_reset_nonce', '');
+        const tok = await createAdminSessionToken(
+          { role: 'admin', sv: nextSv, email: getSetting('admin_email', ''), holder: getSetting('brand_name', 'AskForms'), domain: '' },
+          getOrCreateSessionSecret()
+        );
+        extraCookie = buildAdminSessionCookie(tok, BASE_URL);
       }
       if (body.setup_completed !== undefined) {
         setSetting('setup_completed', body.setup_completed ? 'true' : 'false');
+        setSetting('admin_setup_completed', body.setup_completed ? 'true' : 'false');
       }
 
-      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
-      if (extraCookie) headers['Set-Cookie'] = extraCookie;
-      res.writeHead(200, headers);
-      res.end(JSON.stringify({ workspace: getWorkspaceConfig() }));
-      return;
+      return sendJson(res, 200, { workspace: getScopedWorkspace() }, extraCookie ? { 'Set-Cookie': extraCookie } : {});
     }
 
     if (pathname === '/api/workspace/clear-demo' && method === 'POST') {
-      db.exec('DELETE FROM webhook_logs; DELETE FROM mail_logs; DELETE FROM webhooks; DELETE FROM submissions; DELETE FROM forms;');
+      if (tenantAccountId !== null) return sendJson(res, 403, { error: 'Workspace settings are managed by the instance owner.' });
+      db.exec('DELETE FROM webhooks; DELETE FROM forms;');
       return sendJson(res, 200, { cleared: true });
     }
 
     if (pathname === '/api/workspace/backup.json' && method === 'GET') {
       const snapshot = {
         exported_at: new Date().toISOString(),
-        workspace: getWorkspaceConfig(),
-        forms: db.prepare('SELECT * FROM forms').all(),
-        webhooks: db.prepare('SELECT * FROM webhooks').all(),
-        submissions: db.prepare('SELECT * FROM submissions').all().map((s) => ({
-          ...s,
-          data: JSON.parse(s.data_json || '{}'),
-          attachments: JSON.parse(s.attachments_json || '[]'),
-        })),
+        zero_retention: true,
+        workspace: getScopedWorkspace(),
+        forms: listFormsWithCounts(tenantAccountId),
       };
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="formflow-backup-${new Date().toISOString().slice(0, 10)}.json"`,
+        'Content-Disposition': `attachment; filename="askforms-config-${new Date().toISOString().slice(0, 10)}.json"`,
       });
       res.end(JSON.stringify(snapshot, null, 2));
       return;
     }
 
     if (pathname === '/api/forms' && method === 'GET') {
-      return sendJson(res, 200, { forms: listFormsWithCounts(), stats: getGlobalStats() });
+      return sendJson(res, 200, { forms: listFormsWithCounts(tenantAccountId), stats: getGlobalStats(tenantAccountId) });
     }
 
     if (pathname === '/api/forms' && method === 'POST') {
@@ -787,360 +1347,191 @@ const server = http.createServer(async (req, res) => {
       const name = String(body.name || '').trim();
       if (!name) return sendJson(res, 400, { error: 'Form name is required.' });
 
-      let id = body.id ? slugifyId(body.id) : slugifyId(name);
-      const exists = db.prepare('SELECT id FROM forms WHERE id = ?').get(id);
-      if (exists) {
-        id = `${id}-${crypto.randomBytes(2).toString('hex')}`;
-      }
+      let id = slugifySlug(body.id || body.slug || name, `f_${crypto.randomBytes(4).toString('hex')}`);
+      const exists = getFormByIdOrSlug(id);
+      if (exists) id = `${id}-${crypto.randomBytes(2).toString('hex')}`;
 
-      const initialFields = Array.isArray(body.fields) && body.fields.length > 0 ? body.fields : DEFAULT_ENQUIRY_FIELDS;
-
+      const config = await mergeFormConfigUpdate(normalizeFormConfig({ id, slug: id, name }), { ...body, slug: id }, name);
+      const ownerAccountId = tenantAccountId || '';
+      const defaultClientName = tenantAccountId ? (nodeSession?.holder || 'Hosted Workspace') : 'Website';
       db.prepare(`
         INSERT INTO forms (
-          id, name, client_name, theme_preset, email_recipients, allowed_origins, redirect_url,
-          enable_honeypot, send_autoresponse, autoresponse_subject, autoresponse_body,
-          rate_limit_per_hour, is_active, fields_json, submit_label,
-          multi_step, turnstile_site_key, turnstile_secret_key, review_gate_url
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+          id, slug, account_id, name, client_name, theme_preset, email_recipients, allowed_origins, redirect_url,
+          enable_honeypot, send_autoresponse, autoresponse_subject, autoresponse_body, rate_limit_per_hour,
+          is_active, fields_json, config_json, submit_label, multi_step, review_gate_url
+        ) VALUES (?, ?, ?, ?, ?, 'teagee', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
       `).run(
         id,
+        config.slug,
+        ownerAccountId,
         name,
-        String(body.client_name || 'Website').trim() || 'Website',
-        String(body.theme_preset || 'teagee'),
-        String(body.email_recipients || '').trim(),
-        String(body.allowed_origins || '*').trim() || '*',
-        String(body.redirect_url || '').trim(),
-        body.enable_honeypot === false ? 0 : 1,
-        body.send_autoresponse ? 1 : 0,
-        String(body.autoresponse_subject || 'We received your enquiry').trim(),
-        String(body.autoresponse_body || 'Thank you for getting in touch. We will review your enquiry and reply shortly.').trim(),
-        Math.max(1, Number(body.rate_limit_per_hour) || 120),
-        JSON.stringify(initialFields),
-        String(body.submit_label || 'Send enquiry').trim() || 'Send enquiry',
-        body.multi_step ? 1 : 0,
-        String(body.turnstile_site_key || '').trim(),
-        String(body.turnstile_secret_key || '').trim(),
-        String(body.review_gate_url || '').trim()
+        String(body.client_name || defaultClientName).trim() || defaultClientName,
+        config.destinations.email.to || '',
+        config.security.allowedOrigins || '*',
+        config.thankYou.redirectUrl || '',
+        config.security.honeypot ? 1 : 0,
+        config.destinations.autoresponder.enabled ? 1 : 0,
+        config.destinations.autoresponder.subject || '',
+        config.destinations.autoresponder.body || '',
+        config.security.rateLimitPerHour || 120,
+        JSON.stringify(config.fields),
+        JSON.stringify(config),
+        config.submitLabel,
+        config.layout === 'card' || config.fields.some((f) => f.type === 'page_break') ? 1 : 0,
+        config.reviewGateUrl || ''
       );
 
-      const createdForm = getFormWithCounts(id);
-      return sendJson(res, 201, { form: { ...createdForm, fields: parseFormFields(createdForm) } });
+      return sendJson(res, 201, { form: getFormWithCounts(id) });
     }
 
-    // Single Form routes: /api/forms/:id
-    const formMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)$/);
-    if (formMatch) {
-      const formId = formMatch[1];
-      const form = getFormWithCounts(formId);
-      if (!form) return sendJson(res, 404, { error: 'Form not found.' });
-
-      if (method === 'GET') {
-        const webhooks = db
-          .prepare('SELECT * FROM webhooks WHERE form_id = ? ORDER BY created_at DESC')
-          .all(formId);
-        return sendJson(res, 200, { form: { ...form, fields: parseFormFields(form) }, webhooks });
-      }
-
-      if (method === 'PATCH') {
-        const body = await readJsonBody(req);
-        const fieldsJson = Array.isArray(body.fields) ? JSON.stringify(body.fields) : (form.fields_json || '[]');
-        const submitLabel = body.submit_label !== undefined ? String(body.submit_label).trim() || 'Send enquiry' : (form.submit_label || 'Send enquiry');
-
-        db.prepare(`
-          UPDATE forms SET
-            name = ?,
-            client_name = ?,
-            theme_preset = ?,
-            email_recipients = ?,
-            allowed_origins = ?,
-            redirect_url = ?,
-            enable_honeypot = ?,
-            send_autoresponse = ?,
-            autoresponse_subject = ?,
-            autoresponse_body = ?,
-            rate_limit_per_hour = ?,
-            is_active = ?,
-            is_archived = ?,
-            fields_json = ?,
-            submit_label = ?,
-            multi_step = ?,
-            turnstile_site_key = ?,
-            turnstile_secret_key = ?,
-            review_gate_url = ?
-          WHERE id = ?
-        `).run(
-          body.name !== undefined ? String(body.name).trim() || form.name : form.name,
-          body.client_name !== undefined ? String(body.client_name).trim() || 'Website' : form.client_name,
-          body.theme_preset !== undefined ? String(body.theme_preset) : form.theme_preset,
-          body.email_recipients !== undefined ? String(body.email_recipients).trim() : form.email_recipients,
-          body.allowed_origins !== undefined ? String(body.allowed_origins).trim() || '*' : form.allowed_origins,
-          body.redirect_url !== undefined ? String(body.redirect_url).trim() : form.redirect_url,
-          body.enable_honeypot !== undefined ? (body.enable_honeypot ? 1 : 0) : form.enable_honeypot,
-          body.send_autoresponse !== undefined ? (body.send_autoresponse ? 1 : 0) : form.send_autoresponse,
-          body.autoresponse_subject !== undefined ? String(body.autoresponse_subject).trim() : form.autoresponse_subject,
-          body.autoresponse_body !== undefined ? String(body.autoresponse_body).trim() : form.autoresponse_body,
-          body.rate_limit_per_hour !== undefined ? Math.max(1, Number(body.rate_limit_per_hour) || 120) : form.rate_limit_per_hour,
-          body.is_active !== undefined ? (body.is_active ? 1 : 0) : form.is_active,
-          body.is_archived !== undefined ? (body.is_archived ? 1 : 0) : (form.is_archived || 0),
-          fieldsJson,
-          submitLabel,
-          body.multi_step !== undefined ? (body.multi_step ? 1 : 0) : (form.multi_step || 0),
-          body.turnstile_site_key !== undefined ? String(body.turnstile_site_key).trim() : (form.turnstile_site_key || ''),
-          body.turnstile_secret_key !== undefined ? String(body.turnstile_secret_key).trim() : (form.turnstile_secret_key || ''),
-          body.review_gate_url !== undefined ? String(body.review_gate_url).trim() : (form.review_gate_url || ''),
-          formId
-        );
-        const updated = getFormWithCounts(formId);
-        return sendJson(res, 200, { form: { ...updated, fields: parseFormFields(updated) } });
-      }
-
-      if (method === 'DELETE') {
-        db.prepare('DELETE FROM forms WHERE id = ?').run(formId);
-        return sendJson(res, 200, { deleted: true });
-      }
-    }
-
-    // Form Submissions: /api/forms/:id/submissions
-    const subsMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/submissions$/);
-    if (subsMatch && method === 'GET') {
-      const formId = subsMatch[1];
-      const filter = url.searchParams.get('filter') || 'inbox'; // inbox | spam | all
-      const search = (url.searchParams.get('q') || '').trim().toLowerCase();
-
-      let rows;
-      if (filter === 'spam') {
-        rows = db.prepare('SELECT * FROM submissions WHERE form_id = ? AND is_spam = 1 ORDER BY created_at DESC').all(formId);
-      } else if (filter === 'all') {
-        rows = db.prepare('SELECT * FROM submissions WHERE form_id = ? ORDER BY created_at DESC').all(formId);
-      } else {
-        rows = db.prepare('SELECT * FROM submissions WHERE form_id = ? AND is_spam = 0 ORDER BY created_at DESC').all(formId);
-      }
-
-      const mapped = rows
-        .map((row) => ({
-          ...row,
-          data: JSON.parse(row.data_json || '{}'),
-          attachments: JSON.parse(row.attachments_json || '[]'),
-        }))
-        .filter((item) => {
-          if (!search) return true;
-          return (
-            JSON.stringify(item.data).toLowerCase().includes(search) ||
-            (item.sender_email || '').toLowerCase().includes(search) ||
-            (item.sender_name || '').toLowerCase().includes(search) ||
-            (item.id || '').toLowerCase().includes(search)
-          );
-        });
-
-      return sendJson(res, 200, { submissions: mapped });
-    }
-
-    if (subsMatch && method === 'DELETE') {
-      db.prepare('DELETE FROM submissions WHERE form_id = ?').run(subsMatch[1]);
-      return sendJson(res, 200, { cleared: true });
-    }
-
-    // Export CSV / JSON: /api/forms/:id/export.(csv|json)
-    const exportMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/export\.(csv|json)$/);
-    if (exportMatch && method === 'GET') {
-      const [, formId, format] = exportMatch;
-      const includeSpam = url.searchParams.get('spam') === '1';
-      const rows = includeSpam
-        ? db.prepare('SELECT * FROM submissions WHERE form_id = ? ORDER BY created_at DESC').all(formId)
-        : db.prepare('SELECT * FROM submissions WHERE form_id = ? AND is_spam = 0 ORDER BY created_at DESC').all(formId);
-
-      const items = rows.map((r) => ({
-        id: r.id,
-        created_at: r.created_at,
-        is_spam: Boolean(r.is_spam),
-        origin: r.origin,
-        sender_ip: r.sender_ip,
-        ...JSON.parse(r.data_json || '{}'),
-      }));
-
-      if (format === 'json') {
-        res.writeHead(200, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${formId}-submissions.json"`,
-        });
-        res.end(JSON.stringify(items, null, 2));
-        return;
-      }
-
-      const keySet = new Set(['id', 'created_at', 'origin', 'sender_ip']);
-      for (const item of items) {
-        Object.keys(item).forEach((k) => keySet.add(k));
-      }
-      const headers = Array.from(keySet);
-      const csvLines = [headers.map(csvEscape).join(',')];
-      for (const item of items) {
-        csvLines.push(headers.map((h) => csvEscape(item[h])).join(','));
-      }
-
-      res.writeHead(200, {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${formId}-submissions.csv"`,
-      });
-      res.end(csvLines.join('\r\n'));
+    if (pathname === '/qr-preview.svg' && method === 'GET') {
+      const rawSlug = String(url.searchParams.get('slug') || 'client-intake').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'client-intake';
+      const svg = generateQrSvg(`${BASE_URL}/f/${encodeURIComponent(rawSlug)}`, { size: 240 });
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(svg);
       return;
     }
 
-    // Single Submission actions: /api/submissions/:id
-    const singleSubMatch = pathname.match(/^\/api\/submissions\/([a-zA-Z0-9_-]+)$/);
-    if (singleSubMatch) {
-      const subId = singleSubMatch[1];
-      if (method === 'PATCH') {
-        const body = await readJsonBody(req);
-        const existing = db.prepare('SELECT * FROM submissions WHERE id = ?').get(subId);
-        if (!existing) return sendJson(res, 404, { error: 'Enquiry not found.' });
-
-        const isSpam = body.is_spam !== undefined ? (body.is_spam ? 1 : 0) : existing.is_spam;
-        const reason =
-          body.is_spam !== undefined
-            ? isSpam
-              ? (body.spam_reason || 'Marked as spam manually')
-              : null
-            : existing.spam_reason;
-        const status =
-          body.status && ['new', 'replied', 'closed'].includes(body.status)
-            ? body.status
-            : existing.status || 'new';
-        const notes = body.notes !== undefined ? String(body.notes) : (existing.notes || '');
-
-        db.prepare('UPDATE submissions SET is_spam = ?, spam_reason = ?, status = ?, notes = ? WHERE id = ?').run(
-          isSpam,
-          reason,
-          status,
-          notes,
-          subId
-        );
-        return sendJson(res, 200, { updated: true, is_spam: Boolean(isSpam), status, notes });
-      }
-      if (method === 'DELETE') {
-        db.prepare('DELETE FROM submissions WHERE id = ?').run(subId);
-        return sendJson(res, 200, { deleted: true });
-      }
+    const qrMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/qr\.svg$/);
+    if (qrMatch && method === 'GET') {
+      const form = getFormByIdOrSlug(qrMatch[1], tenantAccountId || '');
+      if (!form || !canAccessForm(form)) return sendJson(res, 404, { error: 'Form not found.' });
+      const hydrated = hydrateFormRow(form, false);
+      const svg = generateQrSvg(`${BASE_URL}/f/${encodeURIComponent(hydrated.slug)}`, { size: 240 });
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
+      res.end(svg);
+      return;
     }
 
-    // Form Webhooks: /api/forms/:id/webhooks
-    const whMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/webhooks$/);
-    if (whMatch) {
-      const formId = whMatch[1];
-      if (method === 'GET') {
-        const webhooks = db.prepare('SELECT * FROM webhooks WHERE form_id = ? ORDER BY created_at DESC').all(formId);
-        return sendJson(res, 200, { webhooks });
-      }
-      if (method === 'POST') {
-        const body = await readJsonBody(req);
-        const targetUrl = String(body.target_url || '').trim();
-        if (!targetUrl) return sendJson(res, 400, { error: 'Target URL is required.' });
+    const previewMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/preview-html$/);
+    if (previewMatch && method === 'POST') {
+      const form = getFormByIdOrSlug(previewMatch[1], tenantAccountId || '');
+      if (!form || !canAccessForm(form)) return sendJson(res, 404, { error: 'Form not found.' });
+      const body = await readJsonBody(req);
+      const existingHydrated = hydrateFormRow(form, true);
+      const mergedCfg = await mergeFormConfigUpdate(existingHydrated.config, body, body.name || form.name);
+      const ws = getWorkspaceConfig();
+      const sub = form.account_id ? getSubscriptionByAccountId(form.account_id) : null;
+      const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: sub, workspace: ws });
+      const html = renderPublicFormPage({
+        form: { ...form, name: body.name || form.name },
+        config: mergedCfg,
+        workspace: ws,
+        baseUrl: BASE_URL,
+        embedded: true,
+        unlocked: true,
+        removeBranding: policy.removeBranding,
+      });
+      return sendJson(res, 200, { html });
+    }
 
-        const id = `wh_${crypto.randomBytes(6).toString('hex')}`;
-        const format = ['generic', 'slack', 'discord', 'teams', 'telegram'].includes(body.format) ? body.format : 'generic';
-        const secret = body.secret_key !== undefined
-          ? String(body.secret_key).trim()
-          : `ff_sec_${crypto.randomBytes(8).toString('hex')}`;
+    const testWhMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/test-webhook$/);
+    if (testWhMatch && method === 'POST') {
+      const form = getFormByIdOrSlug(testWhMatch[1], tenantAccountId || '');
+      if (!form || !canAccessForm(form)) return sendJson(res, 404, { error: 'Form not found.' });
+      const body = await readJsonBody(req);
+      const hydrated = hydrateFormRow(form, true);
+      const hook = body.hook?.url ? body.hook : hydrated.config.destinations.webhooks.find((w) => w.id === body.hookId);
+      if (!hook || !hook.url) return sendJson(res, 400, { ok: false, error: 'Missing webhook URL' });
+      const samplePayload = buildWebhookPayload(hook.format || 'generic', {
+        form: { id: form.id, slug: hydrated.slug, name: form.name },
+        submissionId: `test_${crypto.randomBytes(4).toString('hex')}`,
+        fields: { name: 'Test Contact', email: 'test@askforms.app', message: 'Connectivity check from AskForms.' },
+        meta: { origin: BASE_URL, timestamp: new Date().toISOString() },
+      });
+      const result = await dispatchWebhookWithRetry(hook, samplePayload, 1);
+      return sendJson(res, 200, result);
+    }
+
+    const testEmailMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/test-email$/);
+    if (testEmailMatch && method === 'POST') {
+      const form = getFormByIdOrSlug(testEmailMatch[1], tenantAccountId || '');
+      if (!form || !canAccessForm(form)) return sendJson(res, 404, { error: 'Form not found.' });
+      const body = await readJsonBody(req);
+      const hydrated = hydrateFormRow(form, true);
+      const ws = getWorkspaceConfig();
+      const resendKey = getSetting('resend_api_key', process.env.RESEND_API_KEY || '');
+      const emailCfg = { ...hydrated.config.destinations.email, ...(body.emailCfg || {}) };
+      if (!emailCfg.apiKey) emailCfg.apiKey = hydrated.config.destinations.email.apiKey || resendKey;
+      if (!emailCfg.from) emailCfg.from = `${ws.brand_name || 'AskForms'} <${ws.mail_from || 'onboarding@resend.dev'}>`;
+
+      const sampleFields = { name: 'Test Contact', email: 'test@askforms.app', message: 'Live destination email test.' };
+      const meta = { formName: form.name, submissionId: `test_${crypto.randomBytes(4).toString('hex')}`, origin: BASE_URL, timestamp: new Date().toISOString(), subject: `Test: ${form.name}` };
+      const attachments = [];
+      if (emailCfg.attachPdf) {
+        const pdfBytes = generateSubmissionPdf({ formName: form.name, brandName: ws.brand_name, submittedAt: meta.timestamp, fields: hydrated.config.fields, values: sampleFields });
+        attachments.push({ filename: `${hydrated.slug}-test.pdf`, contentType: 'application/pdf', size: pdfBytes.byteLength, base64: pdfBytesToBase64(pdfBytes) });
+      }
+      const result = await dispatchEmailStateless(emailCfg, {
+        subject: meta.subject,
+        html: renderNotificationEmailHtml({ form, config: hydrated.config, workspace: ws, fields: sampleFields, attachments, meta }),
+        text: renderNotificationEmailText({ form, fields: sampleFields, attachments, meta }),
+        replyTo: 'test@askforms.app',
+        attachments,
+      });
+      return sendJson(res, 200, result);
+    }
+
+    const formMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)$/);
+    if (formMatch) {
+      const form = getFormByIdOrSlug(formMatch[1], tenantAccountId || '');
+      if (!form || !canAccessForm(form)) return sendJson(res, 404, { error: 'Form not found.' });
+
+      if (method === 'GET') {
+        const hydrated = hydrateFormRow(form, false);
+        return sendJson(res, 200, { form: hydrated, webhooks: hydrated.config.destinations.webhooks });
+      }
+
+      if (method === 'PATCH') {
+        const body = await readJsonBody(req);
+        const existingHydrated = hydrateFormRow(form, true);
+        const nextConfig = await mergeFormConfigUpdate(existingHydrated.config, body, body.name ?? form.name);
+
+        if (nextConfig.slug !== existingHydrated.slug) {
+          const clash = db.prepare('SELECT id FROM forms WHERE (slug = ? OR id = ?) AND id != ?').get(nextConfig.slug, nextConfig.slug, form.id);
+          if (clash) return sendJson(res, 409, { error: `Slug "${nextConfig.slug}" is already in use.` });
+        }
 
         db.prepare(`
-          INSERT INTO webhooks (id, form_id, label, target_url, format, secret_key, is_active)
-          VALUES (?, ?, ?, ?, ?, ?, 1)
-        `).run(id, formId, String(body.label || 'Webhook').trim() || 'Webhook', targetUrl, format, secret);
-
-        const created = db.prepare('SELECT * FROM webhooks WHERE id = ?').get(id);
-        return sendJson(res, 201, { webhook: created });
+          UPDATE forms SET
+            slug = ?, name = ?, client_name = ?, theme_preset = ?, email_recipients = ?, allowed_origins = ?, redirect_url = ?,
+            enable_honeypot = ?, send_autoresponse = ?, autoresponse_subject = ?, autoresponse_body = ?, rate_limit_per_hour = ?,
+            is_active = ?, is_archived = ?, fields_json = ?, config_json = ?, submit_label = ?, multi_step = ?, review_gate_url = ?
+          WHERE id = ?
+        `).run(
+          nextConfig.slug,
+          body.name !== undefined ? String(body.name).trim() || form.name : form.name,
+          body.client_name !== undefined ? String(body.client_name).trim() || 'Website' : form.client_name,
+          body.theme_preset !== undefined ? String(body.theme_preset) : form.theme_preset,
+          nextConfig.destinations.email.to || '',
+          nextConfig.security.allowedOrigins || '*',
+          nextConfig.thankYou.redirectUrl || '',
+          nextConfig.security.honeypot ? 1 : 0,
+          nextConfig.destinations.autoresponder.enabled ? 1 : 0,
+          nextConfig.destinations.autoresponder.subject || '',
+          nextConfig.destinations.autoresponder.body || '',
+          nextConfig.security.rateLimitPerHour || 120,
+          body.is_active !== undefined ? (body.is_active ? 1 : 0) : form.is_active,
+          body.is_archived !== undefined ? (body.is_archived ? 1 : 0) : (form.is_archived || 0),
+          JSON.stringify(nextConfig.fields),
+          JSON.stringify(nextConfig),
+          nextConfig.submitLabel,
+          nextConfig.layout === 'card' || nextConfig.fields.some((f) => f.type === 'page_break') ? 1 : 0,
+          nextConfig.reviewGateUrl || '',
+          form.id
+        );
+        return sendJson(res, 200, { form: getFormWithCounts(form.id) });
       }
-    }
 
-    // Single Webhook actions: /api/webhooks/:id and /api/webhooks/:id/test
-    const whTestMatch = pathname.match(/^\/api\/webhooks\/([a-zA-Z0-9_-]+)\/test$/);
-    if (whTestMatch && method === 'POST') {
-      const hook = db.prepare('SELECT * FROM webhooks WHERE id = ?').get(whTestMatch[1]);
-      if (!hook) return sendJson(res, 404, { error: 'Webhook not found.' });
-      const form = db.prepare('SELECT * FROM forms WHERE id = ?').get(hook.form_id);
-      const results = await dispatchWebhooks({
-        form,
-        submissionId: `test_${crypto.randomBytes(4).toString('hex')}`,
-        fields: {
-          name: 'Test Ping',
-          email: 'test@formflow.local',
-          message: 'Manual webhook connectivity verification from FormFlow.',
-        },
-        attachments: [],
-        meta: { origin: BASE_URL, ip: '127.0.0.1', timestamp: new Date().toISOString() },
-        targetWebhook: hook,
-      });
-      return sendJson(res, 200, { result: results[0] || null });
-    }
-
-    const whSingleMatch = pathname.match(/^\/api\/webhooks\/([a-zA-Z0-9_-]+)$/);
-    if (whSingleMatch) {
-      const whId = whSingleMatch[1];
-      if (method === 'PATCH') {
-        const body = await readJsonBody(req);
-        db.prepare('UPDATE webhooks SET is_active = ? WHERE id = ?').run(body.is_active ? 1 : 0, whId);
-        return sendJson(res, 200, { updated: true });
-      }
       if (method === 'DELETE') {
-        db.prepare('DELETE FROM webhooks WHERE id = ?').run(whId);
+        db.prepare('DELETE FROM forms WHERE id = ?').run(form.id);
         return sendJson(res, 200, { deleted: true });
       }
     }
 
-    // Mail Outbox Logs
-    if (pathname === '/api/mail-logs' && method === 'GET') {
-      const formId = url.searchParams.get('formId');
-      const rows = formId
-        ? db.prepare(`
-            SELECT m.*, f.name AS form_name, f.client_name
-            FROM mail_logs m
-            JOIN forms f ON f.id = m.form_id
-            WHERE m.form_id = ?
-            ORDER BY m.created_at DESC
-            LIMIT 100
-          `).all(formId)
-        : db.prepare(`
-            SELECT m.*, f.name AS form_name, f.client_name
-            FROM mail_logs m
-            JOIN forms f ON f.id = m.form_id
-            ORDER BY m.created_at DESC
-            LIMIT 100
-          `).all();
-      return sendJson(res, 200, { logs: rows });
-    }
-
-    // Webhook Delivery Logs
-    if (pathname === '/api/webhook-logs' && method === 'GET') {
-      const formId = url.searchParams.get('formId');
-      const rows = formId
-        ? db.prepare(`
-            SELECT l.*, f.name AS form_name
-            FROM webhook_logs l
-            JOIN forms f ON f.id = l.form_id
-            WHERE l.form_id = ?
-            ORDER BY l.created_at DESC
-            LIMIT 100
-          `).all(formId)
-        : db.prepare(`
-            SELECT l.*, f.name AS form_name
-            FROM webhook_logs l
-            JOIN forms f ON f.id = l.form_id
-            ORDER BY l.created_at DESC
-            LIMIT 100
-          `).all();
-
-      const parsed = rows.map((r) => ({
-        ...r,
-        request_headers: JSON.parse(r.request_headers_json || '{}'),
-        request_body: JSON.parse(r.request_body_json || '{}'),
-      }));
-      return sendJson(res, 200, { logs: parsed });
-    }
-
-    // ---------------------------------------------------------
-    // 6. STATIC FRONTEND FILES (SPA at /app, /partner, and /setup)
-    // ---------------------------------------------------------
+    // Static frontend files
     if (method === 'GET') {
-      const safePath = path.normalize(pathname === '/app' || pathname === '/partner' || pathname === '/setup' ? '/app.html' : pathname).replace(/^(\.\.[/\\])+/, '');
+      const safePath = path.normalize(pathname === '/partner' ? '/app.html' : pathname).replace(/^(\.\.[/\\])+/, '');
       const candidate = path.join(PUBLIC_DIR, safePath);
       if (candidate.startsWith(PUBLIC_DIR) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
         return serveFile(res, candidate);
@@ -1150,7 +1541,7 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 404, { error: 'Route not found.' });
   } catch (err) {
-    console.error('[FormFlow Error]', err);
+    console.error('[AskForms Error]', err);
     sendJson(res, 500, { error: 'Internal server error.' });
   }
 });

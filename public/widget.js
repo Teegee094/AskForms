@@ -1,8 +1,11 @@
 /**
- * AskForms Zero-Setup Popout Widget (Chat Window & Slide-Over Cart Drawer)
- * Drop a single <script src="https://your-host/widget.js" data-form="YOUR_FORM_ID" data-mode="drawer|popover" data-label="Get a Quote" defer></script>
- * onto any website (Webflow, WordPress, Squarespace, Wix, Shopify, HTML).
- * Any link to href="#askforms" or element with [data-askforms] also opens the popout automatically.
+ * AskForms Universal Embed & Popout Script
+ * Supports 4 JS widget modes:
+ *   - data-mode="inline"   (auto-resizing iframe mounted in place or into data-target)
+ *   - data-mode="drawer"   (slide-over panel from right or left)
+ *   - data-mode="lightbox" (centered modal dialog)
+ *   - data-mode="popover"  (compact corner floating window)
+ * Supports data-prefill="true" to forward page query parameters into the form.
  */
 (function () {
   if (window.__AskFormsWidgetLoaded) return;
@@ -19,42 +22,63 @@
     if (scriptSrc) hostOrigin = new URL(scriptSrc, window.location.origin).origin;
   } catch (e) {}
 
-  var defaultFormId = (scriptEl && scriptEl.getAttribute('data-form')) || 'audit-intake';
-  var defaultMode = (scriptEl && scriptEl.getAttribute('data-mode')) || 'drawer'; // 'drawer' | 'popover'
+  var defaultFormId = (scriptEl && scriptEl.getAttribute('data-form')) || 'client-intake';
+  var defaultMode = (scriptEl && scriptEl.getAttribute('data-mode')) || 'drawer';
   var launcherLabel = (scriptEl && scriptEl.getAttribute('data-label')) || 'Get a Quote';
   var accentColor = (scriptEl && scriptEl.getAttribute('data-accent')) || '#14383e';
-  var position = (scriptEl && scriptEl.getAttribute('data-position')) || 'right'; // 'right' | 'left'
-  var showLauncher = !scriptEl || scriptEl.getAttribute('data-launcher') !== 'false';
+  var position = (scriptEl && scriptEl.getAttribute('data-position')) || 'right';
+  var prefillEnabled = Boolean(scriptEl && scriptEl.getAttribute('data-prefill') === 'true');
+  var inlineTargetSel = (scriptEl && scriptEl.getAttribute('data-target')) || '';
+  var showLauncher =
+    defaultMode === 'inline'
+      ? Boolean(scriptEl && scriptEl.getAttribute('data-launcher') === 'true')
+      : !scriptEl || scriptEl.getAttribute('data-launcher') !== 'false';
   var panelTitle = (scriptEl && scriptEl.getAttribute('data-title')) || launcherLabel;
 
-  var isOpen = false;
-  var activeFormId = defaultFormId;
-  var activeMode = defaultMode;
+  function buildEmbedUrl(formId, extraPrefill) {
+    var base = hostOrigin + '/embed/' + encodeURIComponent(formId || defaultFormId);
+    var params = new URLSearchParams();
+    if (prefillEnabled && window.location.search) {
+      var cur = new URLSearchParams(window.location.search);
+      cur.forEach(function (v, k) {
+        params.set(k, v);
+      });
+    }
+    if (extraPrefill && typeof extraPrefill === 'object') {
+      Object.keys(extraPrefill).forEach(function (k) {
+        if (extraPrefill[k] !== undefined && extraPrefill[k] !== null) {
+          params.set(k, String(extraPrefill[k]));
+        }
+      });
+    }
+    var qs = params.toString();
+    return qs ? base + '?' + qs : base;
+  }
 
   var style = document.createElement('style');
   style.id = 'askforms-widget-styles';
   style.textContent = [
-    '.af-launcher{position:fixed;bottom:24px;' + (position === 'left' ? 'left:24px;' : 'right:24px;') + 'z-index:2147483640;height:52px;padding:0 22px;border-radius:9999px;border:1px solid rgba(255,255,255,0.16);background:' + accentColor + ';color:#ffffff;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14.5px;font-weight:700;letter-spacing:-0.01em;box-shadow:0 12px 32px -6px rgba(14,42,47,0.34),0 2px 6px rgba(14,42,47,0.14);display:inline-flex;align-items:center;gap:10px;cursor:pointer;transition:transform 0.18s cubic-bezier(0.22,1,0.36,1),box-shadow 0.18s ease,opacity 0.18s ease;}',
+    '.af-launcher{position:fixed;bottom:24px;' + (position === 'left' ? 'left:24px;' : 'right:24px;') + 'z-index:2147483640;height:50px;padding:0 22px;border-radius:9999px;border:1px solid rgba(255,255,255,0.16);background:' + accentColor + ';color:#ffffff;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14.5px;font-weight:700;letter-spacing:-0.01em;box-shadow:0 12px 32px -6px rgba(14,42,47,0.34),0 2px 6px rgba(14,42,47,0.14);display:inline-flex;align-items:center;gap:10px;cursor:pointer;transition:transform 0.18s cubic-bezier(0.22,1,0.36,1),box-shadow 0.18s ease;}',
     '.af-launcher:hover{transform:translateY(-2px);box-shadow:0 16px 38px -6px rgba(14,42,47,0.42),0 3px 8px rgba(14,42,47,0.18);}',
-    '.af-launcher svg{flex-shrink:0;transition:transform 0.2s ease;}',
-    '.af-backdrop{position:fixed;inset:0;background:rgba(14,42,47,0.38);backdrop-filter:blur(3px);z-index:2147483641;opacity:0;pointer-events:none;transition:opacity 0.24s ease;}',
+    '.af-launcher svg{flex-shrink:0;}',
+    '.af-backdrop{position:fixed;inset:0;background:rgba(14,42,47,0.44);backdrop-filter:blur(3px);z-index:2147483641;opacity:0;pointer-events:none;transition:opacity 0.22s ease;}',
     '.af-backdrop.af-open{opacity:1;pointer-events:auto;}',
-    /* Slide-over Shopping-Cart Drawer Mode */
-    '.af-panel{position:fixed;z-index:2147483642;background:#ffffff;color:#14383e;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px -12px rgba(14,42,47,0.28),0 4px 16px rgba(14,42,47,0.1);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1),opacity 0.22s ease;opacity:0;pointer-events:none;}',
-    '.af-panel.af-mode-drawer{top:12px;bottom:12px;' + (position === 'left' ? 'left:12px;transform:translateX(-106%);' : 'right:12px;transform:translateX(106%);') + 'width:min(440px,calc(100vw - 24px));border-radius:20px;border:1px solid rgba(20,56,62,0.1);}',
+    '.af-panel{position:fixed;z-index:2147483642;background:#ffffff;color:#14383e;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px -12px rgba(14,42,47,0.28),0 4px 16px rgba(14,42,47,0.1);transition:transform 0.26s cubic-bezier(0.22,1,0.36,1),opacity 0.2s ease;opacity:0;pointer-events:none;}',
+    '.af-panel.af-mode-drawer{top:12px;bottom:12px;' + (position === 'left' ? 'left:12px;transform:translateX(-106%);' : 'right:12px;transform:translateX(106%);') + 'width:min(460px,calc(100vw - 24px));border-radius:20px;border:1px solid rgba(20,56,62,0.1);}',
     '.af-panel.af-mode-drawer.af-open{transform:translateX(0);opacity:1;pointer-events:auto;}',
-    /* Floating Chat Window Popover Mode */
-    '.af-panel.af-mode-popover{bottom:88px;' + (position === 'left' ? 'left:24px;' : 'right:24px;') + 'width:min(400px,calc(100vw - 32px));height:min(600px,calc(100vh - 116px));border-radius:22px;border:1px solid rgba(20,56,62,0.12);transform:translateY(18px) scale(0.97);}',
+    '.af-panel.af-mode-popover{bottom:86px;' + (position === 'left' ? 'left:24px;' : 'right:24px;') + 'width:min(400px,calc(100vw - 32px));height:min(600px,calc(100vh - 116px));border-radius:20px;border:1px solid rgba(20,56,62,0.12);transform:translateY(18px) scale(0.97);}',
     '.af-panel.af-mode-popover.af-open{transform:translateY(0) scale(1);opacity:1;pointer-events:auto;}',
+    '.af-panel.af-mode-lightbox{top:50%;left:50%;width:min(640px,calc(100vw - 28px));max-height:calc(100vh - 48px);height:min(660px,calc(100vh - 48px));border-radius:20px;border:1px solid rgba(20,56,62,0.12);transform:translate(-50%,-48%) scale(0.96);}',
+    '.af-panel.af-mode-lightbox.af-open{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto;}',
     '.af-head{padding:16px 20px;background:' + accentColor + ';color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;}',
     '.af-head-left{display:flex;align-items:center;gap:10px;min-width:0;}',
     '.af-head-title{font-size:15px;font-weight:700;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-    '.af-head-sub{font-size:11.5px;color:rgba(230,255,250,0.75);font-weight:500;}',
-    '.af-close{width:32px;height:32px;border-radius:999px;border:0;background:rgba(255,255,255,0.12);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.14s ease;}',
-    '.af-close:hover{background:rgba(255,255,255,0.22);}',
+    '.af-close{width:32px;height:32px;border-radius:999px;border:0;background:rgba(255,255,255,0.14);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.14s ease;}',
+    '.af-close:hover{background:rgba(255,255,255,0.24);}',
     '.af-frame-wrap{flex:1;min-height:0;overflow-y:auto;background:#ffffff;scrollbar-width:none;-ms-overflow-style:none;}',
     '.af-frame-wrap::-webkit-scrollbar{display:none;}',
-    '.af-iframe{width:100%;height:100%;min-height:480px;border:0;display:block;background:transparent;}'
+    '.af-iframe{width:100%;height:100%;min-height:460px;border:0;display:block;background:transparent;}',
+    '.af-inline-iframe{width:100%;min-height:420px;border:0;display:block;background:transparent;}'
   ].join('\n');
   document.head.appendChild(style);
 
@@ -70,21 +94,39 @@
   var closeSvg =
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
+  // Inline Mode Mounting
+  var inlineIframe = null;
+  if (defaultMode === 'inline') {
+    inlineIframe = document.createElement('iframe');
+    inlineIframe.className = 'af-inline-iframe';
+    inlineIframe.title = panelTitle || 'AskForms';
+    inlineIframe.src = buildEmbedUrl(defaultFormId);
+    var mountContainer = inlineTargetSel ? document.querySelector(inlineTargetSel) : null;
+    if (mountContainer) {
+      mountContainer.appendChild(inlineIframe);
+    } else if (scriptEl && scriptEl.parentNode) {
+      scriptEl.parentNode.insertBefore(inlineIframe, scriptEl.nextSibling);
+    } else {
+      document.body.appendChild(inlineIframe);
+    }
+  }
+
+  var isOpen = false;
+  var activeFormId = defaultFormId;
+  var activeMode = defaultMode === 'inline' ? 'drawer' : defaultMode;
+
   var backdrop = document.createElement('div');
   backdrop.className = 'af-backdrop';
 
   var panel = document.createElement('aside');
-  panel.className = 'af-panel af-mode-' + (activeMode === 'popover' ? 'popover' : 'drawer');
+  panel.className = 'af-panel af-mode-' + activeMode;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', panelTitle);
   panel.innerHTML =
     '<div class="af-head">' +
     '  <div class="af-head-left">' +
     markSvg +
-    '    <div>' +
-    '      <div class="af-head-title" id="af-panel-title">' + panelTitle + '</div>' +
-    '      <div class="af-head-sub">Direct enquiry · Instant response</div>' +
-    '    </div>' +
+    '    <div class="af-head-title" id="af-panel-title">' + panelTitle + '</div>' +
     '  </div>' +
     '  <button type="button" class="af-close" aria-label="Close">' + closeSvg + '</button>' +
     '</div>' +
@@ -108,21 +150,24 @@
   var iframe = panel.querySelector('#af-widget-iframe');
   var loadedSrc = '';
 
-  function ensureFrameLoaded(formId) {
-    var targetSrc = hostOrigin + '/embed/' + encodeURIComponent(formId || defaultFormId);
+  function ensureFrameLoaded(formId, prefill) {
+    var targetSrc = buildEmbedUrl(formId, prefill);
     if (loadedSrc !== targetSrc) {
       loadedSrc = targetSrc;
       iframe.src = targetSrc;
     }
   }
 
+  function applyPanelModeClass(mode) {
+    var safeMode = mode === 'popover' || mode === 'lightbox' ? mode : 'drawer';
+    activeMode = safeMode;
+    panel.className = 'af-panel af-mode-' + safeMode + (isOpen ? ' af-open' : '');
+  }
+
   function openWidget(opts) {
     opts = opts || {};
     if (opts.formId) activeFormId = opts.formId;
-    if (opts.mode) {
-      activeMode = opts.mode;
-      panel.className = 'af-panel af-mode-' + (activeMode === 'popover' ? 'popover' : 'drawer');
-    }
+    if (opts.mode) applyPanelModeClass(opts.mode);
     if (opts.title) {
       var titleEl = panel.querySelector('#af-panel-title');
       if (titleEl) titleEl.textContent = opts.title;
@@ -137,11 +182,11 @@
       iframe.srcdoc = opts.srcdoc;
     } else {
       iframe.removeAttribute('srcdoc');
-      ensureFrameLoaded(activeFormId);
+      ensureFrameLoaded(activeFormId, opts.prefill);
     }
     isOpen = true;
     panel.classList.add('af-open');
-    if (activeMode === 'drawer') {
+    if (activeMode === 'drawer' || activeMode === 'lightbox') {
       backdrop.classList.add('af-open');
     } else {
       backdrop.classList.remove('af-open');
@@ -174,7 +219,6 @@
     if (e.key === 'Escape' && isOpen) closeWidget();
   });
 
-  // Automatically bind any link to #askforms / #askforms-<formId> or [data-askforms] on the client site
   document.addEventListener('click', function (e) {
     var trigger = e.target.closest('[data-askforms], a[href^="#askforms"]');
     if (!trigger) return;
@@ -192,8 +236,15 @@
   });
 
   window.addEventListener('message', function (e) {
-    if (e.data && e.data.type === 'formflow:resize' && iframe) {
-      iframe.style.height = Math.max(460, Number(e.data.height) + 16) + 'px';
+    if (!e.data) return;
+    if (e.data.type === 'askforms:resize' || e.data.type === 'formflow:resize') {
+      var h = Math.max(380, Number(e.data.height) + 18);
+      if (iframe && isOpen) {
+        iframe.style.height = h + 'px';
+      }
+      if (inlineIframe) {
+        inlineIframe.style.height = h + 'px';
+      }
     }
   });
 

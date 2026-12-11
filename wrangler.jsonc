@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "askforms",
+  "compatibility_date": "2025-01-01",
+  "pages_build_output_dir": "public",
+
+  // D1 SQLite database provisioned automatically for form schemas,
+  // aggregate counters, and optional Tier 2 hosted tenant metadata.
+  // Submissions are NEVER persisted (Zero Form Submission Storage).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "askforms",
+      "database_id": "096c91b3-dfdb-4ebd-916c-1e460ad7e0b2",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
+
+  "vars": {
+    "PUBLIC_URL": "https://askforms.app"
+  }
+
+  // Optional Cloudflare Env Vars & Secrets (set via Dashboard > Settings > Variables and Secrets):
+  // - ASKFORMS_MODE                 "self-hosted" (default) or "hosted" (multi-tenant SaaS)
+  // - REMOVE_BRANDING               "true" (default in self-hosted) or "false"
+  // - SESSION_SECRET                HMAC signing key for admin sessions & form unlock cookies
+  // - ADMIN_RESET_TOKEN             Temporary secret enabling /admin/reset recovery (remove after use)
+  // - RESEND_API_KEY                Default Resend API key for emails and 15-min password resets
+  // - CF_ACCESS_ENABLED             Set "true" when protecting /admin* with Cloudflare Zero Trust
+  // - CF_ACCESS_ALLOWED_EMAILS      Comma-separated allowed emails for Cloudflare Access
+  // - STRIPE_API_KEY                Stripe secret key for Tier 1 / Tier 2 checkout
+  // - STRIPE_WEBHOOK_SECRET         Stripe webhook endpoint signing secret
+  // - STRIPE_PRICE_SELF_HOSTED      Stripe Price ID for One-Time Self-Hosted License ($149 AUD)
+  // - STRIPE_PRICE_HOSTED           Stripe Price ID for Hosted Plan ($15 AUD/mo)
+  // - STRIPE_PRICE_REMOVE_BRANDING  Stripe Price ID for Remove Branding Add-on ($9 AUD/mo)
+  // - GITHUB_CLIENT_ID              GitHub App / OAuth Client ID for private repo copy delivery
+  // - GITHUB_CLIENT_SECRET          GitHub App / OAuth Client Secret
+  // - GITHUB_TEMPLATE_OWNER         Source owner for private template repo cloning
+  // - GITHUB_TEMPLATE_REPO          Source repo name
+  // - GITHUB_TEMPLATE_TOKEN         Read-only token for reading the private template repo tree
+}

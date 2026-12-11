@@ -1,19 +1,120 @@
-import { renderManagePortalPage, renderManifestJson } from '../server/manage-page.js';
-import { renderClientDemoPage, renderEmbedPage, renderThanksPage } from '../server/pages.js';
 import { renderCommercialSitePage } from '../server/site-page.js';
+import { renderPasswordResetDocsPage, renderSelfHostedGuidePage } from '../server/docs-pages.js';
 import { getShowcaseTemplate } from '../server/templates.js';
-import { dispatchAllEnabledChannels, dispatchSingleChannel, NOTIFICATION_CHANNEL_DEFS, parseChannelsConfig } from '../server/channels.js';
+import { dispatchSingleChannel, NOTIFICATION_CHANNEL_DEFS, parseChannelsConfig } from '../server/channels.js';
 import { MCP_TOOLS_MANIFEST, parseNaturalLanguageForm, runScopedAssistant } from '../server/mcp.js';
-
-const DEFAULT_FIELDS = [
-  { name: 'name', label: 'Full name', type: 'text', placeholder: 'Alex Mercer', required: true, half: true },
-  { name: 'email', label: 'Email address', type: 'email', placeholder: 'alex@company.com.au', required: true, half: true },
-  { name: 'phone', label: 'Phone number', type: 'tel', placeholder: '0400 000 000', required: false, half: true },
-  { name: 'topic', label: 'Enquiry type', type: 'select', options: ['General Enquiry', 'Request a Quote', 'Book a Consultation', 'Support'], required: false, half: true },
-  { name: 'message', label: 'How can we help?', type: 'textarea', placeholder: 'Tell us a little about what you need...', required: true, half: false },
-];
+import {
+  hashSecret,
+  parseCookiesHeader,
+  randomId,
+  signToken,
+  timingSafeEqual,
+  verifySecret,
+  verifyToken,
+} from '../core/crypto.js';
+import {
+  ADMIN_COOKIE_NAME,
+  buildAdminSessionCookie,
+  buildClearAdminCookie,
+  checkCloudflareAccessHeader,
+  createAdminSessionToken,
+  createEmailResetToken,
+  isEmergencyResetActive,
+  readAdminSessionCookie,
+  verifyEmailResetToken,
+  verifyEmergencyResetToken,
+} from '../core/auth.js';
+import {
+  renderAdminForgotPage,
+  renderAdminLoginPage,
+  renderAdminResetPage,
+  renderAdminSetupPage,
+} from '../core/admin-pages.js';
+import { currentUsageMonth, evaluateHostedPolicy, validateCustomHostname } from '../core/hosted.js';
+import {
+  buildCloudflareDeployUrl,
+  createDeliveryToken,
+  createStripeCheckoutSession,
+  provisionPrivateRepoCopy,
+  verifyDeliveryToken,
+  verifyStripeWebhookSignature,
+} from '../core/delivery.js';
+import {
+  buildWebhookPayload,
+  dispatchEmailStateless,
+  dispatchWebhookWithRetry,
+  normalizeDomain,
+  processStatelessSubmission,
+  renderNotificationEmailHtml,
+  renderNotificationEmailText,
+} from '../core/ingest.js';
+import { generateSubmissionPdf, pdfBytesToBase64 } from '../core/pdf.js';
+import { generateQrSvg } from '../core/qr.js';
+import { renderPasswordGatePage, renderPublicFormPage, renderThanksPage } from '../core/renderer.js';
+import {
+  DEFAULT_FIELDS,
+  mergeFormConfigUpdate,
+  normalizeFormConfig,
+  sanitizeConfigForAdmin,
+  slugifySlug,
+} from '../core/schema.js';
 
 const PREVIEW_LIMIT = 10;
+let schemaEnsured = false;
+
+async function ensureStatelessColumns(db) {
+  if (schemaEnsured) return;
+  schemaEnsured = true;
+  const stmts = [
+    `ALTER TABLE forms ADD COLUMN slug TEXT`,
+    `ALTER TABLE forms ADD COLUMN account_id TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE forms ADD COLUMN config_json TEXT NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE forms ADD COLUMN forwarded_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE forms ADD COLUMN spam_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE forms ADD COLUMN delivery_ok_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE forms ADD COLUMN delivery_fail_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE forms ADD COLUMN last_forwarded_at TEXT`,
+    `CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      org_name TEXT NOT NULL DEFAULT 'Workspace',
+      session_version INTEGER NOT NULL DEFAULT 1,
+      reset_nonce TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS subscriptions (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL UNIQUE,
+      stripe_customer_id TEXT NOT NULL DEFAULT '',
+      stripe_subscription_id TEXT NOT NULL DEFAULT '',
+      plan TEXT NOT NULL DEFAULT 'hosted_starter',
+      status TEXT NOT NULL DEFAULT 'active',
+      remove_branding INTEGER NOT NULL DEFAULT 0,
+      monthly_limit INTEGER NOT NULL DEFAULT 2500,
+      submissions_count INTEGER NOT NULL DEFAULT 0,
+      usage_month TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS domains (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      hostname TEXT NOT NULL UNIQUE,
+      verified INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_forms_account_id ON forms(account_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_domains_account_id ON domains(account_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_subscriptions_stripe_customer ON subscriptions(stripe_customer_id)`,
+    `DROP TABLE IF EXISTS submissions`,
+    `DROP TABLE IF EXISTS mail_logs`,
+    `DROP TABLE IF EXISTS webhook_logs`,
+  ];
+  for (const sql of stmts) {
+    await db.prepare(sql).run().catch(() => {});
+  }
+  await db.prepare(`UPDATE forms SET slug = id WHERE slug IS NULL OR slug = ''`).run().catch(() => {});
+}
 
 function jsonResp(status, data, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -25,10 +126,10 @@ function jsonResp(status, data, extraHeaders = {}) {
   });
 }
 
-function htmlResp(status, html) {
+function htmlResp(status, html, extraHeaders = {}) {
   return new Response(html, {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...extraHeaders },
   });
 }
 
@@ -39,18 +140,6 @@ function corsHeaders(origin) {
     'Access-Control-Allow-Headers': 'Accept, Content-Type, X-Requested-With',
     Vary: 'Origin',
   };
-}
-
-function normalizeDomain(input) {
-  let str = String(input || '').trim().toLowerCase();
-  if (!str) return '';
-  try {
-    if (str.includes('://')) str = new URL(str).hostname.toLowerCase();
-    else str = str.split('/')[0].split(':')[0].trim();
-  } catch {
-    str = str.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].trim();
-  }
-  return str.replace(/^www\./, '').replace(/\.$/, '');
 }
 
 function parseB64UrlJson(b64) {
@@ -86,13 +175,60 @@ function parseKeyPayload(rawKey) {
   }
 }
 
-async function getWorkspace(db, reqOrigin = '') {
+async function getUnlockSecret(db, env) {
+  if (env.SESSION_SECRET) return String(env.SESSION_SECRET);
+  const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'session_secret'").first().catch(() => null);
+  if (row?.value) return row.value;
+  const generated = randomId('sec', 16);
+  await db
+    .prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .bind('session_secret', generated)
+    .run()
+    .catch(() => {});
+  return generated;
+}
+
+async function getSetting(db, key, fallback = '') {
+  const row = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(key).first().catch(() => null);
+  return row && row.value !== undefined && row.value !== null ? row.value : fallback;
+}
+
+async function setSetting(db, key, val) {
+  await db
+    .prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .bind(key, String(val ?? ''))
+    .run();
+}
+
+function isHostedMode(env = {}) {
+  return String(env?.ASKFORMS_MODE || '').trim().toLowerCase() === 'hosted';
+}
+
+async function isSetupCompleted(db, env = {}) {
+  if (String(env?.ADMIN_PASSWORD || '').trim()) return true;
+  const flag = await getSetting(db, 'admin_setup_completed', await getSetting(db, 'setup_completed', 'false'));
+  if (flag === 'true') return true;
+  const pwHash = await getSetting(db, 'admin_password_hash', '');
+  return Boolean(String(pwHash || '').trim());
+}
+
+async function getAdminSessionVersion(db) {
+  return Math.max(1, Number(await getSetting(db, 'admin_session_version', '1')) || 1);
+}
+
+async function incrementAdminSessionVersion(db) {
+  const next = (await getAdminSessionVersion(db)) + 1;
+  await setSetting(db, 'admin_session_version', String(next));
+  return next;
+}
+
+async function getWorkspace(db, reqOrigin = '', env = {}) {
   const { results } = await db.prepare('SELECT key, value FROM app_settings').all();
   const map = {};
   for (const r of results || []) map[r.key] = r.value;
 
-  const subRow = await db.prepare('SELECT COUNT(*) AS c FROM submissions WHERE is_spam = 0').first();
-  const used = Number(subRow?.c || 0);
+  const totalsRow = await db.prepare('SELECT COALESCE(SUM(forwarded_count), 0) AS total_forwarded FROM forms').first().catch(() => ({ total_forwarded: 0 }));
+  const used = Number(totalsRow?.total_forwarded || 0);
   const remaining = Math.max(0, PREVIEW_LIMIT - used);
   const rawKey = map.license_key || '';
   const verified = parseKeyPayload(rawKey);
@@ -110,7 +246,7 @@ async function getWorkspace(db, reqOrigin = '') {
       previewRemaining: remaining,
       licensedDomain: null,
       holder: null,
-      message: `Live Preview Mode (${remaining} of ${PREVIEW_LIMIT} test enquiries remaining).`,
+      message: `Live Preview Mode (${remaining} of ${PREVIEW_LIMIT} test submissions remaining).`,
     };
   } else {
     const isLocalOrSelf = !reqHost || reqHost === 'localhost' || reqHost === '127.0.0.1' || reqHost === 'askforms.app' || reqHost.endsWith('.askforms.app') || reqHost.endsWith('.pages.dev');
@@ -141,101 +277,147 @@ async function getWorkspace(db, reqOrigin = '') {
     }
   }
 
+  const removeBrandingRaw =
+    map.remove_branding !== undefined && map.remove_branding !== ''
+      ? map.remove_branding
+      : String(env.REMOVE_BRANDING ?? 'true');
+  const setupDone =
+    Boolean(String(env.ADMIN_PASSWORD || '').trim()) ||
+    map.admin_setup_completed === 'true' ||
+    map.setup_completed === 'true' ||
+    Boolean(String(map.admin_password_hash || '').trim());
+
   return {
     brand_name: map.brand_name || 'AskForms',
     website_url: map.website_url || 'https://askforms.app',
     support_email: map.support_email || '',
-    license_holder: license.isLicensed ? license.holder : (map.license_holder || 'Preview Mode'),
+    license_holder: license.isLicensed ? license.holder : (map.license_holder || 'Self-Hosted'),
     license_key_preview: rawKey ? `${rawKey.slice(0, 14)}••••${rawKey.slice(-8)}` : '',
     has_license_key: Boolean(rawKey),
     license,
     logo_url: map.logo_url || '',
     accent_color: map.accent_color || '#14383e',
     accent_text_color: map.accent_text_color || '#ffffff',
-    bg_color: map.bg_color || '#f7fafc',
+    bg_color: map.bg_color || '#eef4f6',
     surface_color: map.surface_color || '#ffffff',
     font_preset: map.font_preset || 'minimal',
     radius_preset: map.radius_preset || 'balanced',
     thanks_heading: map.thanks_heading || 'Submission received',
-    thanks_body: map.thanks_body || 'Thank you for getting in touch. Your message has been recorded and our team will respond shortly.',
+    thanks_body: map.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
     email_footer: map.email_footer || '',
+    remove_branding: removeBrandingRaw === 'true',
     email_provider: map.email_provider || 'local',
     mail_from: map.mail_from || 'forms@askforms.app',
-    has_resend_key: Boolean(map.resend_api_key),
-    resend_api_key_preview: map.resend_api_key ? `${map.resend_api_key.slice(0, 7)}••••` : '',
-    auth_enabled: false,
-    auth_from_env: false,
-    owner_pin_enabled: false,
-    setup_completed: map.setup_completed === 'true',
+    smtp_relay_url: map.smtp_relay_url || '',
+    default_webhook_url: map.default_webhook_url || '',
+    admin_email: map.admin_email || '',
+    has_resend_key: Boolean(map.resend_api_key || env.RESEND_API_KEY),
+    resend_api_key: map.resend_api_key || env.RESEND_API_KEY || '',
+    resend_api_key_preview: (map.resend_api_key || env.RESEND_API_KEY) ? `${(map.resend_api_key || env.RESEND_API_KEY).slice(0, 7)}••••` : '',
+    auth_enabled: true,
+    auth_from_env: Boolean(String(env.ADMIN_PASSWORD || '').trim()),
+    setup_completed: setupDone,
   };
 }
 
-async function setSetting(db, key, val) {
-  await db
-    .prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .bind(key, String(val ?? ''))
-    .run();
+function sanitizeWorkspaceForClient(ws) {
+  const { resend_api_key: _drop, ...safe } = ws;
+  return safe;
 }
 
-function parseFields(form) {
-  try {
-    const parsed = JSON.parse(form?.fields_json || '[]');
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-  } catch {}
-  return DEFAULT_FIELDS;
-}
-
-async function listFormsWithCounts(db) {
-  const { results } = await db
-    .prepare(`
-      SELECT
-        f.*,
-        (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.is_spam = 0) AS submission_count,
-        (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.is_spam = 1) AS spam_count,
-        (SELECT MAX(s.created_at) FROM submissions s WHERE s.form_id = f.id) AS last_submission_at,
-        (SELECT COUNT(*) FROM webhooks w WHERE w.form_id = f.id AND w.is_active = 1) AS active_webhooks
-      FROM forms f
-      ORDER BY f.created_at ASC
-    `)
-    .all();
-  return results || [];
-}
-
-async function getFormWithCounts(db, formId) {
-  return await db
-    .prepare(`
-      SELECT
-        f.*,
-        (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.is_spam = 0) AS submission_count,
-        (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.is_spam = 1) AS spam_count,
-        (SELECT MAX(s.created_at) FROM submissions s WHERE s.form_id = f.id) AS last_submission_at,
-        (SELECT COUNT(*) FROM webhooks w WHERE w.form_id = f.id AND w.is_active = 1) AS active_webhooks
-      FROM forms f
-      WHERE f.id = ?
-    `)
-    .bind(formId)
-    .first();
-}
-
-async function getStats(db) {
-  const activeForms = (await db.prepare('SELECT COUNT(*) AS c FROM forms WHERE is_active = 1 AND COALESCE(is_archived, 0) = 0').first())?.c || 0;
-  const archivedForms = (await db.prepare('SELECT COUNT(*) AS c FROM forms WHERE COALESCE(is_archived, 0) = 1').first())?.c || 0;
-  const totalForms = (await db.prepare('SELECT COUNT(*) AS c FROM forms').first())?.c || 0;
-  const validSubmissions = (await db.prepare('SELECT COUNT(*) AS c FROM submissions WHERE is_spam = 0').first())?.c || 0;
-  const spamBlocked = (await db.prepare('SELECT COUNT(*) AS c FROM submissions WHERE is_spam = 1').first())?.c || 0;
-  const emailsSent = (await db.prepare('SELECT COUNT(*) AS c FROM mail_logs').first())?.c || 0;
-  const webhookTotal = (await db.prepare('SELECT COUNT(*) AS c FROM webhook_logs').first())?.c || 0;
+async function hydrateForm(db, form, includeSecrets = false) {
+  if (!form) return null;
+  const legacyHooks = (await db.prepare('SELECT * FROM webhooks WHERE form_id = ? ORDER BY created_at DESC').bind(form.id).all().catch(() => ({ results: [] }))).results || [];
+  const fullConfig = normalizeFormConfig(form, legacyHooks);
+  const configOut = includeSecrets ? fullConfig : sanitizeConfigForAdmin(fullConfig);
+  const activeHooks = (fullConfig.destinations?.webhooks || []).filter((w) => w.enabled !== false).length;
   return {
-    activeForms,
-    archivedForms,
-    totalForms,
-    validSubmissions,
-    spamBlocked,
-    emailsSent,
-    webhookTotal,
-    webhookOk: webhookTotal,
-    deliveryRate: 100,
+    ...form,
+    slug: fullConfig.slug,
+    fields: configOut.fields,
+    config: configOut,
+    submission_count: Number(form.forwarded_count || 0),
+    forwarded_count: Number(form.forwarded_count || 0),
+    spam_count: Number(form.spam_count || 0),
+    delivery_ok_count: Number(form.delivery_ok_count || 0),
+    delivery_fail_count: Number(form.delivery_fail_count || 0),
+    last_submission_at: form.last_forwarded_at || null,
+    last_forwarded_at: form.last_forwarded_at || null,
+    active_webhooks: activeHooks,
   };
+}
+
+async function getFormByIdOrSlug(db, idOrSlug, preferredAccountId = '') {
+  if (preferredAccountId) {
+    const owned = await db
+      .prepare('SELECT * FROM forms WHERE (id = ? OR slug = ?) AND account_id = ? LIMIT 1')
+      .bind(idOrSlug, idOrSlug, preferredAccountId)
+      .first()
+      .catch(() => null);
+    if (owned) return owned;
+  }
+  return await db.prepare('SELECT * FROM forms WHERE id = ? OR slug = ? LIMIT 1').bind(idOrSlug, idOrSlug).first();
+}
+
+async function listFormsWithCounts(db, accountId = null) {
+  const stmt =
+    accountId !== null && accountId !== undefined
+      ? db.prepare('SELECT * FROM forms WHERE account_id = ? ORDER BY created_at ASC').bind(String(accountId))
+      : db.prepare('SELECT * FROM forms ORDER BY created_at ASC');
+  const { results } = await stmt.all();
+  return Promise.all((results || []).map((f) => hydrateForm(db, f, false)));
+}
+
+async function getStats(db, accountId = null) {
+  const whereClause = accountId !== null && accountId !== undefined ? 'WHERE account_id = ?' : '';
+  const query = `
+    SELECT
+      SUM(CASE WHEN is_active = 1 AND COALESCE(is_archived, 0) = 0 THEN 1 ELSE 0 END) AS activeForms,
+      SUM(CASE WHEN COALESCE(is_archived, 0) = 1 THEN 1 ELSE 0 END) AS archivedForms,
+      COUNT(*) AS totalForms,
+      COALESCE(SUM(forwarded_count), 0) AS forwardedTotal,
+      COALESCE(SUM(spam_count), 0) AS spamBlocked,
+      COALESCE(SUM(delivery_ok_count), 0) AS deliveryOk,
+      COALESCE(SUM(delivery_fail_count), 0) AS deliveryFail
+    FROM forms
+    ${whereClause}
+  `;
+  const stmt = accountId !== null && accountId !== undefined ? db.prepare(query).bind(String(accountId)) : db.prepare(query);
+  const row = await stmt.first();
+
+  const deliveryOk = Number(row?.deliveryOk || 0);
+  const deliveryFail = Number(row?.deliveryFail || 0);
+  const totalDeliveries = deliveryOk + deliveryFail;
+
+  return {
+    activeForms: Number(row?.activeForms || 0),
+    archivedForms: Number(row?.archivedForms || 0),
+    totalForms: Number(row?.totalForms || 0),
+    validSubmissions: Number(row?.forwardedTotal || 0),
+    forwardedTotal: Number(row?.forwardedTotal || 0),
+    spamBlocked: Number(row?.spamBlocked || 0),
+    deliveryOk,
+    deliveryFail,
+    deliveryRate: totalDeliveries > 0 ? Math.round((deliveryOk / totalDeliveries) * 100) : 100,
+  };
+}
+
+function extractPrefill(url) {
+  const prefill = {};
+  url.searchParams.forEach((v, k) => {
+    if (!['theme', 'demo', 'view', 'form'].includes(k)) prefill[k] = v;
+  });
+  return prefill;
+}
+
+async function isFormUnlocked(request, form, config, db, env) {
+  if (!config.security?.passwordEnabled || !config.security?.passwordHash) return true;
+  const cookies = parseCookiesHeader(request.headers.get('Cookie') || '');
+  const cookieVal = cookies[`af_unlock_${config.slug}`] || cookies[`af_unlock_${form.id}`] || '';
+  if (!cookieVal) return false;
+  const secret = await getUnlockSecret(db, env);
+  const payload = await verifyToken(cookieVal, secret);
+  return Boolean(payload && (payload.formId === form.id || payload.slug === config.slug));
 }
 
 export async function onRequest(context) {
@@ -250,226 +432,427 @@ export async function onRequest(context) {
     return next();
   }
 
-  // Standalone HTML Pages
-  if (pathname === '/manage' && method === 'GET') {
-    return htmlResp(200, renderManagePortalPage(await getWorkspace(db)));
+  await ensureStatelessColumns(db);
+
+  // Legacy zero-retention removed routes -> 410 Gone
+  if (
+    pathname === '/manage' ||
+    pathname.startsWith('/uploads/') ||
+    pathname.startsWith('/api/manage/') ||
+    pathname.startsWith('/api/submissions/') ||
+    pathname === '/api/mail-logs' ||
+    pathname === '/api/webhook-logs' ||
+    /^\/api\/forms\/[a-zA-Z0-9_-]+\/(submissions|export\.(csv|json))$/.test(pathname)
+  ) {
+    return jsonResp(410, { error: 'Removed: AskForms uses zero-retention pass-through ingestion.' });
   }
 
+  // Phase 3 Marketing & Documentation Pages
   if ((pathname === '/' || pathname === '/site') && method === 'GET') {
     const first = await db.prepare('SELECT id FROM forms ORDER BY created_at ASC LIMIT 1').first();
-    return htmlResp(200, renderCommercialSitePage(await getWorkspace(db), first?.id || 'audit-intake', baseUrl));
+    return htmlResp(200, renderCommercialSitePage(await getWorkspace(db, '', env), first?.id || 'template-quote', baseUrl));
   }
 
-  if (pathname === '/app' && method === 'GET' && url.searchParams.get('demo') !== '1' && !(request.headers.get('Cookie') || '').includes('askforms_auth_v2=')) {
-    return Response.redirect(`${baseUrl}/partner`, 302);
+  if ((pathname === '/self-hosted-guide' || pathname === '/setup') && method === 'GET') {
+    return htmlResp(200, renderSelfHostedGuidePage({ baseUrl, query: Object.fromEntries(url.searchParams.entries()), env }));
   }
 
-  if ((pathname === '/app' || pathname === '/partner' || pathname === '/setup') && method === 'GET') {
+  if (pathname === '/docs/password-reset' && method === 'GET') {
+    return htmlResp(200, renderPasswordResetDocsPage({ baseUrl }));
+  }
+
+  // Session & Environment Context (shared across Admin UI + API routes)
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const sessionSecret = await getUnlockSecret(db, env);
+  const setupCompleted = await isSetupCompleted(db, env);
+  const hostedMode = isHostedMode(env);
+
+  async function resolveAdminSession() {
+    const tokenPayload = await readAdminSessionCookie(cookieHeader, sessionSecret);
+    if (tokenPayload && tokenPayload.role) {
+      if (tokenPayload.role === 'tenant' && tokenPayload.accountId) {
+        const acc = await db
+          .prepare('SELECT id, email, org_name, session_version FROM accounts WHERE id = ? LIMIT 1')
+          .bind(tokenPayload.accountId)
+          .first()
+          .catch(() => null);
+        if (acc && Number(tokenPayload.sv || 1) === Number(acc.session_version || 1)) {
+          return {
+            role: 'tenant',
+            accountId: acc.id,
+            email: acc.email,
+            holder: acc.org_name || acc.email,
+            domain: '',
+            sv: Number(acc.session_version || 1),
+          };
+        }
+        return null;
+      }
+      if (tokenPayload.role === 'admin') {
+        const expectedSv = await getAdminSessionVersion(db);
+        if (Number(tokenPayload.sv || 1) === expectedSv) {
+          return {
+            role: 'admin',
+            email: tokenPayload.email || (await getSetting(db, 'admin_email', '')),
+            holder: tokenPayload.holder || 'AskForms',
+            domain: tokenPayload.domain || '',
+            sv: expectedSv,
+          };
+        }
+        return null;
+      }
+      if (tokenPayload.role === 'partner' || tokenPayload.role === 'client') {
+        return tokenPayload;
+      }
+    }
+
+    const adminEmail = await getSetting(db, 'admin_email', '');
+    const cfAccess = checkCloudflareAccessHeader(request.headers, env, adminEmail);
+    if (cfAccess) {
+      return {
+        role: 'admin',
+        email: cfAccess.email,
+        holder: 'Cloudflare Access',
+        domain: '',
+        source: 'cf_access',
+        sv: await getAdminSessionVersion(db),
+      };
+    }
+
+    const legacyMatch = cookieHeader.match(/(?:^|;\s*)askforms_auth_v2=([^;]+)/);
+    if (legacyMatch) {
+      try {
+        const parsed = parseB64UrlJson(decodeURIComponent(legacyMatch[1]));
+        if (parsed && (parsed.role === 'partner' || parsed.role === 'client') && parsed.domain) return parsed;
+      } catch {}
+    }
+    return null;
+  }
+
+  const edgeSession = await resolveAdminSession();
+  const isEdgeAuthed = Boolean(edgeSession);
+
+  // Phase 2 Admin UI Pages: /admin, /app, /partner, /admin/setup, /admin/login, /admin/forgot, /admin/reset
+  if (pathname === '/admin/setup' && method === 'GET') {
+    const ws = await getWorkspace(db, '', env);
+    return htmlResp(setupCompleted ? 403 : 200, renderAdminSetupPage({ workspace: ws, locked: setupCompleted }));
+  }
+
+  if (pathname === '/admin/login' && method === 'GET') {
+    if (!hostedMode && !setupCompleted) {
+      return Response.redirect(`${baseUrl}/admin/setup`, 302);
+    }
+    const ws = await getWorkspace(db, '', env);
+    const infoMsg =
+      url.searchParams.get('reset') === '1'
+        ? 'Your password has been updated. Sign in with your new credentials.'
+        : url.searchParams.get('subscribed') === '1'
+          ? 'Subscription confirmed. Sign in with your workspace email.'
+          : '';
+    return htmlResp(200, renderAdminLoginPage({ workspace: ws, infoMsg, hostedMode }));
+  }
+
+  if (pathname === '/admin/forgot' && method === 'GET') {
+    return htmlResp(200, renderAdminForgotPage({ workspace: await getWorkspace(db, '', env) }));
+  }
+
+  if (pathname === '/admin/reset' && method === 'GET') {
+    const rawTok = (url.searchParams.get('token') || '').trim();
+    if (rawTok) {
+      const unverified = await verifyToken(rawTok, sessionSecret);
+      let validPayload = null;
+      if (unverified && unverified.purpose === 'admin_pw_reset') {
+        if (unverified.accountId) {
+          const acc = await db.prepare('SELECT id, session_version, reset_nonce FROM accounts WHERE id = ? LIMIT 1').bind(unverified.accountId).first();
+          validPayload = acc ? await verifyEmailResetToken(rawTok, sessionSecret, acc.session_version, acc.reset_nonce) : null;
+        } else {
+          const expectedSv = await getAdminSessionVersion(db);
+          const expectedNonce = await getSetting(db, 'admin_reset_nonce', '');
+          validPayload = await verifyEmailResetToken(rawTok, sessionSecret, expectedSv, expectedNonce);
+        }
+      }
+      const ws = await getWorkspace(db, '', env);
+      if (!validPayload) {
+        return htmlResp(400, renderAdminResetPage({ workspace: ws, mode: 'invalid', errorMsg: 'Reset link is invalid, expired, or has already been used.' }));
+      }
+      return htmlResp(200, renderAdminResetPage({ workspace: ws, mode: 'email', token: rawTok }));
+    }
+
+    if (!isEmergencyResetActive(env)) {
+      return new Response('Not Found', { status: 404 });
+    }
+    return htmlResp(200, renderAdminResetPage({ workspace: await getWorkspace(db, '', env), mode: 'emergency' }));
+  }
+
+  if ((pathname === '/admin' || pathname === '/app') && method === 'GET') {
+    if (url.searchParams.get('demo') !== '1' && !isEdgeAuthed) {
+      const target = !hostedMode && !setupCompleted ? `${baseUrl}/admin/setup` : `${baseUrl}/admin/login`;
+      return Response.redirect(target, 302);
+    }
     const assetRes = await env.ASSETS.fetch(new URL('/app.html', request.url));
     const headers = new Headers(assetRes.headers);
     headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return new Response(assetRes.body, { status: assetRes.status, headers });
   }
 
-  if (pathname === '/manifest.json' && method === 'GET') {
-    return new Response(renderManifestJson(await getWorkspace(db)), {
-      status: 200,
-      headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' },
-    });
+  if (pathname === '/partner' && method === 'GET') {
+    const assetRes = await env.ASSETS.fetch(new URL('/app.html', request.url));
+    const headers = new Headers(assetRes.headers);
+    headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return new Response(assetRes.body, { status: assetRes.status, headers });
   }
 
   if (pathname === '/thanks' && method === 'GET') {
     const formId = url.searchParams.get('form');
-    const form = formId ? await db.prepare('SELECT * FROM forms WHERE id = ?').bind(formId).first() : null;
-    return htmlResp(200, renderThanksPage(form, await getWorkspace(db)));
+    const form = formId ? await getFormByIdOrSlug(db, formId) : null;
+    return htmlResp(200, renderThanksPage(form, await getWorkspace(db, '', env)));
   }
 
-  const embedMatch = pathname.match(/^\/embed\/([a-zA-Z0-9_-]+)\/?$/);
-  if (embedMatch && method === 'GET') {
-    const form = (await db.prepare('SELECT * FROM forms WHERE id = ?').bind(embedMatch[1]).first()) || getShowcaseTemplate(embedMatch[1]);
-    if (!form) return new Response('Form not found', { status: 404 });
-    const reqSource = request.headers.get('Origin') || request.headers.get('Referer') || '';
-    return htmlResp(200, renderEmbedPage(form, parseFields(form), baseUrl, await getWorkspace(db, reqSource)));
+  if (pathname === '/qr-preview.svg' && method === 'GET') {
+    const rawSlug = String(url.searchParams.get('slug') || 'client-intake').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'client-intake';
+    const svg = generateQrSvg(`${baseUrl}/f/${encodeURIComponent(rawSlug)}`, { size: 240 });
+    return new Response(svg, {
+      status: 200,
+      headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
   }
 
-  const demoMatch = pathname.match(/^\/demo\/([a-zA-Z0-9_-]+)\/?$/);
-  if (demoMatch && method === 'GET') {
-    const form = await db.prepare('SELECT * FROM forms WHERE id = ?').bind(demoMatch[1]).first();
-    if (!form) return new Response('Form not found', { status: 404 });
-    const theme = url.searchParams.get('theme') || form.theme_preset || 'teagee';
-    return htmlResp(200, renderClientDemoPage(form, theme, baseUrl, await getWorkspace(db)));
+  // Per-form password unlock endpoint: POST /f/:slug/unlock
+  const unlockMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/unlock\/?$/);
+  if (unlockMatch && method === 'POST') {
+    const slugOrId = unlockMatch[1];
+    const reqHost = String(request.headers.get('Host') || url.host || '').trim().toLowerCase().split(':')[0];
+    const domRow = reqHost ? await db.prepare('SELECT account_id FROM domains WHERE LOWER(hostname) = ? LIMIT 1').bind(reqHost).first().catch(() => null) : null;
+    const form = await getFormByIdOrSlug(db, slugOrId, domRow?.account_id || '');
+    if (!form) return jsonResp(404, { error: 'Form not found' });
+    const hydrated = await hydrateForm(db, form, true);
+    const config = hydrated.config;
+    const ct = request.headers.get('Content-Type') || '';
+    let password = '';
+    let redirect = `/f/${encodeURIComponent(config.slug)}`;
+    if (ct.includes('application/json')) {
+      const b = await request.json().catch(() => ({}));
+      password = String(b.password || '');
+      if (b.redirect) redirect = String(b.redirect);
+    } else {
+      const fd = await request.formData();
+      password = String(fd.get('password') || '');
+      if (fd.get('redirect')) redirect = String(fd.get('redirect'));
+    }
+
+    const ok = await verifySecret(password, config.security?.passwordHash || '');
+    const accept = request.headers.get('Accept') || '';
+    const wantsJson = accept.includes('application/json') || ct.includes('application/json');
+
+    if (!ok) {
+      if (wantsJson) return jsonResp(401, { ok: false, error: 'Incorrect password.' });
+      return htmlResp(
+        401,
+        renderPasswordGatePage({
+          form,
+          slug: config.slug,
+          baseUrl,
+          workspace: await getWorkspace(db, '', env),
+          embedded: redirect.startsWith('/embed/'),
+          errorMsg: 'Incorrect password. Please try again.',
+          redirectAfter: redirect,
+        })
+      );
+    }
+
+    const secret = await getUnlockSecret(db, env);
+    const token = await signToken({ formId: form.id, slug: config.slug }, secret, 86400);
+    const cookieHeaderOut = `af_unlock_${config.slug}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`;
+    if (wantsJson) {
+      return jsonResp(200, { ok: true }, { 'Set-Cookie': cookieHeaderOut });
+    }
+    const safeRedirect = redirect.startsWith('/') ? redirect : `/f/${encodeURIComponent(config.slug)}`;
+    return new Response(null, {
+      status: 303,
+      headers: { Location: `${baseUrl}${safeRedirect}`, 'Set-Cookie': cookieHeaderOut },
+    });
   }
 
-  // Form Ingestion: POST /f/:formId
-  const ingestMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/?$/);
-  if (ingestMatch) {
-    const formId = ingestMatch[1];
+  // Public Form Page & Stateless Ingestion: GET/POST/OPTIONS /f/:slug
+  const formRouteMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/?$/);
+  if (formRouteMatch) {
+    const slugOrId = formRouteMatch[1];
     const origin = request.headers.get('Origin') || '';
     const referer = request.headers.get('Referer') || '';
+
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-    if (method !== 'POST') {
-      return jsonResp(405, { error: 'Use POST' }, corsHeaders(origin));
-    }
-    const showcaseTpl = getShowcaseTemplate(formId);
-    if (showcaseTpl) {
-      return jsonResp(200, { ok: true, isDemoTemplate: true, submissionId: `demo_${crypto.randomUUID().slice(0, 8)}` }, corsHeaders(origin));
-    }
-    const form = await db.prepare('SELECT * FROM forms WHERE id = ?').bind(formId).first();
-    if (!form) return jsonResp(404, { ok: false, error: 'Form not found' }, corsHeaders(origin));
-    if (!form.is_active) return jsonResp(403, { ok: false, error: 'Form paused' }, corsHeaders(origin));
 
-    const ws = await getWorkspace(db, origin || referer);
-    if (ws.license?.domainMismatch) {
-      return jsonResp(403, { ok: false, error: ws.license.message }, corsHeaders(origin));
-    }
-    if (!ws.license?.isLicensed && ws.license?.isPreviewLocked) {
-      return jsonResp(402, { ok: false, error: ws.license.message }, corsHeaders(origin));
+    const reqHost = String(request.headers.get('Host') || url.host || '').trim().toLowerCase().split(':')[0];
+    const domRow = reqHost ? await db.prepare('SELECT account_id FROM domains WHERE LOWER(hostname) = ? LIMIT 1').bind(reqHost).first().catch(() => null) : null;
+    const preferredAccountId = domRow?.account_id || '';
+
+    if (method === 'GET') {
+      const showcaseTpl = getShowcaseTemplate(slugOrId);
+      const form = showcaseTpl || (await getFormByIdOrSlug(db, slugOrId, preferredAccountId));
+      if (!form) return new Response('Form not found', { status: 404 });
+      const hydrated = showcaseTpl
+        ? { ...form, config: normalizeFormConfig(form) }
+        : await hydrateForm(db, form, true);
+      const ws = await getWorkspace(db, origin || referer, env);
+      const subRow = form.account_id
+        ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
+        : null;
+      const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+      const unlocked = showcaseTpl ? true : await isFormUnlocked(request, form, hydrated.config, db, env);
+      return htmlResp(
+        200,
+        renderPublicFormPage({
+          form,
+          config: hydrated.config,
+          workspace: ws,
+          baseUrl,
+          embedded: false,
+          unlocked,
+          prefill: extractPrefill(url),
+          removeBranding: policy.removeBranding,
+        })
+      );
     }
 
-    const ct = request.headers.get('Content-Type') || '';
-    const raw = {};
-    if (ct.includes('application/json')) {
-      Object.assign(raw, await request.json().catch(() => ({})));
-    } else {
-      const fd = await request.formData();
-      for (const [k, v] of fd.entries()) {
-        if (typeof v === 'string') raw[k] = v;
+    if (method === 'POST') {
+      const showcaseTpl = getShowcaseTemplate(slugOrId);
+      if (showcaseTpl) {
+        return jsonResp(200, { ok: true, isDemoTemplate: true, submissionId: `demo_${crypto.randomUUID().slice(0, 8)}` }, corsHeaders(origin));
       }
-    }
 
-    const isSpam = Boolean(form.enable_honeypot && raw._gotcha && String(raw._gotcha).trim() !== '');
-    const fields = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (!['_gotcha', '_next', '_replyto', '_subject', '_cc'].includes(k)) fields[k] = v;
-    }
+      const form = await getFormByIdOrSlug(db, slugOrId, preferredAccountId);
+      if (!form) return jsonResp(404, { ok: false, error: 'Form not found' }, corsHeaders(origin));
 
-    const subId = `sub_${crypto.randomUUID().slice(0, 10)}`;
-    const nowIso = new Date().toISOString();
-    await db
-      .prepare(`
-        INSERT INTO submissions (id, form_id, data_json, sender_email, sender_name, subject, origin, content_type, is_spam, spam_reason, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-      .bind(
-        subId,
-        formId,
-        JSON.stringify(fields),
-        String(raw._replyto || fields.email || ''),
-        String(fields.name || ''),
-        String(raw._subject || `${form.name} Enquiry`),
-        origin || referer || 'Direct POST',
-        ct || 'application/json',
-        isSpam ? 1 : 0,
-        isSpam ? 'Honeypot _gotcha triggered' : '',
-        nowIso
-      )
-      .run();
+      const hydrated = await hydrateForm(db, form, true);
+      const ws = await getWorkspace(db, origin || referer, env);
+      const subRow = form.account_id
+        ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
+        : null;
+      const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
 
-    const trace = [
-      { step: 'license', status: 'passed', detail: ws.license?.message || 'OK' },
-      { step: 'honeypot', status: isSpam ? 'intercepted' : 'passed', detail: isSpam ? 'Bot trapped by _gotcha' : 'Clean submission' },
-      { step: 'sqlite', status: 'passed', detail: `Stored as ${subId}` },
-    ];
+      if (policy.isHosted && policy.quotaExceeded) {
+        return jsonResp(
+          429,
+          { ok: false, error: 'Monthly hosted submission limit reached for this workspace.' },
+          corsHeaders(origin)
+        );
+      }
 
-    if (!isSpam) {
       const chRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'notification_channels_json'").first();
-      const chResults = await dispatchAllEnabledChannels(chRow?.value, {
-        formName: form.name,
-        senderName: String(fields.name || ''),
-        senderEmail: String(raw._replyto || fields.email || ''),
-        fields,
-        submissionId: subId,
-        portalUrl: `${baseUrl}/manage`,
-      });
-      if (chResults.length > 0) {
-        const okCh = chResults.filter((c) => c.ok).length;
-        trace.push({ step: 'channels', status: okCh === chResults.length ? 'passed' : 'warning', detail: `${okCh}/${chResults.length} notification channel(s) sent` });
-      }
+      const unlockSecret = await getUnlockSecret(db, env);
 
-      // Evaluate Conditional Routing Rules (field == value -> email or webhook URL)
-      const routeRow = await db.prepare('SELECT value FROM app_settings WHERE key = ?').bind(`form_routing_${formId}`).first();
-      let routingRules = [];
-      try {
-        routingRules = JSON.parse(routeRow?.value || '[]');
-      } catch {}
-      if (Array.isArray(routingRules) && routingRules.length > 0) {
-        const matchedRoutes = [];
-        let resendKey = String(env.RESEND_API_KEY || '').trim();
-        try {
-          const chCfg = JSON.parse(chRow?.value || '{}');
-          if (!resendKey && chCfg.email_resend?.apiKey) resendKey = String(chCfg.email_resend.apiKey).trim();
-        } catch {}
-
-        for (const rule of routingRules) {
-          const fieldKey = String(rule.field || '').trim();
-          const expected = String(rule.value || '').trim().toLowerCase();
-          const target = String(rule.target || '').trim();
-          if (!fieldKey || !expected || !target) continue;
-
-          const actualRaw = fields[fieldKey];
-          const actual = Array.isArray(actualRaw) ? actualRaw.join(', ').toLowerCase() : String(actualRaw || '').trim().toLowerCase();
-          const isMatch = rule.match === 'contains' ? actual.includes(expected) : actual === expected;
-          if (!isMatch) continue;
-
-          if (/^https?:\/\//i.test(target)) {
-            try {
-              await fetch(target, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ event: 'askforms.routed', rule, form: { id: formId, name: form.name }, submissionId: subId, data: fields }),
-              });
-              matchedRoutes.push(`Webhook → ${target}`);
-            } catch {}
-          } else if (target.includes('@') && resendKey) {
-            try {
-              await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  from: ws.mail_from || 'AskForms <onboarding@resend.dev>',
-                  to: [target],
-                  reply_to: String(raw._replyto || fields.email || '') || undefined,
-                  subject: `[Routed: ${rule.value}] ${form.name}`,
-                  text: Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join('\n'),
-                }),
-              });
-              matchedRoutes.push(`Email → ${target}`);
-            } catch {}
-          } else if (target.includes('@')) {
-            matchedRoutes.push(`Email matched → ${target}`);
+      const result = await processStatelessSubmission({
+        request,
+        form,
+        config: hydrated.config,
+        workspace: ws,
+        env,
+        channelsConfigJson: chRow?.value || null,
+        baseUrl,
+        unlockSecret,
+        onStatsUpdate: async ({ isSpam, deliveryOkCount, deliveryFailCount, timestamp }) => {
+          if (isSpam) {
+            await db.prepare('UPDATE forms SET spam_count = COALESCE(spam_count, 0) + 1 WHERE id = ?').bind(form.id).run();
+          } else {
+            await db
+              .prepare(`
+                UPDATE forms SET
+                  forwarded_count = COALESCE(forwarded_count, 0) + 1,
+                  delivery_ok_count = COALESCE(delivery_ok_count, 0) + ?,
+                  delivery_fail_count = COALESCE(delivery_fail_count, 0) + ?,
+                  last_forwarded_at = ?
+                WHERE id = ?
+              `)
+              .bind(deliveryOkCount, deliveryFailCount, timestamp, form.id)
+              .run();
+            if (form.account_id) {
+              await db
+                .prepare(`
+                  UPDATE subscriptions SET
+                    submissions_count = CASE WHEN usage_month = ? THEN COALESCE(submissions_count, 0) + 1 ELSE 1 END,
+                    usage_month = ?,
+                    updated_at = datetime('now')
+                  WHERE account_id = ?
+                `)
+                .bind(policy.usageMonth, policy.usageMonth, form.account_id)
+                .run();
+            }
           }
-        }
-        if (matchedRoutes.length > 0) {
-          trace.push({ step: 'routing', status: 'passed', detail: matchedRoutes.join(' · ') });
-        }
+        },
+      });
+
+      if (result.wantsJson || result.status >= 400) {
+        return jsonResp(result.status, result.body, corsHeaders(origin));
       }
+      const redirectTo = result.redirectUrl?.startsWith('http') ? result.redirectUrl : `${baseUrl}${result.redirectUrl || '/thanks'}`;
+      return Response.redirect(redirectTo, 303);
     }
 
-    const accept = request.headers.get('Accept') || '';
-    if (accept.includes('application/json') || ct.includes('application/json')) {
-      return jsonResp(200, { ok: true, submissionId: subId, spam: isSpam, next: raw._next || form.redirect_url || '/thanks', trace }, corsHeaders(origin));
-    }
-    return Response.redirect(`${baseUrl}${raw._next || form.redirect_url || `/thanks?form=${formId}`}`, 303);
+    return jsonResp(405, { error: 'Method not allowed' }, corsHeaders(origin));
   }
 
-  // REST API Routes (/api/*) — Session-Scoped Per-Account Cookie (askforms_auth_v2)
-  const cookieHeader = request.headers.get('Cookie') || '';
-  const sessionMatch = cookieHeader.match(/(?:^|;\s*)askforms_auth_v2=([^;]+)/);
-  let edgeSession = null;
-  if (sessionMatch) {
-    try {
-      const parsed = parseB64UrlJson(decodeURIComponent(sessionMatch[1]));
-      if (parsed && parsed.role && parsed.domain) edgeSession = parsed;
-    } catch {}
+  // Embed & Demo routes
+  const embedMatch = pathname.match(/^\/(?:embed|demo)\/([a-zA-Z0-9_-]+)\/?$/);
+  if (embedMatch && method === 'GET') {
+    const slugOrId = embedMatch[1];
+    const isDemo = pathname.startsWith('/demo/');
+    const reqHost = String(request.headers.get('Host') || url.host || '').trim().toLowerCase().split(':')[0];
+    const domRow = reqHost ? await db.prepare('SELECT account_id FROM domains WHERE LOWER(hostname) = ? LIMIT 1').bind(reqHost).first().catch(() => null) : null;
+    const showcaseTpl = getShowcaseTemplate(slugOrId);
+    const form = showcaseTpl || (await getFormByIdOrSlug(db, slugOrId, domRow?.account_id || ''));
+    if (!form) return new Response('Form not found', { status: 404 });
+    const hydrated = showcaseTpl
+      ? { ...form, config: normalizeFormConfig(form) }
+      : await hydrateForm(db, form, true);
+    const reqSource = request.headers.get('Origin') || request.headers.get('Referer') || '';
+    const ws = await getWorkspace(db, reqSource, env);
+    const subRow = form.account_id
+      ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
+      : null;
+    const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+    const unlocked = showcaseTpl ? true : await isFormUnlocked(request, form, hydrated.config, db, env);
+    return htmlResp(
+      200,
+      renderPublicFormPage({
+        form,
+        config: hydrated.config,
+        workspace: ws,
+        baseUrl,
+        embedded: !isDemo,
+        unlocked,
+        prefill: extractPrefill(url),
+        removeBranding: policy.removeBranding,
+      })
+    );
   }
-  const isEdgeAuthed = Boolean(edgeSession);
+
+  if (pathname === '/api/webhook-sink' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    return jsonResp(200, {
+      received: true,
+      event: request.headers.get('X-AskForms-Event') || 'submission.created',
+      signaturePresent: Boolean(request.headers.get('X-AskForms-Signature')),
+      submissionId: body?.submission?.id || null,
+      receivedAt: new Date().toISOString(),
+    });
+  }
 
   async function getScopedWorkspace() {
-    const base = await getWorkspace(db);
+    const base = sanitizeWorkspaceForClient(await getWorkspace(db, '', env));
     if (!edgeSession) {
       return { ...base, brand_name: 'AskForms', logo_url: '', auth_enabled: true };
+    }
+    if (edgeSession.role === 'tenant') {
+      return {
+        ...base,
+        brand_name: edgeSession.holder || 'AskForms',
+        license_holder: edgeSession.holder || 'Hosted Workspace',
+        auth_enabled: true,
+        session_role: 'tenant',
+        account_id: edgeSession.accountId,
+      };
     }
     if (edgeSession.role === 'client') {
       return {
@@ -488,13 +871,21 @@ export async function onRequest(context) {
         },
       };
     }
+    if (edgeSession.role === 'partner') {
+      return {
+        ...base,
+        brand_name: edgeSession.holder || 'AskForms',
+        license_holder: edgeSession.holder || 'AskForms Partner',
+        website_url: edgeSession.domain ? `https://${edgeSession.domain}` : base.website_url,
+        auth_enabled: true,
+        session_role: 'partner',
+        impersonated_by: null,
+      };
+    }
     return {
       ...base,
-      brand_name: edgeSession.holder || 'AskForms',
-      license_holder: edgeSession.holder || 'AskForms Partner',
-      website_url: `https://${edgeSession.domain}`,
       auth_enabled: true,
-      session_role: 'partner',
+      session_role: 'admin',
       impersonated_by: null,
     };
   }
@@ -503,6 +894,9 @@ export async function onRequest(context) {
     return jsonResp(200, {
       authEnabled: true,
       authenticated: isEdgeAuthed,
+      setupCompleted,
+      hostedMode,
+      emergencyResetActive: isEmergencyResetActive(env),
       session: edgeSession,
       workspace: await getScopedWorkspace(),
     });
@@ -510,19 +904,16 @@ export async function onRequest(context) {
 
   if (pathname === '/api/auth/login' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    const candidate = String(body.password || '').trim();
+    const candidate = String(body.password || '');
+    const candidateTrim = candidate.trim();
     const reqDomain = normalizeDomain(body.domain || '');
-    const adminPass = String(env.ADMIN_PASSWORD || 'askforms2026').trim();
+    const reqEmail = String(body.email || '').trim().toLowerCase();
 
     let nextSession = null;
-    if (candidate.startsWith('ASK1.') || candidate.startsWith('ASKP1.')) {
-      const verifiedKey = parseKeyPayload(candidate);
-      if (!verifiedKey) {
-        return jsonResp(401, { error: 'Invalid license key.' });
-      }
-      if (!reqDomain) {
-        return jsonResp(400, { error: 'Enter your website domain.' });
-      }
+    if (candidateTrim.startsWith('ASK1.') || candidateTrim.startsWith('ASKP1.')) {
+      const verifiedKey = parseKeyPayload(candidateTrim);
+      if (!verifiedKey) return jsonResp(401, { error: 'Invalid license key.' });
+      if (!reqDomain) return jsonResp(400, { error: 'Enter your website domain.' });
       if (reqDomain !== normalizeDomain(verifiedKey.domain)) {
         return jsonResp(401, { error: 'Domain does not match this license key.' });
       }
@@ -530,56 +921,487 @@ export async function onRequest(context) {
         role: verifiedKey.keyType === 'partner' ? 'partner' : 'client',
         domain: verifiedKey.domain,
         holder: verifiedKey.holder,
+        sv: 1,
       };
-    } else if (candidate && candidate === adminPass) {
-      nextSession = {
-        role: 'partner',
-        domain: reqDomain || 'askforms.app',
-        holder: 'AskForms',
-      };
+    } else if (reqEmail) {
+      const acc = await db.prepare('SELECT * FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(reqEmail).first().catch(() => null);
+      if (acc && (await verifySecret(candidate, acc.password_hash))) {
+        nextSession = {
+          role: 'tenant',
+          accountId: acc.id,
+          email: acc.email,
+          holder: acc.org_name || acc.email,
+          domain: '',
+          sv: Number(acc.session_version || 1),
+        };
+      }
+    }
+
+    if (!nextSession && candidate) {
+      const storedAdminEmail = (await getSetting(db, 'admin_email', '')).toLowerCase();
+      const storedHash = await getSetting(db, 'admin_password_hash', '');
+      const envAdminPass = String(env.ADMIN_PASSWORD || '').trim();
+      const emailOk = !reqEmail || !storedAdminEmail || reqEmail === storedAdminEmail;
+
+      if (emailOk && storedHash && (await verifySecret(candidate, storedHash))) {
+        nextSession = {
+          role: 'admin',
+          email: storedAdminEmail,
+          holder: await getSetting(db, 'brand_name', 'AskForms'),
+          domain: reqDomain || '',
+          sv: await getAdminSessionVersion(db),
+        };
+      } else if (emailOk && envAdminPass && timingSafeEqual(candidateTrim, envAdminPass)) {
+        nextSession = {
+          role: 'admin',
+          email: storedAdminEmail || reqEmail,
+          holder: await getSetting(db, 'brand_name', 'AskForms'),
+          domain: reqDomain || '',
+          sv: await getAdminSessionVersion(db),
+        };
+      }
     }
 
     if (nextSession) {
-      const encoded = toB64Url(JSON.stringify(nextSession));
+      const token = await createAdminSessionToken(nextSession, sessionSecret);
       return jsonResp(
         200,
         { ok: true, session: nextSession },
-        { 'Set-Cookie': `askforms_auth_v2=${encodeURIComponent(encoded)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
+        { 'Set-Cookie': buildAdminSessionCookie(token, baseUrl) }
       );
     }
-    return jsonResp(401, { error: 'Invalid domain or license key.' });
+    return jsonResp(401, { error: 'Invalid credentials.' });
   }
 
   if (pathname === '/api/auth/logout' && method === 'POST') {
     return jsonResp(
       200,
       { ok: true },
-      { 'Set-Cookie': 'askforms_auth_v2=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }
+      { 'Set-Cookie': buildClearAdminCookie(baseUrl) }
     );
   }
 
-  if (pathname === '/api/manage/status' && method === 'GET') {
-    return jsonResp(200, { pinEnabled: false, authenticated: true });
-  }
-
-  if (pathname === '/api/manage/enquiries' && method === 'GET') {
-    const filter = url.searchParams.get('filter') || 'new';
-    let rows;
-    if (['new', 'replied', 'closed'].includes(filter)) {
-      rows = (await db.prepare('SELECT s.*, f.name AS form_name FROM submissions s JOIN forms f ON f.id = s.form_id WHERE s.is_spam = 0 AND s.status = ? ORDER BY s.created_at DESC LIMIT 200').bind(filter).all()).results || [];
-    } else {
-      rows = (await db.prepare('SELECT s.*, f.name AS form_name FROM submissions s JOIN forms f ON f.id = s.form_id WHERE s.is_spam = 0 ORDER BY s.created_at DESC LIMIT 200').all()).results || [];
+  if (pathname === '/api/admin/setup' && method === 'POST') {
+    if (setupCompleted) {
+      return jsonResp(403, { error: 'Setup is permanently locked.' });
     }
-    return jsonResp(200, {
-      enquiries: rows.map((r) => ({ ...r, data: JSON.parse(r.data_json || '{}'), attachments: JSON.parse(r.attachments_json || '[]') })),
-    });
+    const body = await request.json().catch(() => ({}));
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (!email || !email.includes('@')) {
+      return jsonResp(400, { error: 'Enter a valid admin email address.' });
+    }
+    if (password.length < 8) {
+      return jsonResp(400, { error: 'Password must be at least 8 characters.' });
+    }
+    const pwHash = await hashSecret(password);
+    const brandName = String(body.brand_name || 'AskForms').trim() || 'AskForms';
+
+    await setSetting(db, 'admin_email', email);
+    await setSetting(db, 'admin_password_hash', pwHash);
+    await setSetting(db, 'admin_setup_completed', 'true');
+    await setSetting(db, 'setup_completed', 'true');
+    await setSetting(db, 'admin_session_version', '1');
+    await setSetting(db, 'admin_reset_nonce', '');
+    await setSetting(db, 'brand_name', brandName);
+
+    const provider = String(body.email_provider || '').trim();
+    if (provider && provider !== 'none') await setSetting(db, 'email_provider', provider);
+    if (body.mail_from) await setSetting(db, 'mail_from', String(body.mail_from).trim());
+    if (body.email_api_key) await setSetting(db, 'resend_api_key', String(body.email_api_key).trim());
+    if (body.smtp_relay_url) await setSetting(db, 'smtp_relay_url', String(body.smtp_relay_url).trim());
+    if (body.default_webhook_url) await setSetting(db, 'default_webhook_url', String(body.default_webhook_url).trim());
+
+    const sessionPayload = { role: 'admin', sv: 1, email, holder: brandName, domain: '' };
+    const token = await createAdminSessionToken(sessionPayload, sessionSecret);
+    return jsonResp(
+      200,
+      { ok: true, redirect: '/admin', session: sessionPayload },
+      { 'Set-Cookie': buildAdminSessionCookie(token, baseUrl) }
+    );
   }
 
-  const manageSubMatch = pathname.match(/^\/api\/manage\/enquiries\/([a-zA-Z0-9_-]+)$/);
-  if (manageSubMatch && method === 'PATCH') {
+  if (pathname === '/api/admin/forgot-password' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    await db.prepare('UPDATE submissions SET status = COALESCE(?, status), notes = COALESCE(?, notes) WHERE id = ?').bind(body.status || null, body.notes ?? null, manageSubMatch[1]).run();
-    return jsonResp(200, { updated: true });
+    const reqEmail = String(body.email || '').trim().toLowerCase();
+    const genericResp = { ok: true, message: 'If an account matches that email, a 15-minute reset link has been sent.' };
+    if (!reqEmail || !reqEmail.includes('@')) {
+      return jsonResp(200, genericResp);
+    }
+
+    let tokenPayload = null;
+    const acc = await db.prepare('SELECT id, email, session_version FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(reqEmail).first().catch(() => null);
+    if (acc) {
+      const nonce = randomId('rst', 12);
+      await db.prepare('UPDATE accounts SET reset_nonce = ? WHERE id = ?').bind(nonce, acc.id).run();
+      tokenPayload = { email: acc.email, nonce, sv: Number(acc.session_version || 1), accountId: acc.id };
+    } else if (!hostedMode) {
+      const adminEmail = (await getSetting(db, 'admin_email', '')).toLowerCase();
+      if (adminEmail && adminEmail === reqEmail) {
+        const nonce = randomId('rst', 12);
+        await setSetting(db, 'admin_reset_nonce', nonce);
+        tokenPayload = { email: adminEmail, nonce, sv: await getAdminSessionVersion(db), accountId: '' };
+      }
+    }
+
+    if (tokenPayload) {
+      const resetToken = await createEmailResetToken(tokenPayload, sessionSecret);
+      const resetUrl = `${baseUrl}/admin/reset?token=${encodeURIComponent(resetToken)}`;
+      const ws = await getWorkspace(db, '', env);
+      const smtpRelayUrl = await getSetting(db, 'smtp_relay_url', '');
+      const provider =
+        ws.email_provider && ws.email_provider !== 'local'
+          ? ws.email_provider
+          : ws.resend_api_key
+            ? 'resend'
+            : smtpRelayUrl
+              ? 'smtp_relay'
+              : '';
+      if (provider) {
+        const brandName = ws.brand_name || 'AskForms';
+        await dispatchEmailStateless(
+          {
+            provider,
+            apiKey: ws.resend_api_key || env.RESEND_API_KEY || '',
+            smtpRelayUrl,
+            from: `${brandName} <${ws.mail_from || 'onboarding@resend.dev'}>`,
+            to: tokenPayload.email,
+          },
+          {
+            subject: `Reset your ${brandName} admin password`,
+            html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#14383e;"><h2>Password reset request</h2><p>Use this single-use link within 15 minutes to reset your ${brandName} password:</p><p><a href="${resetUrl}" style="display:inline-block;padding:12px 20px;background:#14383e;color:#ffffff;border-radius:9999px;text-decoration:none;font-weight:600;">Choose New Password</a></p><p style="font-size:13px;color:#5f737d;">Or paste this link: ${resetUrl}</p></div>`,
+            text: `Reset your ${brandName} password within 15 minutes: ${resetUrl}`,
+          }
+        ).catch(() => {});
+      }
+    }
+
+    return jsonResp(200, genericResp);
+  }
+
+  if (pathname === '/api/admin/reset' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const newPassword = String(body.newPassword || '');
+    if (newPassword.length < 8) {
+      return jsonResp(400, { error: 'New password must be at least 8 characters.' });
+    }
+
+    const rawToken = String(body.token || '').trim();
+    if (rawToken) {
+      const unverified = await verifyToken(rawToken, sessionSecret);
+      if (!unverified || unverified.purpose !== 'admin_pw_reset') {
+        return jsonResp(400, { error: 'Reset link is invalid or expired.' });
+      }
+      if (unverified.accountId) {
+        const acc = await db.prepare('SELECT id, session_version, reset_nonce FROM accounts WHERE id = ? LIMIT 1').bind(unverified.accountId).first();
+        const verified = acc ? await verifyEmailResetToken(rawToken, sessionSecret, acc.session_version, acc.reset_nonce) : null;
+        if (!verified) return jsonResp(400, { error: 'Reset link has already been used or expired.' });
+        const pwHash = await hashSecret(newPassword);
+        await db.prepare(`UPDATE accounts SET password_hash = ?, session_version = COALESCE(session_version, 1) + 1, reset_nonce = '' WHERE id = ?`).bind(pwHash, acc.id).run();
+      } else {
+        const expectedSv = await getAdminSessionVersion(db);
+        const expectedNonce = await getSetting(db, 'admin_reset_nonce', '');
+        const verified = await verifyEmailResetToken(rawToken, sessionSecret, expectedSv, expectedNonce);
+        if (!verified) return jsonResp(400, { error: 'Reset link has already been used or expired.' });
+        const pwHash = await hashSecret(newPassword);
+        await setSetting(db, 'admin_password_hash', pwHash);
+        await setSetting(db, 'admin_setup_completed', 'true');
+        await setSetting(db, 'setup_completed', 'true');
+        await incrementAdminSessionVersion(db);
+        await setSetting(db, 'admin_reset_nonce', '');
+      }
+      return jsonResp(200, { ok: true }, { 'Set-Cookie': buildClearAdminCookie(baseUrl) });
+    }
+
+    if (!isEmergencyResetActive(env)) {
+      return jsonResp(404, { error: 'Emergency reset endpoint is not enabled.' });
+    }
+    if (!verifyEmergencyResetToken(body.resetToken, env)) {
+      return jsonResp(401, { error: 'Invalid ADMIN_RESET_TOKEN secret.' });
+    }
+
+    const pwHash = await hashSecret(newPassword);
+    await setSetting(db, 'admin_password_hash', pwHash);
+    await setSetting(db, 'admin_setup_completed', 'true');
+    await setSetting(db, 'setup_completed', 'true');
+    await incrementAdminSessionVersion(db);
+    await setSetting(db, 'admin_reset_nonce', '');
+
+    return jsonResp(
+      200,
+      {
+        ok: true,
+        warning: 'Delete ADMIN_RESET_TOKEN from Cloudflare Dashboard > Settings > Variables and Secrets immediately.',
+      },
+      { 'Set-Cookie': buildClearAdminCookie(baseUrl) }
+    );
+  }
+
+  // Phase 4 Public Checkout, Stripe Webhook, GitHub Delivery & Hosted Signup
+  if (pathname === '/api/checkout' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const result = await createStripeCheckoutSession({
+      plan: body.plan,
+      domain: body.domain,
+      holder: body.holder,
+      email: body.email,
+      removeBranding: Boolean(body.removeBranding),
+      baseUrl,
+      env,
+    });
+    return jsonResp(result.status || (result.ok ? 200 : 400), result);
+  }
+
+  if (pathname === '/api/webhooks/stripe' && method === 'POST') {
+    const rawBody = await request.text();
+    const sig = request.headers.get('Stripe-Signature') || '';
+    const valid = await verifyStripeWebhookSignature(rawBody, sig, env.STRIPE_WEBHOOK_SECRET || '');
+    if (!valid) {
+      return jsonResp(400, { error: 'Invalid Stripe webhook signature.' });
+    }
+
+    let event;
+    try {
+      event = JSON.parse(rawBody);
+    } catch {
+      return jsonResp(400, { error: 'Invalid webhook JSON.' });
+    }
+
+    if (event.type === 'checkout.session.completed') {
+      const sess = event.data?.object || {};
+      const meta = sess.metadata || {};
+      if (meta.plan === 'hosted') {
+        const email = String(meta.email || sess.customer_details?.email || '').trim().toLowerCase();
+        if (email && email.includes('@')) {
+          let acc = await db.prepare('SELECT * FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(email).first().catch(() => null);
+          if (!acc) {
+            const accId = randomId('acc', 6);
+            const pwHash = await hashSecret(randomId('pw', 16));
+            await db
+              .prepare(`INSERT INTO accounts (id, email, password_hash, org_name, session_version, reset_nonce) VALUES (?, ?, ?, ?, 1, '')`)
+              .bind(accId, email, pwHash, String(meta.holder || email).trim())
+              .run();
+            acc = await db.prepare('SELECT * FROM accounts WHERE id = ?').bind(accId).first();
+          }
+          const subId = randomId('sub', 6);
+          const month = currentUsageMonth();
+          await db
+            .prepare(`
+              INSERT INTO subscriptions (
+                id, account_id, stripe_customer_id, stripe_subscription_id, plan, status,
+                remove_branding, monthly_limit, submissions_count, usage_month, updated_at
+              ) VALUES (?, ?, ?, ?, 'hosted_starter', 'active', ?, ?, 0, ?, datetime('now'))
+              ON CONFLICT(account_id) DO UPDATE SET
+                stripe_customer_id = CASE WHEN excluded.stripe_customer_id != '' THEN excluded.stripe_customer_id ELSE subscriptions.stripe_customer_id END,
+                stripe_subscription_id = CASE WHEN excluded.stripe_subscription_id != '' THEN excluded.stripe_subscription_id ELSE subscriptions.stripe_subscription_id END,
+                status = 'active',
+                remove_branding = excluded.remove_branding,
+                updated_at = datetime('now')
+            `)
+            .bind(
+              subId,
+              acc.id,
+              String(sess.customer || ''),
+              String(sess.subscription || ''),
+              meta.remove_branding === 'true' ? 1 : 0,
+              Number(env.HOSTED_MONTHLY_LIMIT || 2500),
+              month
+            )
+            .run();
+        }
+      } else if (sess.id) {
+        await setSetting(
+          db,
+          `delivery_session_${sess.id}`,
+          JSON.stringify({
+            sessionId: sess.id,
+            domain: meta.domain || '',
+            holder: meta.holder || meta.domain || 'Workspace',
+            email: meta.email || sess.customer_details?.email || '',
+          })
+        );
+      }
+    } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
+      const subObj = event.data?.object || {};
+      const nextStatus = event.type === 'customer.subscription.deleted' ? 'canceled' : (subObj.status || 'active');
+      let rbVal = null;
+      if (event.type === 'customer.subscription.deleted') {
+        rbVal = 0;
+      } else if (subObj.metadata && subObj.metadata.remove_branding !== undefined) {
+        rbVal = subObj.metadata.remove_branding === 'true' ? 1 : 0;
+      } else if (env.STRIPE_PRICE_REMOVE_BRANDING && Array.isArray(subObj.items?.data)) {
+        rbVal = subObj.items.data.some((it) => it?.price?.id === env.STRIPE_PRICE_REMOVE_BRANDING) ? 1 : 0;
+      }
+      const custId = String(subObj.customer || '__none__');
+      const subStripeId = String(subObj.id || '__none__');
+      await db
+        .prepare(`
+          UPDATE subscriptions SET
+            status = COALESCE(?, status),
+            remove_branding = COALESCE(?, remove_branding),
+            updated_at = datetime('now')
+          WHERE (stripe_customer_id != '' AND stripe_customer_id = ?)
+             OR (stripe_subscription_id != '' AND stripe_subscription_id = ?)
+        `)
+        .bind(nextStatus, rbVal, custId, subStripeId)
+        .run();
+    }
+
+    return jsonResp(200, { received: true });
+  }
+
+  if (pathname === '/api/delivery/session' && method === 'GET') {
+    const qDelivery = (url.searchParams.get('delivery') || '').trim();
+    if (qDelivery) {
+      const payload = await verifyDeliveryToken(qDelivery, sessionSecret);
+      if (!payload) return jsonResp(400, { error: 'Invalid or expired delivery token.' });
+      return jsonResp(200, {
+        ok: true,
+        domain: payload.domain,
+        holder: payload.holder,
+        email: payload.email,
+        deliveryToken: qDelivery,
+      });
+    }
+
+    const sessionId = (url.searchParams.get('session_id') || '').trim();
+    if (!sessionId) return jsonResp(400, { error: 'Missing session_id or delivery token.' });
+
+    const storedRaw = await getSetting(db, `delivery_session_${sessionId}`, '');
+    let record = null;
+    if (storedRaw) {
+      try {
+        record = JSON.parse(storedRaw);
+      } catch {}
+    }
+
+    if (!record && env.STRIPE_API_KEY) {
+      const stripeRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+        headers: { Authorization: `Bearer ${env.STRIPE_API_KEY}` },
+      });
+      if (stripeRes.ok) {
+        const sData = await stripeRes.json().catch(() => ({}));
+        if (sData.payment_status === 'paid') {
+          record = {
+            sessionId: sData.id,
+            domain: sData.metadata?.domain || '',
+            holder: sData.metadata?.holder || sData.metadata?.domain || 'Workspace',
+            email: sData.customer_details?.email || sData.metadata?.email || '',
+          };
+        }
+      }
+    }
+
+    if (!record) return jsonResp(404, { error: 'Delivery session not found or not paid yet.' });
+    const deliveryToken = await createDeliveryToken(record, sessionSecret);
+    return jsonResp(200, { ok: true, ...record, deliveryToken });
+  }
+
+  if (pathname === '/api/github/start' && method === 'GET') {
+    const qDelivery = (url.searchParams.get('delivery') || '').trim();
+    const payload = await verifyDeliveryToken(qDelivery, sessionSecret);
+    if (!payload) return jsonResp(400, { error: 'Invalid or expired delivery token.' });
+    if (!env.GITHUB_CLIENT_ID) {
+      return jsonResp(503, { error: 'GITHUB_CLIENT_ID is not configured on this server.' });
+    }
+    const redirectUri = `${baseUrl}/api/github/callback`;
+    const ghAuthUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(env.GITHUB_CLIENT_ID)}&scope=repo&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(qDelivery)}`;
+    return Response.redirect(ghAuthUrl, 302);
+  }
+
+  if (pathname === '/api/github/callback' && method === 'GET') {
+    const code = (url.searchParams.get('code') || '').trim();
+    const stateTok = (url.searchParams.get('state') || '').trim();
+    const payload = await verifyDeliveryToken(stateTok, sessionSecret);
+    if (!code || !payload) {
+      return jsonResp(400, { error: 'Invalid GitHub OAuth callback or delivery state.' });
+    }
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
+      return jsonResp(503, { error: 'GitHub OAuth app credentials are not configured.' });
+    }
+    const tokRes = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: env.GITHUB_CLIENT_ID,
+        client_secret: env.GITHUB_CLIENT_SECRET,
+        code,
+      }),
+    });
+    const tokData = await tokRes.json().catch(() => ({}));
+    if (!tokRes.ok || !tokData.access_token) {
+      return jsonResp(400, { error: tokData.error_description || 'GitHub OAuth exchange failed.' });
+    }
+    const slugRepo = payload.domain
+      ? `askforms-${String(payload.domain).split('.')[0].replace(/[^a-z0-9-]+/g, '-')}`
+      : 'askforms-self-hosted';
+    const copied = await provisionPrivateRepoCopy({
+      buyerToken: tokData.access_token,
+      repoName: slugRepo,
+      description: `Self-hosted AskForms instance for ${payload.domain || payload.holder}`,
+      templateOwner: env.GITHUB_TEMPLATE_OWNER,
+      templateRepo: env.GITHUB_TEMPLATE_REPO,
+      templateToken: env.GITHUB_TEMPLATE_TOKEN,
+    });
+    const dest = `${baseUrl}/self-hosted-guide?repo=${encodeURIComponent(copied.htmlUrl)}&deploy=${encodeURIComponent(copied.deployUrl)}`;
+    return Response.redirect(dest, 302);
+  }
+
+  if (pathname === '/api/hosted/signup' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    const orgName = String(body.orgName || body.holder || 'Hosted Workspace').trim() || 'Hosted Workspace';
+    if (!email || !email.includes('@')) {
+      return jsonResp(400, { error: 'Enter a valid email address.' });
+    }
+    if (password.length < 8) {
+      return jsonResp(400, { error: 'Password must be at least 8 characters.' });
+    }
+    const existing = await db.prepare('SELECT id FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(email).first().catch(() => null);
+    if (existing) {
+      return jsonResp(409, { error: 'An account with this email already exists.' });
+    }
+
+    const accId = randomId('acc', 6);
+    const pwHash = await hashSecret(password);
+    await db
+      .prepare(`INSERT INTO accounts (id, email, password_hash, org_name, session_version, reset_nonce) VALUES (?, ?, ?, ?, 1, '')`)
+      .bind(accId, email, pwHash, orgName)
+      .run();
+
+    const subId = randomId('sub', 6);
+    const monthlyLimit = Math.max(1, Number(body.monthlyLimit || env.HOSTED_MONTHLY_LIMIT || 2500));
+    const removeBranding = Boolean(body.removeBranding ?? body.remove_branding);
+    const month = currentUsageMonth();
+    await db
+      .prepare(`
+        INSERT INTO subscriptions (
+          id, account_id, stripe_customer_id, stripe_subscription_id, plan, status,
+          remove_branding, monthly_limit, submissions_count, usage_month, updated_at
+        ) VALUES (?, ?, ?, ?, 'hosted_starter', 'active', ?, ?, 0, ?, datetime('now'))
+      `)
+      .bind(
+        subId,
+        accId,
+        String(body.stripeCustomerId || ''),
+        String(body.stripeSubscriptionId || ''),
+        removeBranding ? 1 : 0,
+        monthlyLimit,
+        month
+      )
+      .run();
+
+    const account = await db.prepare('SELECT id, email, org_name, created_at FROM accounts WHERE id = ?').bind(accId).first();
+    const subscription = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
+    const nextSession = { role: 'tenant', accountId: accId, email, holder: orgName, domain: '', sv: 1 };
+    const token = await createAdminSessionToken(nextSession, sessionSecret);
+
+    return jsonResp(
+      201,
+      { ok: true, account, subscription, session: nextSession },
+      { 'Set-Cookie': buildAdminSessionCookie(token, baseUrl) }
+    );
   }
 
   if (pathname === '/api/license/checkout' && method === 'POST') {
@@ -590,9 +1412,7 @@ export async function onRequest(context) {
       return jsonResp(400, { error: 'Enter a valid domain (e.g. harbourplumbing.com.au)' });
     }
     const stripeKey = env.STRIPE_API_KEY || '';
-    if (!stripeKey) {
-      return jsonResp(400, { error: 'STRIPE_API_KEY is not configured.' });
-    }
+    if (!stripeKey) return jsonResp(400, { error: 'STRIPE_API_KEY is not configured.' });
     const priceAud = Number(env.LICENSE_PRICE_AUD || 149);
     const partnerSetupAud = Number(env.PARTNER_SETUP_PRICE_AUD || 99);
     const partnerLicenseAud = Number(env.PARTNER_LICENSE_PRICE_AUD || 799);
@@ -617,64 +1437,52 @@ export async function onRequest(context) {
       params.set('line_items[0][price_data][currency]', 'aud');
       params.set('line_items[0][price_data][unit_amount]', String(Math.round(partnerLicenseAud * 100)));
       params.set('line_items[0][price_data][product_data][name]', `AskForms Partner Reseller License (${cleanDomain})`);
-      params.set('line_items[0][price_data][product_data][description]', `Unlimited client domain keys, dedicated Partner Portal, and client management for ${holder}`);
+      params.set('line_items[0][price_data][product_data][description]', `Unlimited client domain keys for ${holder}`);
       params.set('line_items[0][quantity]', '1');
     } else if (isSetupOnly) {
       params.set('line_items[0][price_data][currency]', 'aud');
       params.set('line_items[0][price_data][unit_amount]', String(Math.round(partnerSetupAud * 100)));
       params.set('line_items[0][price_data][product_data][name]', `${partnerName} Partner Setup & Hosting (${cleanDomain})`);
-      params.set('line_items[0][price_data][product_data][description]', `Done-for-you Cloudflare hosting, custom forms, and website connection by ${partnerName} for ${cleanDomain}`);
+      params.set('line_items[0][price_data][product_data][description]', `Done-for-you Cloudflare setup by ${partnerName}`);
       params.set('line_items[0][quantity]', '1');
     } else {
       params.set('line_items[0][price_data][currency]', 'aud');
       params.set('line_items[0][price_data][unit_amount]', String(Math.round(priceAud * 100)));
       params.set('line_items[0][price_data][product_data][name]', `AskForms Lifetime Website License (${cleanDomain})`);
-      params.set('line_items[0][price_data][product_data][description]', `Single-website lifetime license locked to ${cleanDomain} (${holder})`);
+      params.set('line_items[0][price_data][product_data][description]', `Single-website license locked to ${cleanDomain}`);
       params.set('line_items[0][quantity]', '1');
       if (includePartnerSetup) {
         params.set('line_items[1][price_data][currency]', 'aud');
         params.set('line_items[1][price_data][unit_amount]', String(Math.round(partnerSetupAud * 100)));
         params.set('line_items[1][price_data][product_data][name]', `${partnerName} Setup & Hosting (${cleanDomain})`);
-        params.set('line_items[1][price_data][product_data][description]', `Done-for-you Cloudflare deployment, custom form build, and website connection by ${partnerName}`);
+        params.set('line_items[1][price_data][product_data][description]', `Done-for-you Cloudflare deployment by ${partnerName}`);
         params.set('line_items[1][quantity]', '1');
       }
     }
 
     const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${stripeKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
+      headers: { Authorization: `Bearer ${stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
     });
     const session = await stripeRes.json();
     if (!stripeRes.ok || !session.url) {
       return jsonResp(400, { error: session?.error?.message || 'Unable to create Stripe Checkout session.' });
     }
-    return jsonResp(200, {
-      checkoutUrl: session.url,
-      sessionId: session.id,
-      domain: cleanDomain,
-    });
+    return jsonResp(200, { checkoutUrl: session.url, sessionId: session.id, domain: cleanDomain });
   }
 
   if (pathname === '/api/license/verify-session' && method === 'GET') {
     const sessionId = (url.searchParams.get('session_id') || '').trim();
     const stripeKey = env.STRIPE_API_KEY || '';
-    if (!sessionId || !stripeKey) {
-      return jsonResp(400, { error: 'Missing session_id or Stripe configuration.' });
-    }
+    if (!sessionId || !stripeKey) return jsonResp(400, { error: 'Missing session_id or Stripe configuration.' });
     const stripeRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
       headers: { Authorization: `Bearer ${stripeKey}` },
     });
     const session = await stripeRes.json();
-    if (!stripeRes.ok) {
-      return jsonResp(400, { error: session?.error?.message || 'Unable to verify Stripe session.' });
-    }
-    if (session.payment_status !== 'paid') {
-      return jsonResp(402, { paid: false, status: session.payment_status });
-    }
+    if (!stripeRes.ok) return jsonResp(400, { error: session?.error?.message || 'Unable to verify Stripe session.' });
+    if (session.payment_status !== 'paid') return jsonResp(402, { paid: false, status: session.payment_status });
+
     const cleanDomain = normalizeDomain(session.metadata?.domain || '');
     const holder = String(session.metadata?.holder || cleanDomain).trim();
     const partnerName = String(session.metadata?.partner_name || env.PARTNER_NAME || 'TeaGee Labs').trim();
@@ -691,7 +1499,6 @@ export async function onRequest(context) {
     };
     const key = `${isPartnerReseller ? 'ASKP1' : 'ASK1'}.${toB64Url(JSON.stringify(payload))}.${toB64Url(crypto.randomUUID())}`;
 
-    // Deliver license key exclusively via email (never returned in public JSON)
     const resendRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'resend_api_key'").first();
     const resendKey = env.RESEND_API_KEY || resendRow?.value || '';
     let emailSent = false;
@@ -704,7 +1511,7 @@ export async function onRequest(context) {
             from: env.MAIL_FROM || 'AskForms <onboarding@resend.dev>',
             to: [customerEmail],
             subject: `Your AskForms License Key & Setup Instructions (${cleanDomain})`,
-            html: `<div style="font-family:Inter,sans-serif;max-width:580px;margin:0 auto;padding:24px;color:#12262a;"><h2 style="color:#14383e;">Welcome to AskForms!</h2><p>Your lifetime website license for <strong>${cleanDomain}</strong> is active.</p><pre style="background:#0c262b;color:#4fd1c5;padding:14px;border-radius:10px;word-break:break-all;white-space:pre-wrap;">${key}</pre>${includePartnerSetup ? `<p><strong>${partnerName} Setup Included:</strong> ${partnerName} has been notified and will reach out to deploy and host your AskForms workspace on Cloudflare.</p>` : '<p><strong>Quick Self-Deploy (3 Steps):</strong><br/>1. <code>git clone https://github.com/Teegee094/AskForms.git &amp;&amp; cd AskForms &amp;&amp; npm install</code><br/>2. <code>npm run deploy:cf</code><br/>3. Open <code>/app</code> on your deployment and paste your license key above.</p>'}</div>`,
+            html: `<div style="font-family:Inter,sans-serif;max-width:580px;margin:0 auto;padding:24px;color:#12262a;"><h2 style="color:#14383e;">Welcome to AskForms!</h2><p>Your lifetime website license for <strong>${cleanDomain}</strong> is active.</p><pre style="background:#0c262b;color:#4fd1c5;padding:14px;border-radius:10px;word-break:break-all;white-space:pre-wrap;">${key}</pre>${includePartnerSetup ? `<p><strong>${partnerName} Setup Included:</strong> ${partnerName} has been notified.</p>` : '<p><strong>Quick Self-Deploy:</strong> Deploy via Cloudflare and sign in at <code>/admin</code>.</p>'}</div>`,
           }),
         });
         emailSent = mailRes.ok;
@@ -722,26 +1529,26 @@ export async function onRequest(context) {
     });
   }
 
-  // MCP (Model Context Protocol) Endpoint — supports Bearer token or session cookie
+  // MCP JSON-RPC Endpoint (stateless — no stored submissions returned)
   if (pathname === '/api/mcp' && method === 'POST') {
     const authHeader = request.headers.get('Authorization') || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const adminPass = String(env.ADMIN_PASSWORD || 'askforms2026').trim();
-    const isBearerValid = Boolean(bearer && (bearer === adminPass || (bearer.startsWith('ASK1.') && parseKeyPayload(bearer))));
+    const envAdminPass = String(env.ADMIN_PASSWORD || '').trim();
+    const isBearerValid = Boolean(
+      bearer &&
+        ((envAdminPass && timingSafeEqual(bearer, envAdminPass)) || (bearer.startsWith('ASK1.') && parseKeyPayload(bearer)))
+    );
     if (!isEdgeAuthed && !isBearerValid) {
       return jsonResp(401, { jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized MCP request.' } });
     }
+    const mcpAccountId = edgeSession?.role === 'tenant' ? String(edgeSession.accountId || '') : null;
     const rpc = await request.json().catch(() => ({}));
     const id = rpc.id ?? 1;
     if (rpc.method === 'initialize') {
       return jsonResp(200, {
         jsonrpc: '2.0',
         id,
-        result: {
-          protocolVersion: '2024-11-05',
-          serverInfo: { name: 'AskForms MCP Server', version: '1.0.0' },
-          capabilities: { tools: {} },
-        },
+        result: { protocolVersion: '2024-11-05', serverInfo: { name: 'AskForms MCP Server', version: '2.0.0' }, capabilities: { tools: {} } },
       });
     }
     if (rpc.method === 'tools/list') {
@@ -751,35 +1558,38 @@ export async function onRequest(context) {
       const toolName = rpc.params?.name;
       const args = rpc.params?.arguments || {};
       if (toolName === 'list_forms') {
-        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await listFormsWithCounts(db), null, 2) }] } });
+        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await listFormsWithCounts(db, mcpAccountId), null, 2) }] } });
       }
       if (toolName === 'get_analytics') {
-        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await getStats(db), null, 2) }] } });
+        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await getStats(db, mcpAccountId), null, 2) }] } });
       }
       if (toolName === 'get_recent_enquiries') {
-        const limit = Math.min(50, Number(args.limit) || 10);
-        const q = String(args.query || '').trim().toLowerCase();
-        const rows = ((await db.prepare('SELECT s.*, f.name AS form_name FROM submissions s JOIN forms f ON f.id = s.form_id WHERE s.is_spam = 0 ORDER BY s.created_at DESC LIMIT ?').bind(limit).all()).results || [])
-          .map((r) => ({ ...r, data: JSON.parse(r.data_json || '{}') }))
-          .filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q));
-        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(rows, null, 2) }] } });
+        return jsonResp(200, {
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: 'Zero Form Submission Storage is active. Submissions are forwarded directly to configured destinations and discarded.' }] },
+        });
       }
       if (toolName === 'create_form') {
         const draft = parseNaturalLanguageForm(args.prompt || args.name || 'Custom Form');
         const formName = String(args.name || draft.name).trim();
         const clientName = String(args.client_name || draft.client_name).trim();
-        const fields = Array.isArray(args.fields) && args.fields.length > 0 ? args.fields : draft.fields;
+        const config = normalizeFormConfig({
+          id: draft.id,
+          slug: draft.id,
+          name: formName,
+          fields: Array.isArray(args.fields) && args.fields.length > 0 ? args.fields : draft.fields,
+          submit_label: draft.submit_label,
+          multi_step: draft.multi_step,
+        });
         await db
-          .prepare(
-            `INSERT INTO forms (id, name, client_name, theme_preset, email_recipients, allowed_origins, fields_json, submit_label, multi_step, review_gate_url)
-             VALUES (?, ?, ?, 'teagee', '', '*', ?, ?, ?, '')`
-          )
-          .bind(draft.id, formName, clientName, JSON.stringify(fields), draft.submit_label, draft.multi_step ? 1 : 0)
+          .prepare(`INSERT INTO forms (id, slug, account_id, name, client_name, theme_preset, allowed_origins, fields_json, config_json, submit_label, multi_step) VALUES (?, ?, ?, ?, ?, 'teagee', '*', ?, ?, ?, ?)`)
+          .bind(draft.id, config.slug, mcpAccountId || '', formName, clientName, JSON.stringify(config.fields), JSON.stringify(config), config.submitLabel, config.layout === 'card' ? 1 : 0)
           .run();
         return jsonResp(200, {
           jsonrpc: '2.0',
           id,
-          result: { content: [{ type: 'text', text: JSON.stringify({ created: true, id: draft.id, name: formName, embedUrl: `${baseUrl}/embed/${draft.id}` }, null, 2) }] },
+          result: { content: [{ type: 'text', text: JSON.stringify({ created: true, id: draft.id, slug: config.slug, name: formName, url: `${baseUrl}/f/${config.slug}` }, null, 2) }] },
         });
       }
     }
@@ -791,7 +1601,61 @@ export async function onRequest(context) {
     return jsonResp(401, { error: 'Authentication required.', authRequired: true });
   }
 
-  // Partner-Only Client Account & Impersonation Routes
+  const tenantAccountId = edgeSession?.role === 'tenant' ? String(edgeSession.accountId || '') : null;
+  const canAccessForm = (form) => tenantAccountId === null || String(form?.account_id || '') === String(tenantAccountId);
+
+  // Hosted Multi-Tenant Account Endpoints
+  if (pathname === '/api/hosted/account' && method === 'GET') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(200, { isHosted: false });
+    }
+    const acc = await db.prepare('SELECT id, email, org_name, created_at FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first();
+    if (!acc) return jsonResp(404, { error: 'Hosted account not found.' });
+    const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(acc.id).first();
+    const { results: doms } = await db.prepare('SELECT * FROM domains WHERE account_id = ? ORDER BY created_at DESC').bind(acc.id).all();
+    const policy = evaluateHostedPolicy({ formAccountId: acc.id, subscription: sub, workspace: await getWorkspace(db, '', env) });
+    return jsonResp(200, { isHosted: true, account: acc, subscription: sub, domains: doms || [], policy });
+  }
+
+  if (pathname === '/api/hosted/domains' && method === 'POST') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(403, { error: 'Hosted account required.' });
+    }
+    const body = await request.json().catch(() => ({}));
+    const hostname = validateCustomHostname(body.hostname || '');
+    if (!hostname) return jsonResp(400, { error: 'Enter a valid public hostname such as forms.yourcompany.com' });
+    const clash = await db.prepare('SELECT id FROM domains WHERE LOWER(hostname) = ? LIMIT 1').bind(hostname).first();
+    if (clash) return jsonResp(409, { error: 'That custom domain is already registered.' });
+    const domId = randomId('dom', 5);
+    await db.prepare('INSERT INTO domains (id, account_id, hostname, verified) VALUES (?, ?, ?, 1)').bind(domId, edgeSession.accountId, hostname).run();
+    const domain = await db.prepare('SELECT * FROM domains WHERE id = ?').bind(domId).first();
+    return jsonResp(201, { domain });
+  }
+
+  const hostedDomMatch = pathname.match(/^\/api\/hosted\/domains\/([a-zA-Z0-9_-]+)$/);
+  if (hostedDomMatch && method === 'DELETE') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(403, { error: 'Hosted account required.' });
+    }
+    await db.prepare('DELETE FROM domains WHERE id = ? AND account_id = ?').bind(hostedDomMatch[1], edgeSession.accountId).run();
+    return jsonResp(200, { deleted: true });
+  }
+
+  if (pathname === '/api/hosted/branding-addon' && method === 'POST') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(403, { error: 'Hosted account required.' });
+    }
+    const body = await request.json().catch(() => ({}));
+    const removeBranding = Boolean(body.remove_branding ?? body.removeBranding);
+    await db
+      .prepare(`UPDATE subscriptions SET remove_branding = ?, updated_at = datetime('now') WHERE account_id = ?`)
+      .bind(removeBranding ? 1 : 0, edgeSession.accountId)
+      .run();
+    const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first();
+    return jsonResp(200, { ok: true, subscription: sub });
+  }
+
+  // Partner Client Account Routes
   async function loadPartnerClients() {
     const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'partner_clients_json'").first();
     try {
@@ -803,9 +1667,7 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/partner/clients' && method === 'GET') {
-    if (edgeSession?.role !== 'partner') {
-      return jsonResp(403, { error: 'Partner license required.' });
-    }
+    if (edgeSession?.role !== 'partner') return jsonResp(403, { error: 'Partner license required.' });
     const clients = await loadPartnerClients();
     const allForms = await listFormsWithCounts(db);
     const enriched = clients.map((c) => {
@@ -820,9 +1682,7 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/partner/clients' && method === 'POST') {
-    if (edgeSession?.role !== 'partner') {
-      return jsonResp(403, { error: 'Partner license required.' });
-    }
+    if (edgeSession?.role !== 'partner') return jsonResp(403, { error: 'Partner license required.' });
     const body = await request.json().catch(() => ({}));
     const cleanDomain = normalizeDomain(body.domain);
     const holder = String(body.holder || cleanDomain).trim();
@@ -839,75 +1699,43 @@ export async function onRequest(context) {
     };
     const key = `ASK1.${toB64Url(JSON.stringify(payload))}.${toB64Url(crypto.randomUUID())}`;
     const clients = await loadPartnerClients();
-    const record = {
-      id: payload.id,
-      domain: cleanDomain,
-      holder,
-      key,
-      partnerDomain: edgeSession.domain,
-      created_at: new Date().toISOString(),
-    };
+    const record = { id: payload.id, domain: cleanDomain, holder, key, partnerDomain: edgeSession.domain, created_at: new Date().toISOString() };
     const nextClients = [record, ...clients.filter((c) => c.domain !== cleanDomain)];
     await setSetting(db, 'partner_clients_json', JSON.stringify(nextClients));
 
-    // Create starter form for this client so it appears immediately in the left pane
     const formSlug = `${cleanDomain.split('.')[0].replace(/[^a-z0-9]+/g, '-')}-enquiry`;
+    const cfg = normalizeFormConfig({ id: formSlug, slug: formSlug, name: 'Website Enquiry', fields: DEFAULT_FIELDS, allowed_origins: `https://${cleanDomain},https://www.${cleanDomain}` });
     await db
-      .prepare(
-        `INSERT OR IGNORE INTO forms (id, name, client_name, theme_preset, email_recipients, allowed_origins, fields_json, submit_label, multi_step)
-         VALUES (?, ?, ?, 'teagee', '', ?, ?, 'Send Enquiry', 0)`
-      )
-      .bind(formSlug, 'Website Enquiry', holder, `https://${cleanDomain},https://www.${cleanDomain}`, JSON.stringify(DEFAULT_FIELDS))
+      .prepare(`INSERT OR IGNORE INTO forms (id, slug, account_id, name, client_name, theme_preset, allowed_origins, fields_json, config_json, submit_label, multi_step) VALUES (?, ?, '', ?, ?, 'teagee', ?, ?, ?, 'Send Enquiry', 0)`)
+      .bind(formSlug, cfg.slug, 'Website Enquiry', holder, cfg.security.allowedOrigins, JSON.stringify(cfg.fields), JSON.stringify(cfg))
       .run();
 
     return jsonResp(201, { client: record, clients: nextClients });
   }
 
   if (pathname === '/api/partner/impersonate' && method === 'POST') {
-    if (edgeSession?.role !== 'partner') {
-      return jsonResp(403, { error: 'Partner license required.' });
-    }
+    if (edgeSession?.role !== 'partner') return jsonResp(403, { error: 'Partner license required.' });
     const body = await request.json().catch(() => ({}));
     const cleanDomain = normalizeDomain(body.domain);
     const holder = String(body.holder || cleanDomain).trim();
     if (!cleanDomain) return jsonResp(400, { error: 'Missing client domain.' });
-    const nextSession = {
-      role: 'client',
-      domain: cleanDomain,
-      holder,
-      impersonatedBy: { domain: edgeSession.domain, holder: edgeSession.holder },
-    };
-    const encoded = toB64Url(JSON.stringify(nextSession));
-    return jsonResp(
-      200,
-      { ok: true, session: nextSession },
-      { 'Set-Cookie': `askforms_auth_v2=${encodeURIComponent(encoded)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
-    );
+    const nextSession = { role: 'client', domain: cleanDomain, holder, sv: 1, impersonatedBy: { domain: edgeSession.domain, holder: edgeSession.holder } };
+    const secret = await getUnlockSecret(db, env);
+    const token = await createAdminSessionToken(nextSession, secret);
+    return jsonResp(200, { ok: true, session: nextSession }, { 'Set-Cookie': buildAdminSessionCookie(token, baseUrl) });
   }
 
   if (pathname === '/api/partner/exit-impersonation' && method === 'POST') {
-    if (!edgeSession?.impersonatedBy) {
-      return jsonResp(400, { error: 'Not currently viewing as a client.' });
-    }
-    const nextSession = {
-      role: 'partner',
-      domain: edgeSession.impersonatedBy.domain,
-      holder: edgeSession.impersonatedBy.holder,
-    };
-    const encoded = toB64Url(JSON.stringify(nextSession));
-    return jsonResp(
-      200,
-      { ok: true, session: nextSession },
-      { 'Set-Cookie': `askforms_auth_v2=${encodeURIComponent(encoded)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
-    );
+    if (!edgeSession?.impersonatedBy) return jsonResp(400, { error: 'Not currently viewing as a client.' });
+    const nextSession = { role: 'partner', domain: edgeSession.impersonatedBy.domain, holder: edgeSession.impersonatedBy.holder, sv: 1 };
+    const secret = await getUnlockSecret(db, env);
+    const token = await createAdminSessionToken(nextSession, secret);
+    return jsonResp(200, { ok: true, session: nextSession }, { 'Set-Cookie': buildAdminSessionCookie(token, baseUrl) });
   }
 
   if (pathname === '/api/channels' && method === 'GET') {
     const chRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'notification_channels_json'").first();
-    return jsonResp(200, {
-      definitions: NOTIFICATION_CHANNEL_DEFS,
-      config: parseChannelsConfig(chRow?.value),
-    });
+    return jsonResp(200, { definitions: NOTIFICATION_CHANNEL_DEFS, config: parseChannelsConfig(chRow?.value) });
   }
 
   if (pathname === '/api/channels' && method === 'PUT') {
@@ -919,16 +1747,8 @@ export async function onRequest(context) {
 
   if (pathname === '/api/assistant' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    const forms = await listFormsWithCounts(db);
-    const rows = (await db.prepare('SELECT s.*, f.name AS form_name FROM submissions s LEFT JOIN forms f ON f.id = s.form_id ORDER BY s.created_at DESC LIMIT 100').all()).results || [];
-    const subs = rows.map((r) => ({ ...r, data: JSON.parse(r.data_json || '{}') }));
-    const reply = await runScopedAssistant({
-      message: body.message,
-      forms,
-      submissions: subs,
-      stats: await getStats(db),
-      byok: body.byok || {},
-    });
+    const forms = await listFormsWithCounts(db, tenantAccountId);
+    const reply = await runScopedAssistant({ message: body.message, forms, submissions: [], stats: await getStats(db, tenantAccountId), byok: body.byok || {} });
     return jsonResp(200, reply);
   }
 
@@ -938,15 +1758,15 @@ export async function onRequest(context) {
       formName: 'AskForms Test Alert',
       senderName: 'AskForms Verification',
       senderEmail: 'test@askforms.app',
-      fields: { message: 'This is a live test notification from your AskForms dashboard.' },
+      fields: { message: 'Live test notification from AskForms.' },
       submissionId: 'test_' + Date.now(),
-      portalUrl: `${baseUrl}/manage`,
+      portalUrl: `${baseUrl}/admin`,
     });
     return jsonResp(result.ok ? 200 : 400, result);
   }
 
   if (pathname === '/api/bootstrap' && method === 'GET') {
-    let forms = await listFormsWithCounts(db);
+    let forms = await listFormsWithCounts(db, tenantAccountId);
     if (edgeSession?.role === 'client' && edgeSession.holder) {
       const targetHolder = edgeSession.holder.toLowerCase();
       const targetDomain = normalizeDomain(edgeSession.domain);
@@ -956,12 +1776,7 @@ export async function onRequest(context) {
           String(f.allowed_origins || '').toLowerCase().includes(targetDomain)
       );
     }
-    return jsonResp(200, {
-      baseUrl,
-      stats: await getStats(db),
-      forms,
-      workspace: await getScopedWorkspace(),
-    });
+    return jsonResp(200, { baseUrl, stats: await getStats(db, tenantAccountId), forms, workspace: await getScopedWorkspace() });
   }
 
   if (pathname === '/api/workspace' && method === 'GET') {
@@ -969,11 +1784,56 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/workspace' && method === 'PATCH') {
+    if (tenantAccountId !== null) {
+      return jsonResp(403, { error: 'Workspace settings are managed by the instance owner.' });
+    }
     const body = await request.json().catch(() => ({}));
-    for (const k of ['brand_name', 'website_url', 'support_email', 'license_holder', 'logo_url', 'accent_color', 'accent_text_color', 'bg_color', 'font_preset', 'radius_preset', 'thanks_heading', 'thanks_body', 'email_footer', 'email_provider', 'mail_from', 'resend_api_key']) {
+    const allowedKeys = [
+      'brand_name',
+      'website_url',
+      'support_email',
+      'license_holder',
+      'logo_url',
+      'accent_color',
+      'accent_text_color',
+      'bg_color',
+      'font_preset',
+      'radius_preset',
+      'thanks_heading',
+      'thanks_body',
+      'email_footer',
+      'email_provider',
+      'mail_from',
+      'resend_api_key',
+      'smtp_relay_url',
+      'default_webhook_url',
+      'admin_email',
+      'remove_branding',
+    ];
+    for (const k of allowedKeys) {
       if (body[k] !== undefined) await setSetting(db, k, body[k]);
     }
-    return jsonResp(200, { workspace: await getWorkspace(db) });
+    if (body.email_api_key !== undefined && body.resend_api_key === undefined) {
+      await setSetting(db, 'resend_api_key', body.email_api_key);
+    }
+    return jsonResp(200, { workspace: sanitizeWorkspaceForClient(await getWorkspace(db, '', env)) });
+  }
+
+  if (pathname === '/api/workspace/backup.json' && method === 'GET') {
+    const forms = await listFormsWithCounts(db, tenantAccountId);
+    const snapshot = {
+      exported_at: new Date().toISOString(),
+      zero_retention: true,
+      workspace: await getScopedWorkspace(),
+      forms,
+    };
+    return new Response(JSON.stringify(snapshot, null, 2), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="askforms-config-${new Date().toISOString().slice(0, 10)}.json"`,
+      },
+    });
   }
 
   if (pathname === '/api/license/activate' && method === 'POST') {
@@ -983,138 +1843,211 @@ export async function onRequest(context) {
     await setSetting(db, 'license_key', String(body.license_key).trim());
     await setSetting(db, 'license_holder', verified.holder);
     await setSetting(db, 'website_url', `https://${verified.domain}`);
-    return jsonResp(200, { activated: true, verified, workspace: await getWorkspace(db) });
-  }
-
-  if (pathname === '/api/license/issue' && method === 'POST') {
-    const body = await request.json().catch(() => ({}));
-    const cleanDomain = normalizeDomain(body.domain);
-    if (!cleanDomain || !cleanDomain.includes('.')) {
-      return jsonResp(400, { error: 'Enter a valid domain (e.g. harbourplumbing.com.au)' });
-    }
-    const payload = {
-      id: `lic_${crypto.randomUUID().slice(0, 10)}`,
-      domain: cleanDomain,
-      holder: String(body.holder || cleanDomain).trim(),
-      plan: 'lifetime-single-site',
-      issued_at: new Date().toISOString().slice(0, 10),
-    };
-    const key = `ASK1.${toB64Url(JSON.stringify(payload))}.${toB64Url(crypto.randomUUID())}`;
-    if (body.activate !== false) {
-      await setSetting(db, 'license_key', key);
-      await setSetting(db, 'license_holder', payload.holder);
-      await setSetting(db, 'website_url', `https://${payload.domain}`);
-    }
-    return jsonResp(200, { key, payload, workspace: await getWorkspace(db) });
+    return jsonResp(200, { activated: true, verified, workspace: sanitizeWorkspaceForClient(await getWorkspace(db, '', env)) });
   }
 
   if (pathname === '/api/license/remove' && method === 'POST') {
     await db.prepare("DELETE FROM app_settings WHERE key = 'license_key'").run();
-    return jsonResp(200, { removed: true, workspace: await getWorkspace(db) });
+    return jsonResp(200, { removed: true, workspace: sanitizeWorkspaceForClient(await getWorkspace(db, '', env)) });
   }
 
   if (pathname === '/api/forms' && method === 'GET') {
-    return jsonResp(200, { forms: await listFormsWithCounts(db) });
+    return jsonResp(200, {
+      forms: await listFormsWithCounts(db, tenantAccountId),
+      stats: await getStats(db, tenantAccountId),
+    });
   }
 
   if (pathname === '/api/forms' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
     const name = String(body.name || 'Website Enquiry').trim();
-    let id = (body.id || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `form-${Date.now()}`;
-    const existing = await db.prepare('SELECT id FROM forms WHERE id = ?').bind(id).first();
-    if (existing) {
-      id = `${id}-${crypto.randomUUID().slice(0, 4)}`;
-    }
-    const fields = Array.isArray(body.fields) && body.fields.length > 0 ? body.fields : DEFAULT_FIELDS;
+    let id = slugifySlug(body.id || body.slug || name, `form-${Date.now()}`);
+    const existing = await db.prepare('SELECT id FROM forms WHERE id = ? OR slug = ?').bind(id, id).first();
+    if (existing) id = `${id}-${crypto.randomUUID().slice(0, 4)}`;
+
+    const config = await mergeFormConfigUpdate(normalizeFormConfig({ id, slug: id, name }), { ...body, slug: id }, name);
+    const ownerAccountId = tenantAccountId || '';
+    const defaultClientName = tenantAccountId ? (edgeSession?.holder || 'Hosted Workspace') : 'Website';
     await db
       .prepare(`
-        INSERT INTO forms (id, name, client_name, theme_preset, email_recipients, allowed_origins, fields_json, submit_label, multi_step, review_gate_url)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO forms (
+          id, slug, account_id, name, client_name, theme_preset, email_recipients, allowed_origins, redirect_url,
+          enable_honeypot, send_autoresponse, autoresponse_subject, autoresponse_body, rate_limit_per_hour,
+          is_active, fields_json, config_json, submit_label, multi_step, review_gate_url
+        ) VALUES (?, ?, ?, ?, ?, 'teagee', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
       `)
-      .bind(id, name, body.client_name || 'Website', body.theme_preset || 'teagee', body.email_recipients || '', body.allowed_origins || '*', JSON.stringify(fields), body.submit_label || 'Send enquiry', body.multi_step ? 1 : 0, body.review_gate_url || '')
+      .bind(
+        id,
+        config.slug,
+        ownerAccountId,
+        name,
+        String(body.client_name || defaultClientName).trim() || defaultClientName,
+        config.destinations.email.to || '',
+        config.security.allowedOrigins || '*',
+        config.thankYou.redirectUrl || '',
+        config.security.honeypot ? 1 : 0,
+        config.destinations.autoresponder.enabled ? 1 : 0,
+        config.destinations.autoresponder.subject || '',
+        config.destinations.autoresponder.body || '',
+        config.security.rateLimitPerHour || 120,
+        JSON.stringify(config.fields),
+        JSON.stringify(config),
+        config.submitLabel,
+        config.layout === 'card' || config.fields.some((f) => f.type === 'page_break') ? 1 : 0,
+        config.reviewGateUrl || ''
+      )
       .run();
-    const created = await getFormWithCounts(db, id);
-    return jsonResp(201, { form: { ...created, fields: parseFields(created), routing_rules: [] } });
+    const created = await getFormByIdOrSlug(db, id, ownerAccountId);
+    return jsonResp(201, { form: await hydrateForm(db, created, false) });
+  }
+
+  // QR SVG: GET /api/forms/:id/qr.svg
+  const qrMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/qr\.svg$/);
+  if (qrMatch && method === 'GET') {
+    const form = await getFormByIdOrSlug(db, qrMatch[1], tenantAccountId || '');
+    if (!form || !canAccessForm(form)) return jsonResp(404, { error: 'Form not found' });
+    const hydrated = await hydrateForm(db, form, false);
+    const svg = generateQrSvg(`${baseUrl}/f/${encodeURIComponent(hydrated.slug)}`, { size: 240 });
+    return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' } });
+  }
+
+  // Live Builder Preview HTML: POST /api/forms/:id/preview-html
+  const previewMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/preview-html$/);
+  if (previewMatch && method === 'POST') {
+    const form = await getFormByIdOrSlug(db, previewMatch[1], tenantAccountId || '');
+    if (!form || !canAccessForm(form)) return jsonResp(404, { error: 'Form not found' });
+    const body = await request.json().catch(() => ({}));
+    const existingHydrated = await hydrateForm(db, form, true);
+    const mergedCfg = await mergeFormConfigUpdate(existingHydrated.config, body, body.name || form.name);
+    const ws = await getWorkspace(db, '', env);
+    const subRow = form.account_id
+      ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
+      : null;
+    const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+    const html = renderPublicFormPage({
+      form: { ...form, name: body.name || form.name },
+      config: mergedCfg,
+      workspace: ws,
+      baseUrl,
+      embedded: true,
+      unlocked: true,
+      removeBranding: policy.removeBranding,
+    });
+    return jsonResp(200, { html });
+  }
+
+  // Live Webhook Test: POST /api/forms/:id/test-webhook
+  const testWhMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/test-webhook$/);
+  if (testWhMatch && method === 'POST') {
+    const form = await getFormByIdOrSlug(db, testWhMatch[1], tenantAccountId || '');
+    if (!form || !canAccessForm(form)) return jsonResp(404, { error: 'Form not found' });
+    const body = await request.json().catch(() => ({}));
+    const hydrated = await hydrateForm(db, form, true);
+    const hook = body.hook?.url ? body.hook : hydrated.config.destinations.webhooks.find((w) => w.id === body.hookId);
+    if (!hook || !hook.url) return jsonResp(400, { ok: false, error: 'Missing webhook URL' });
+    const samplePayload = buildWebhookPayload(hook.format || 'generic', {
+      form: { id: form.id, slug: hydrated.slug, name: form.name },
+      submissionId: `test_${crypto.randomUUID().slice(0, 8)}`,
+      fields: { name: 'Test Contact', email: 'test@askforms.app', message: 'Connectivity check from AskForms.' },
+      meta: { origin: baseUrl, timestamp: new Date().toISOString() },
+    });
+    const res = await dispatchWebhookWithRetry(hook, samplePayload, 1);
+    return jsonResp(200, res);
+  }
+
+  // Live Email Test: POST /api/forms/:id/test-email
+  const testEmailMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/test-email$/);
+  if (testEmailMatch && method === 'POST') {
+    const form = await getFormByIdOrSlug(db, testEmailMatch[1], tenantAccountId || '');
+    if (!form || !canAccessForm(form)) return jsonResp(404, { error: 'Form not found' });
+    const body = await request.json().catch(() => ({}));
+    const hydrated = await hydrateForm(db, form, true);
+    const ws = await getWorkspace(db, '', env);
+    const emailCfg = {
+      ...hydrated.config.destinations.email,
+      ...(body.emailCfg || {}),
+    };
+    if (!emailCfg.apiKey) emailCfg.apiKey = hydrated.config.destinations.email.apiKey || ws.resend_api_key || '';
+    if (!emailCfg.from) emailCfg.from = `${ws.brand_name || 'AskForms'} <${ws.mail_from || 'onboarding@resend.dev'}>`;
+
+    const sampleFields = { name: 'Test Contact', email: 'test@askforms.app', message: 'Live destination email test.' };
+    const meta = { formName: form.name, submissionId: `test_${crypto.randomUUID().slice(0, 8)}`, origin: baseUrl, timestamp: new Date().toISOString(), subject: `Test: ${form.name}` };
+    const attachments = [];
+    if (emailCfg.attachPdf) {
+      const pdfBytes = generateSubmissionPdf({ formName: form.name, brandName: ws.brand_name, submittedAt: meta.timestamp, fields: hydrated.config.fields, values: sampleFields });
+      attachments.push({ filename: `${hydrated.slug}-test.pdf`, contentType: 'application/pdf', size: pdfBytes.byteLength, base64: pdfBytesToBase64(pdfBytes) });
+    }
+    const res = await dispatchEmailStateless(emailCfg, {
+      subject: meta.subject,
+      html: renderNotificationEmailHtml({ form, config: hydrated.config, workspace: ws, fields: sampleFields, attachments, meta }),
+      text: renderNotificationEmailText({ form, fields: sampleFields, attachments, meta }),
+      replyTo: 'test@askforms.app',
+      attachments,
+    });
+    return jsonResp(200, res);
   }
 
   const formMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)$/);
   if (formMatch) {
     const formId = formMatch[1];
-    const form = await getFormWithCounts(db, formId);
-    if (!form) return jsonResp(404, { error: 'Form not found' });
+    const form = await getFormByIdOrSlug(db, formId, tenantAccountId || '');
+    if (!form || !canAccessForm(form)) return jsonResp(404, { error: 'Form not found' });
+
     if (method === 'GET') {
-      const webhooks = (await db.prepare('SELECT * FROM webhooks WHERE form_id = ? ORDER BY created_at DESC').bind(formId).all()).results || [];
-      const routeRow = await db.prepare('SELECT value FROM app_settings WHERE key = ?').bind(`form_routing_${formId}`).first();
-      let routing_rules = [];
-      try { routing_rules = JSON.parse(routeRow?.value || '[]'); } catch {}
-      return jsonResp(200, { form: { ...form, fields: parseFields(form), routing_rules }, webhooks });
+      const hydrated = await hydrateForm(db, form, false);
+      return jsonResp(200, { form: hydrated, webhooks: hydrated.config.destinations.webhooks });
     }
+
     if (method === 'PATCH') {
       const body = await request.json().catch(() => ({}));
-      const fieldsJson = Array.isArray(body.fields) ? JSON.stringify(body.fields) : form.fields_json;
+      const existingHydrated = await hydrateForm(db, form, true);
+      const nextConfig = await mergeFormConfigUpdate(existingHydrated.config, body, body.name ?? form.name);
+
+      if (nextConfig.slug !== existingHydrated.slug) {
+        const clash = await db.prepare('SELECT id FROM forms WHERE (slug = ? OR id = ?) AND id != ?').bind(nextConfig.slug, nextConfig.slug, form.id).first();
+        if (clash) return jsonResp(409, { error: `Slug "${nextConfig.slug}" is already in use.` });
+      }
+
       await db
         .prepare(`
           UPDATE forms SET
-            name = ?, client_name = ?, theme_preset = ?, email_recipients = ?, allowed_origins = ?, redirect_url = ?,
-            enable_honeypot = ?, send_autoresponse = ?, is_active = ?, is_archived = ?, fields_json = ?, submit_label = ?, multi_step = ?, review_gate_url = ?
+            slug = ?, name = ?, client_name = ?, theme_preset = ?, email_recipients = ?, allowed_origins = ?, redirect_url = ?,
+            enable_honeypot = ?, send_autoresponse = ?, autoresponse_subject = ?, autoresponse_body = ?, rate_limit_per_hour = ?,
+            is_active = ?, is_archived = ?, fields_json = ?, config_json = ?, submit_label = ?, multi_step = ?, review_gate_url = ?
           WHERE id = ?
         `)
         .bind(
+          nextConfig.slug,
           body.name ?? form.name,
           body.client_name ?? form.client_name,
           body.theme_preset ?? form.theme_preset,
-          body.email_recipients ?? form.email_recipients,
-          body.allowed_origins ?? form.allowed_origins,
-          body.redirect_url ?? form.redirect_url,
-          body.enable_honeypot !== undefined ? (body.enable_honeypot ? 1 : 0) : form.enable_honeypot,
-          body.send_autoresponse !== undefined ? (body.send_autoresponse ? 1 : 0) : form.send_autoresponse,
+          nextConfig.destinations.email.to || '',
+          nextConfig.security.allowedOrigins || '*',
+          nextConfig.thankYou.redirectUrl || '',
+          nextConfig.security.honeypot ? 1 : 0,
+          nextConfig.destinations.autoresponder.enabled ? 1 : 0,
+          nextConfig.destinations.autoresponder.subject || '',
+          nextConfig.destinations.autoresponder.body || '',
+          nextConfig.security.rateLimitPerHour || 120,
           body.is_active !== undefined ? (body.is_active ? 1 : 0) : form.is_active,
           body.is_archived !== undefined ? (body.is_archived ? 1 : 0) : (form.is_archived || 0),
-          fieldsJson,
-          body.submit_label ?? form.submit_label,
-          body.multi_step !== undefined ? (body.multi_step ? 1 : 0) : form.multi_step,
-          body.review_gate_url ?? form.review_gate_url,
-          formId
+          JSON.stringify(nextConfig.fields),
+          JSON.stringify(nextConfig),
+          nextConfig.submitLabel,
+          nextConfig.layout === 'card' || nextConfig.fields.some((f) => f.type === 'page_break') ? 1 : 0,
+          nextConfig.reviewGateUrl || '',
+          form.id
         )
         .run();
-      if (Array.isArray(body.routing_rules)) {
-        await setSetting(db, `form_routing_${formId}`, JSON.stringify(body.routing_rules));
-      }
-      const routeRow = await db.prepare('SELECT value FROM app_settings WHERE key = ?').bind(`form_routing_${formId}`).first();
-      let routing_rules = [];
-      try { routing_rules = JSON.parse(routeRow?.value || '[]'); } catch {}
-      const updated = await getFormWithCounts(db, formId);
-      return jsonResp(200, { form: { ...updated, fields: parseFields(updated), routing_rules } });
+
+      const updated = await getFormByIdOrSlug(db, form.id, tenantAccountId || '');
+      return jsonResp(200, { form: await hydrateForm(db, updated, false) });
     }
+
     if (method === 'DELETE') {
-      await db.prepare('DELETE FROM forms WHERE id = ?').bind(formId).run();
+      await db.prepare('DELETE FROM forms WHERE id = ?').bind(form.id).run();
       return jsonResp(200, { deleted: true });
     }
-  }
-
-  const subsMatch = pathname.match(/^\/api\/forms\/([a-zA-Z0-9_-]+)\/submissions$/);
-  if (subsMatch && method === 'GET') {
-    const formId = subsMatch[1];
-    const filter = url.searchParams.get('filter') || 'inbox';
-    const sql = filter === 'spam'
-      ? 'SELECT * FROM submissions WHERE form_id = ? AND is_spam = 1 ORDER BY created_at DESC'
-      : filter === 'all'
-      ? 'SELECT * FROM submissions WHERE form_id = ? ORDER BY created_at DESC'
-      : 'SELECT * FROM submissions WHERE form_id = ? AND is_spam = 0 ORDER BY created_at DESC';
-    const rows = (await db.prepare(sql).bind(formId).all()).results || [];
-    return jsonResp(200, {
-      submissions: rows.map((r) => ({ ...r, data: JSON.parse(r.data_json || '{}'), attachments: JSON.parse(r.attachments_json || '[]') })),
-    });
-  }
-
-  if (pathname === '/api/mail-logs' && method === 'GET') {
-    const logs = (await db.prepare('SELECT m.*, f.name AS form_name FROM mail_logs m LEFT JOIN forms f ON f.id = m.form_id ORDER BY m.created_at DESC LIMIT 100').all()).results || [];
-    return jsonResp(200, { logs });
-  }
-
-  if (pathname === '/api/webhook-logs' && method === 'GET') {
-    const logs = (await db.prepare('SELECT w.*, f.name AS form_name FROM webhook_logs w LEFT JOIN forms f ON f.id = w.form_id ORDER BY w.created_at DESC LIMIT 100').all()).results || [];
-    return jsonResp(200, { logs });
   }
 
   return next();
