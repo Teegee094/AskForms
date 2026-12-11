@@ -36,8 +36,9 @@ function iconForFieldType(type) {
   }
 }
 
-export function buildClientPreviewDoc(form, cfg = {}, ws = {}) {
+export function buildClientPreviewDoc(form, cfg = {}, ws = {}, options = {}) {
   const design = cfg.design || {};
+  const previewStyle = options.previewStyle || 'hosted';
   const accent = design.accentColor || ws.accent_color || '#14383e';
   const accentText = design.accentTextColor || ws.accent_text_color || '#ffffff';
   const bg = design.bgColor || ws.bg_color || '#eef4f6';
@@ -46,61 +47,174 @@ export function buildClientPreviewDoc(form, cfg = {}, ws = {}) {
     design.formWidth === 'compact' ? '520px' : design.formWidth === 'wide' ? '780px' : '640px';
   const inputStyle = design.inputStyle || 'outlined';
   const isLeft = design.labelAlign === 'left';
+  const radiusPreset = design.radiusPreset || ws.radius_preset || 'balanced';
+  const cardRadius = radiusPreset === 'sharp' ? '8px' : radiusPreset === 'soft' ? '22px' : '16px';
+  const inpRadius = radiusPreset === 'sharp' ? '6px' : radiusPreset === 'soft' ? '12px' : '10px';
   const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
   const isCard = cfg.layout === 'card';
   const customCss = String(design.customCss || '').replace(/<\/style/gi, '/* blocked */');
+  const brandName = ws.brand_name || 'Your Website';
 
-  const controlsHtml = (isCard ? fields.slice(0, 1) : fields.filter((f) => f.type !== 'page_break'))
-    .map((f) => {
-      const span = f.shrink === 'half' ? '6' : f.shrink === 'third' ? '4' : '12';
-      if (f.type === 'heading') {
-        return `<div class="c-12"><h3 style="margin:8px 0 2px;font-size:16px;">${escapeHtml(f.label)}</h3></div>`;
-      }
-      if (f.type === 'paragraph') {
-        return `<div class="c-12"><p style="margin:0;font-size:13px;color:#5f737d;">${escapeHtml(f.content || f.label)}</p></div>`;
-      }
-      if (f.type === 'divider') {
-        return `<div class="c-12"><hr style="border:0;border-top:1px solid #d8e3e8;margin:4px 0;"/></div>`;
-      }
-      const req = f.required ? ' <span style="color:#c53030;">*</span>' : '';
-      let inputHtml = `<input class="inp" type="text" placeholder="${escapeHtml(f.placeholder || f.mask || '')}" />`;
-      if (f.type === 'textarea') {
-        inputHtml = `<textarea class="inp" rows="3" placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`;
-      } else if (f.type === 'fullname') {
-        inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" placeholder="First name" /><input class="inp" placeholder="Last name" /></div>`;
-      } else if (f.type === 'address') {
-        inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" style="grid-column:span 2;" placeholder="Street address" /><input class="inp" placeholder="Suburb / City" /><input class="inp" placeholder="State & Postcode" /></div>`;
-      } else if (f.type === 'dropdown') {
-        inputHtml = `<select class="inp"><option>${escapeHtml(f.placeholder || 'Select an option...')}</option>${(f.options || []).map((o) => `<option>${escapeHtml(o)}</option>`).join('')}</select>`;
-      } else if (f.type === 'radio' || f.type === 'checkbox_group') {
-        const t = f.type === 'radio' ? 'radio' : 'checkbox';
-        const cols = f.spreadColumns === 3 ? 'repeat(3,1fr)' : f.spreadColumns === 2 ? 'repeat(2,1fr)' : '1fr';
-        inputHtml = `<div style="display:grid;grid-template-columns:${cols};gap:6px;">${(f.options || []).map((o) => `<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;"><input type="${t}" name="${escapeHtml(f.name)}" />${escapeHtml(o)}</label>`).join('')}</div>`;
-      } else if (f.type === 'checkbox') {
-        return `<div class="c-${span}"><label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;"><input type="checkbox" />${escapeHtml(f.label)}${req}</label></div>`;
-      } else if (f.type === 'rating') {
-        inputHtml = `<div style="display:flex;gap:6px;">${[1, 2, 3, 4, 5].map(() => `<button type="button" class="star-btn">&#9733;</button>`).join('')}</div>`;
-      } else if (f.type === 'scale') {
-        const max = Math.max(3, Math.min(10, Number(f.scaleMax) || 5));
-        inputHtml = `<div><div style="display:flex;gap:5px;">${Array.from({ length: max }, (_, idx) => `<button type="button" class="scale-btn">${idx + 1}</button>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:11px;color:#5f737d;margin-top:4px;"><span>${escapeHtml(f.scaleMinLabel || 'Not at all')}</span><span>${escapeHtml(f.scaleMaxLabel || 'Extremely')}</span></div></div>`;
-      } else if (f.type === 'file') {
-        inputHtml = `<div style="border:1.5px dashed #b9cad3;border-radius:10px;padding:14px;text-align:center;font-size:12.5px;color:#5f737d;background:#f8fbfc;">Choose file (Max ${Number(f.fileMaxMb || 5)} MB)</div>`;
-      } else if (f.type === 'signature') {
-        inputHtml = `<div style="height:70px;border:1px solid #d8e3e8;border-radius:8px;background:#fbfdfe;display:grid;place-items:center;font-size:12px;color:#5f737d;">Sign here</div>`;
-      } else if (f.type === 'date' || f.type === 'time') {
-        inputHtml = `<input class="inp" type="${f.type}" />`;
-      }
-      return `<div class="c-${span} fld-row"><label class="lbl">${escapeHtml(f.label)}${req}</label><div class="ctrl">${inputHtml}</div></div>`;
-    })
-    .join('');
+  const renderControl = (f) => {
+    const span = isCard ? '12' : f.shrink === 'half' ? '6' : f.shrink === 'third' ? '4' : '12';
+    if (f.type === 'heading') {
+      return `<div class="c-12"><h3 style="margin:8px 0 2px;font-size:16px;">${escapeHtml(f.label)}</h3></div>`;
+    }
+    if (f.type === 'paragraph') {
+      return `<div class="c-12"><p style="margin:0;font-size:13px;color:#5f737d;">${escapeHtml(f.content || f.label)}</p></div>`;
+    }
+    if (f.type === 'divider') {
+      return `<div class="c-12"><hr style="border:0;border-top:1px solid #d8e3e8;margin:4px 0;"/></div>`;
+    }
+    const req = f.required ? ' <span style="color:#c53030;">*</span>' : '';
+    let inputHtml = `<input class="inp" type="text" placeholder="${escapeHtml(f.placeholder || f.mask || '')}" />`;
+    if (f.type === 'textarea') {
+      inputHtml = `<textarea class="inp" rows="3" placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`;
+    } else if (f.type === 'fullname') {
+      inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" placeholder="First name" /><input class="inp" placeholder="Last name" /></div>`;
+    } else if (f.type === 'address') {
+      inputHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input class="inp" style="grid-column:span 2;" placeholder="Street address" /><input class="inp" placeholder="Suburb / City" /><input class="inp" placeholder="State & Postcode" /></div>`;
+    } else if (f.type === 'dropdown') {
+      inputHtml = `<select class="inp"><option>${escapeHtml(f.placeholder || 'Select an option...')}</option>${(f.options || []).map((o) => `<option>${escapeHtml(o)}</option>`).join('')}</select>`;
+    } else if (f.type === 'radio' || f.type === 'checkbox_group') {
+      const t = f.type === 'radio' ? 'radio' : 'checkbox';
+      const cols = f.spreadColumns === 3 ? 'repeat(3,1fr)' : f.spreadColumns === 2 ? 'repeat(2,1fr)' : '1fr';
+      inputHtml = `<div style="display:grid;grid-template-columns:${cols};gap:6px;">${(f.options || []).map((o) => `<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;"><input type="${t}" name="${escapeHtml(f.name)}" />${escapeHtml(o)}</label>`).join('')}</div>`;
+    } else if (f.type === 'checkbox') {
+      return `<div class="c-${span}"><label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #d8e3e8;border-radius:8px;font-size:13px;"><input type="checkbox" />${escapeHtml(f.label)}${req}</label></div>`;
+    } else if (f.type === 'rating') {
+      inputHtml = `<div style="display:flex;gap:6px;">${[1, 2, 3, 4, 5].map(() => `<button type="button" class="star-btn">&#9733;</button>`).join('')}</div>`;
+    } else if (f.type === 'scale') {
+      const max = Math.max(3, Math.min(10, Number(f.scaleMax) || 5));
+      inputHtml = `<div><div style="display:flex;gap:5px;">${Array.from({ length: max }, (_, idx) => `<button type="button" class="scale-btn">${idx + 1}</button>`).join('')}</div><div style="display:flex;justify-content:space-between;font-size:11px;color:#5f737d;margin-top:4px;"><span>${escapeHtml(f.scaleMinLabel || 'Not at all')}</span><span>${escapeHtml(f.scaleMaxLabel || 'Extremely')}</span></div></div>`;
+    } else if (f.type === 'file') {
+      inputHtml = `<div style="border:1.5px dashed #b9cad3;border-radius:10px;padding:14px;text-align:center;font-size:12.5px;color:#5f737d;background:#f8fbfc;">Choose file (Max ${Number(f.fileMaxMb || 5)} MB)</div>`;
+    } else if (f.type === 'signature') {
+      inputHtml = `<div style="height:70px;border:1px solid #d8e3e8;border-radius:8px;background:#fbfdfe;display:grid;place-items:center;font-size:12px;color:#5f737d;">Sign here</div>`;
+    } else if (f.type === 'date' || f.type === 'time') {
+      inputHtml = `<input class="inp" type="${f.type}" />`;
+    }
+    return `<div class="c-${span} fld-row"><label class="lbl">${escapeHtml(f.label)}${req}</label><div class="ctrl">${inputHtml}</div></div>`;
+  };
+
+  const visibleFields = fields.filter((f) => f.type !== 'page_break');
+  let bodyInsideCard = '';
+  if (isCard && visibleFields.length > 0) {
+    bodyInsideCard = `
+      <div class="card-progress-bar"><div class="card-progress-fill" id="pv-prog" style="width:${Math.round(100 / visibleFields.length)}%"></div></div>
+      <div id="pv-step-label" style="font-size:11.5px;color:#5f737d;font-weight:600;margin-bottom:12px;">Question 1 of ${visibleFields.length}</div>
+      ${visibleFields
+        .map((f, idx) => `<div class="pv-step" data-step="${idx}" style="${idx === 0 ? '' : 'display:none;'}"><div class="grid">${renderControl(f)}</div></div>`)
+        .join('')}
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:18px;gap:8px;">
+        <button type="button" id="pv-prev" class="btn-sec" style="visibility:hidden;">Back</button>
+        <button type="button" id="pv-next" class="btn">${visibleFields.length > 1 ? 'Next' : escapeHtml(cfg.submitLabel || 'Send enquiry')}</button>
+      </div>
+      <script>
+        (function(){
+          var idx=0, total=${visibleFields.length}, steps=document.querySelectorAll('.pv-step');
+          var prev=document.getElementById('pv-prev'), next=document.getElementById('pv-next'), lbl=document.getElementById('pv-step-label'), prog=document.getElementById('pv-prog');
+          function sync(){
+            steps.forEach(function(s,i){ s.style.display=i===idx?'':'none'; });
+            if(prev) prev.style.visibility=idx>0?'visible':'hidden';
+            if(next) next.textContent=idx<total-1?'Next':'${escapeHtml(cfg.submitLabel || 'Send enquiry').replace(/'/g, "\\'")}';
+            if(lbl) lbl.textContent='Question '+(idx+1)+' of '+total;
+            if(prog) prog.style.width=Math.round(((idx+1)/total)*100)+'%';
+          }
+          if(prev) prev.addEventListener('click',function(){ if(idx>0){ idx--; sync(); } });
+          if(next) next.addEventListener('click',function(){ if(idx<total-1){ idx++; sync(); } });
+        })();
+      </script>
+    `;
+  } else {
+    bodyInsideCard = `
+      <div class="grid">${visibleFields.map(renderControl).join('')}</div>
+      <button type="button" class="btn">${escapeHtml(cfg.submitLabel || 'Send enquiry')}</button>
+    `;
+  }
+
+  const formCardHtml = `
+    <div class="card">
+      <h2 style="margin:0 0 4px;font-size:20px;">${escapeHtml(form.name)}</h2>
+      ${cfg.description ? `<p style="margin:0 0 16px;font-size:13px;color:#5f737d;">${escapeHtml(cfg.description)}</p>` : '<div style="height:12px;"></div>'}
+      ${bodyInsideCard}
+    </div>
+  `;
+
+  const mockHostNav = `
+    <div class="host-nav">
+      <div class="host-brand">${escapeHtml(brandName)}</div>
+      <div class="host-links"><span>Services</span><span>About</span><span>Contact</span></div>
+    </div>
+  `;
+
+  let stageHtml = formCardHtml;
+  if (previewStyle === 'inline') {
+    stageHtml = `
+      <div class="host-page">
+        ${mockHostNav}
+        <div class="host-hero">
+          <div class="host-hero-title">Get in touch with our team</div>
+          <div class="host-hero-sub">Embedded directly inside your website container with responsive auto-height.</div>
+        </div>
+        <div class="host-embed-slot">${formCardHtml}</div>
+      </div>
+    `;
+  } else if (previewStyle === 'drawer') {
+    stageHtml = `
+      <div class="host-overlay-stage">
+        <div class="host-bg-page">
+          ${mockHostNav}
+          <div class="host-bg-content">
+            <div class="host-skel-h"></div>
+            <div class="host-skel-p"></div>
+            <div class="host-skel-p short"></div>
+            <div class="host-skel-grid"><div></div><div></div><div></div></div>
+          </div>
+        </div>
+        <div class="host-dim"></div>
+        <aside class="host-drawer">
+          <div class="host-drawer-top">
+            <span style="font-size:12px;font-weight:700;color:#5f737d;">Slide-Over Drawer Preview</span>
+            <span class="host-close-x">&times;</span>
+          </div>
+          <div class="host-drawer-scroll">${formCardHtml}</div>
+        </aside>
+      </div>
+    `;
+  } else if (previewStyle === 'popover') {
+    stageHtml = `
+      <div class="host-overlay-stage">
+        <div class="host-bg-page">
+          ${mockHostNav}
+          <div class="host-bg-content">
+            <div class="host-skel-h"></div>
+            <div class="host-skel-p"></div>
+            <div class="host-skel-p short"></div>
+            <div class="host-skel-grid"><div></div><div></div><div></div></div>
+          </div>
+        </div>
+        <div class="host-popover-wrap">
+          <div class="host-popover-box">
+            <div class="host-drawer-top">
+              <span style="font-size:12px;font-weight:700;color:#5f737d;">Floating Popover Preview</span>
+              <span class="host-close-x">&times;</span>
+            </div>
+            <div class="host-popover-scroll">${formCardHtml}</div>
+          </div>
+          <div class="host-launcher-pill">${escapeHtml(form.name)}</div>
+        </div>
+      </div>
+    `;
+  }
 
   const inpBg = inputStyle === 'filled' ? '#f4f7f9' : inputStyle === 'underline' ? 'transparent' : '#ffffff';
-  const inpBorder = inputStyle === 'underline' ? 'border:0;border-bottom:1.5px solid #c5d4dc;border-radius:0;' : 'border:1px solid #d8e3e8;border-radius:10px;';
+  const inpBorder = inputStyle === 'underline' ? 'border:0;border-bottom:1.5px solid #c5d4dc;border-radius:0;' : `border:1px solid #d8e3e8;border-radius:${inpRadius};`;
 
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     *{box-sizing:border-box}
-    body{margin:0;padding:24px 18px;font-family:Inter,system-ui,sans-serif;background:${escapeHtml(bg)};color:#14383e}
-    .card{max-width:${maxWidth};margin:0 auto;background:${escapeHtml(surface)};border:1px solid #d8e3e8;border-radius:16px;padding:26px;box-shadow:0 8px 24px -12px rgba(20,56,62,.12)}
+    body{margin:0;padding:${previewStyle === 'hosted' ? '24px 18px' : '0'};font-family:Inter,system-ui,sans-serif;background:${previewStyle === 'hosted' ? escapeHtml(bg) : '#f8fafc'};color:#14383e;min-height:100vh}
+    .card{max-width:${previewStyle === 'drawer' || previewStyle === 'popover' ? '100%' : maxWidth};margin:0 auto;background:${escapeHtml(surface)};border:1px solid #d8e3e8;border-radius:${cardRadius};padding:${previewStyle === 'popover' ? '18px' : '26px'};box-shadow:0 8px 24px -12px rgba(20,56,62,.12)}
     .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
     .c-12{grid-column:span 12}.c-6{grid-column:span 6}.c-4{grid-column:span 4}
     ${isLeft ? '.fld-row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:start}.lbl{padding-top:8px;margin-bottom:0!important}' : ''}
@@ -109,15 +223,37 @@ export function buildClientPreviewDoc(form, cfg = {}, ws = {}) {
     .star-btn{width:34px;height:34px;border-radius:8px;border:1px solid #d8e3e8;background:#fff;color:#d97706;font-size:16px;cursor:pointer}
     .scale-btn{flex:1;height:32px;border-radius:8px;border:1px solid #d8e3e8;background:#fff;color:#14383e;font-weight:600;font-size:12.5px;cursor:pointer}
     .btn{margin-top:16px;padding:10px 22px;border:0;border-radius:999px;background:${escapeHtml(accent)};color:${escapeHtml(accentText)};font-weight:600;font-size:13px;cursor:pointer}
-    @media(max-width:520px){.c-6,.c-4{grid-column:span 12}.fld-row{grid-template-columns:1fr}}
+    .btn-sec{margin-top:16px;padding:9px 18px;border:1px solid #d8e3e8;border-radius:999px;background:#fff;color:#14383e;font-weight:600;font-size:13px;cursor:pointer}
+    .card-progress-bar{height:4px;background:#e4edf1;border-radius:999px;overflow:hidden;margin-bottom:10px}
+    .card-progress-fill{height:100%;background:${escapeHtml(accent)};transition:width .2s ease}
+    .host-page{min-height:100vh;background:#f8fafc}
+    .host-nav{height:52px;padding:0 24px;background:#ffffff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between}
+    .host-brand{font-weight:800;font-size:15px;color:#14383e}
+    .host-links{display:flex;gap:18px;font-size:13px;color:#64748b;font-weight:500}
+    .host-hero{max-width:780px;margin:28px auto 18px;padding:0 18px;text-align:center}
+    .host-hero-title{font-size:22px;font-weight:800;color:#14383e;margin-bottom:6px}
+    .host-hero-sub{font-size:13.5px;color:#64748b}
+    .host-embed-slot{padding:0 18px 36px}
+    .host-overlay-stage{position:relative;min-height:660px;overflow:hidden;background:#f8fafc}
+    .host-bg-page{min-height:660px}
+    .host-bg-content{max-width:860px;margin:36px auto;padding:0 24px}
+    .host-skel-h{height:28px;width:46%;background:#e2e8f0;border-radius:8px;margin-bottom:14px}
+    .host-skel-p{height:14px;width:78%;background:#edf2f7;border-radius:6px;margin-bottom:10px}
+    .host-skel-p.short{width:54%;margin-bottom:28px}
+    .host-skel-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+    .host-skel-grid div{height:140px;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px}
+    .host-dim{position:absolute;inset:0;background:rgba(14,42,47,.32)}
+    .host-drawer{position:absolute;top:0;right:0;bottom:0;width:min(460px,92%);background:#ffffff;border-left:1px solid #d8e3e8;box-shadow:-12px 0 36px rgba(14,42,47,.18);display:flex;flex-direction:column}
+    .host-drawer-top{padding:12px 16px;border-bottom:1px solid #e4edf1;display:flex;align-items:center;justify-content:space-between;background:#ffffff}
+    .host-close-x{width:26px;height:26px;border-radius:999px;background:#eef4f6;color:#14383e;display:grid;place-items:center;font-size:16px;font-weight:700}
+    .host-drawer-scroll{padding:16px;overflow-y:auto;flex:1;background:${escapeHtml(bg)}}
+    .host-popover-wrap{position:absolute;right:20px;bottom:18px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;width:min(420px,calc(100% - 32px))}
+    .host-popover-box{width:100%;max-height:540px;background:#ffffff;border:1px solid #d8e3e8;border-radius:16px;box-shadow:0 20px 44px -10px rgba(14,42,47,.26);overflow:hidden;display:flex;flex-direction:column}
+    .host-popover-scroll{padding:12px;overflow-y:auto;background:${escapeHtml(bg)}}
+    .host-launcher-pill{padding:10px 18px;border-radius:999px;background:${escapeHtml(accent)};color:${escapeHtml(accentText)};font-size:13px;font-weight:700;box-shadow:0 10px 24px rgba(14,42,47,.24)}
+    @media(max-width:520px){.c-6,.c-4{grid-column:span 12}.fld-row{grid-template-columns:1fr}.host-skel-grid{grid-template-columns:1fr}}
     ${customCss}
-  </style></head><body><div class="card">
-    <h2 style="margin:0 0 4px;font-size:20px;">${escapeHtml(form.name)}</h2>
-    ${cfg.description ? `<p style="margin:0 0 16px;font-size:13px;color:#5f737d;">${escapeHtml(cfg.description)}</p>` : '<div style="height:12px;"></div>'}
-    ${isCard && fields.length > 1 ? `<div style="font-size:11.5px;color:#5f737d;font-weight:600;margin-bottom:10px;">Question 1 of ${fields.length}</div>` : ''}
-    <div class="grid">${controlsHtml}</div>
-    <button type="button" class="btn">${escapeHtml(cfg.submitLabel || 'Send enquiry')}</button>
-  </div></body></html>`;
+  </style></head><body>${stageHtml}</body></html>`;
 }
 
 function renderWysiwygMockBody(f, accent) {
@@ -226,7 +362,7 @@ export function renderElementsSidebarHtml(cfg = {}, state = {}) {
                       ${grp.items
                         .map(
                           (item) => `
-                          <button type="button" class="element-item" draggable="true" data-dnd-add="${item.type}">
+                          <button type="button" class="element-item" draggable="true" data-dnd-add="${item.type}" title="${escapeHtml(item.label)}">
                             <span class="element-item-ico">${iconForFieldType(item.type)}</span>
                             <span>${escapeHtml(item.label)}</span>
                           </button>`
@@ -251,29 +387,53 @@ export function renderBuilderTab(form, state) {
   const selectedIdx = Number.isInteger(state.selectedFieldIndex) ? state.selectedFieldIndex : -1;
   const previewMode = Boolean(state.builderPreviewMode);
   const previewDevice = state.previewDevice || 'desktop';
+  const previewStyle = state.previewStyle || 'hosted';
   const paperSurface = design.surfaceColor || state.workspace?.surface_color || '#ffffff';
   const paperAccent = design.accentColor || state.workspace?.accent_color || '#14383e';
   const paperAccentText = design.accentTextColor || state.workspace?.accent_text_color || '#ffffff';
 
   if (previewMode) {
-    const previewHtml = state.builderPreviewHtml || buildClientPreviewDoc(form, cfg, state.workspace);
+    const previewHtml =
+      state.builderPreviewHtml || buildClientPreviewDoc(form, cfg, state.workspace, { previewStyle });
+    const styleModes = [
+      { id: 'hosted', label: 'Hosted Page' },
+      { id: 'inline', label: 'Inline Embed' },
+      { id: 'drawer', label: 'Drawer' },
+      { id: 'popover', label: 'Popover' },
+    ];
     return `
-      <div class="wysiwyg-stage-bar" style="margin-bottom:16px;">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" class="btn btn-sm ${previewDevice === 'desktop' ? 'btn-primary' : 'btn-secondary'}" data-preview-device="desktop">${icons.desktop} Desktop</button>
-          <button type="button" class="btn btn-sm ${previewDevice === 'tablet' ? 'btn-primary' : 'btn-secondary'}" data-preview-device="tablet">${icons.tablet} Tablet</button>
-          <button type="button" class="btn btn-sm ${previewDevice === 'mobile' ? 'btn-primary' : 'btn-secondary'}" data-preview-device="mobile">${icons.mobile} Mobile</button>
+      <section class="wysiwyg-stage">
+        <div class="wysiwyg-stage-bar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="preview-style-pills" role="group" aria-label="Preview display style">
+              ${styleModes
+                .map(
+                  (m) =>
+                    `<button type="button" class="preview-style-btn ${previewStyle === m.id ? 'active' : ''}" data-preview-style="${m.id}">${m.label}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="seg-control cols-2" style="width:196px;">
+              <button type="button" class="seg-btn ${!isCard ? 'active' : ''}" data-set-layout="classic">Classic Form</button>
+              <button type="button" class="seg-btn ${isCard ? 'active' : ''}" data-set-layout="card">Card Flow</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="preview-style-pills" role="group" aria-label="Preview device">
+              <button type="button" class="preview-style-btn ${previewDevice === 'desktop' ? 'active' : ''}" data-preview-device="desktop" title="Desktop">${icons.desktop}</button>
+              <button type="button" class="preview-style-btn ${previewDevice === 'tablet' ? 'active' : ''}" data-preview-device="tablet" title="Tablet">${icons.tablet}</button>
+              <button type="button" class="preview-style-btn ${previewDevice === 'mobile' ? 'active' : ''}" data-preview-device="mobile" title="Mobile">${icons.mobile}</button>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(cfg.slug || form.slug || form.id)}" target="_blank" rel="noopener noreferrer">${icons.external} Live URL</a>
+            <button type="button" class="btn btn-primary btn-sm" data-toggle-preview="0">Back to Editor</button>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(cfg.slug || form.slug || form.id)}" target="_blank" rel="noopener noreferrer">${icons.external} Open Live URL</a>
-          <button type="button" class="btn btn-primary btn-sm" data-toggle-preview="0">Back to Editor</button>
+        <div class="device-preview-wrap">
+          <div class="device-frame is-${escapeHtml(previewDevice)}">
+            <iframe id="bf-live-preview-iframe" title="Interactive Form Preview" srcdoc="${escapeHtml(previewHtml)}"></iframe>
+          </div>
         </div>
-      </div>
-      <div class="device-preview-wrap">
-        <div class="device-frame is-${escapeHtml(previewDevice)}">
-          <iframe id="bf-live-preview-iframe" title="Interactive Form Preview" srcdoc="${escapeHtml(previewHtml)}"></iframe>
-        </div>
-      </div>
+      </section>
     `;
   }
 

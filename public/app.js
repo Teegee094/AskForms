@@ -1,7 +1,7 @@
 import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=9';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
-import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=3';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=4';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=3';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=3';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=3';
@@ -56,6 +56,7 @@ const state = {
   elementSearch: '',
   builderPreviewMode: false,
   previewDevice: 'desktop', // 'desktop' | 'tablet' | 'mobile'
+  previewStyle: 'hosted', // 'hosted' | 'inline' | 'drawer' | 'popover'
   builderConfig: null,
   builderPreviewHtml: '',
   createMode: 'scratch', // 'scratch' | 'template' | 'prompt' | 'import'
@@ -123,12 +124,19 @@ function syncSidebarClasses() {
   if (!els.app) return;
   els.app.classList.toggle('sidebar-collapsed', Boolean(state.sidebarCollapsed));
   els.app.classList.toggle('sidebar-open', Boolean(state.sidebarMobileOpen));
+  const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
+  const label = isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
   const toggleBtn = document.getElementById('sidebar-toggle-btn');
   if (toggleBtn) {
-    const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
     toggleBtn.setAttribute('aria-expanded', String(isExpanded));
-    toggleBtn.setAttribute('aria-label', isExpanded ? 'Collapse sidebar' : 'Expand sidebar');
+    toggleBtn.setAttribute('aria-label', label);
     toggleBtn.classList.toggle('is-active', isExpanded);
+  }
+  const railBtn = document.getElementById('sidebar-rail-collapse-btn');
+  if (railBtn) {
+    railBtn.setAttribute('aria-expanded', String(!state.sidebarCollapsed));
+    railBtn.setAttribute('aria-label', state.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    railBtn.setAttribute('title', state.sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)');
   }
 }
 
@@ -194,10 +202,10 @@ function renderTopbar() {
   const isExpanded = window.innerWidth <= 1024 ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
   const leftHtml = `
     <div class="header-left">
-      <button type="button" class="header-brand-btn" data-action="go-forms" title="AskForms Home">${brandHtml}</button>
-      <button type="button" id="sidebar-toggle-btn" class="header-icon-btn ${isExpanded ? 'is-active' : ''}" data-action="toggle-sidebar" aria-label="${isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}" aria-expanded="${String(isExpanded)}" title="Toggle sidebar (Ctrl+B)">
+      <button type="button" id="sidebar-toggle-btn" class="header-icon-btn header-mobile-menu-btn ${isExpanded ? 'is-active' : ''}" data-action="toggle-sidebar" aria-label="${isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}" aria-expanded="${String(isExpanded)}" title="Toggle menu">
         ${icons.panelLeft}
       </button>
+      <button type="button" class="header-brand-btn" data-action="go-forms" title="AskForms Home">${brandHtml}</button>
       <span class="header-divider" aria-hidden="true"></span>
       <h1 class="header-screen-title">${escapeHtml(screenTitle)}</h1>
       ${isDemoMode() ? '<span class="tag tag-accent">Demo</span>' : ''}
@@ -275,7 +283,12 @@ function renderSidebar() {
     : state.hostedMode
     ? 'Hosted Workspace'
     : 'Self-Hosted Edge';
-  const footerHtml = `<div class="sidebar-footer"><span class="form-dot"></span><span>${modeLabel}</span></div>`;
+  const footerHtml = `<div class="sidebar-footer" title="${modeLabel}"><span class="form-dot"></span><span>${modeLabel}</span></div>`;
+  const railToggleBtnHtml = `
+    <button type="button" id="sidebar-rail-collapse-btn" class="sidebar-rail-toggle-btn" data-action="toggle-sidebar" aria-expanded="${String(!state.sidebarCollapsed)}" aria-label="${state.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}" title="${state.sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}">
+      ${icons.panelLeft}
+    </button>
+  `;
 
   if (state.view === 'form' && state.selectedForm) {
     const f = state.selectedForm;
@@ -283,21 +296,24 @@ function renderSidebar() {
     const activeForms = state.forms.filter((item) => !item.is_archived);
     const switcherHtml =
       activeForms.length > 1
-        ? `<select id="sidebar-form-switcher" class="sidebar-form-select" aria-label="Switch form">
-             ${activeForms
-               .map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === f.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`)
-               .join('')}
-           </select>`
+        ? `<div class="sidebar-studio-switcher">
+             <select id="sidebar-form-switcher" class="sidebar-form-select" aria-label="Switch form">
+               ${activeForms
+                 .map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === f.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`)
+                 .join('')}
+             </select>
+           </div>`
         : '';
 
     const studioTopHtml = `
-      <div class="sidebar-studio-top">
-        <button type="button" class="sidebar-back-btn" data-action="go-forms">
+      <div class="sidebar-collapse-row">
+        <button type="button" class="sidebar-back-btn" data-action="go-forms" title="All Forms">
           ${icons.arrowLeft}
           <span>All Forms</span>
         </button>
-        ${switcherHtml}
+        ${railToggleBtnHtml}
       </div>
+      ${switcherHtml}
     `;
 
     let bodyHtml = '';
@@ -310,7 +326,7 @@ function renderSidebar() {
           <div class="sidebar-section-label">Publish</div>
           ${PUBLISH_NAV_ITEMS.map(
             (item) => `
-              <button type="button" class="sidebar-nav-btn ${subTab === item.id ? 'active' : ''}" data-publish-subtab="${item.id}">
+              <button type="button" class="sidebar-nav-btn ${subTab === item.id ? 'active' : ''}" data-publish-subtab="${item.id}" title="${escapeHtml(item.label)}">
                 ${icons[item.icon] || icons.link}
                 <span>${escapeHtml(item.label)}</span>
               </button>`
@@ -329,7 +345,7 @@ function renderSidebar() {
           <div class="sidebar-section-label">Form Settings</div>
           ${SETTINGS_NAV_ITEMS.map(
             (item) => `
-              <button type="button" class="sidebar-nav-btn ${activeSub === item.id ? 'active' : ''}" data-settings-subtab="${item.id}">
+              <button type="button" class="sidebar-nav-btn ${activeSub === item.id ? 'active' : ''}" data-settings-subtab="${item.id}" title="${escapeHtml(item.label)}">
                 ${icons[item.icon] || icons.sliders}
                 <span>${escapeHtml(item.label)}</span>
               </button>`
@@ -394,20 +410,25 @@ function renderSidebar() {
 
   els.sidebar.innerHTML = `
     <div class="sidebar-inner">
+      <div class="sidebar-collapse-row">
+        <span class="sidebar-collapse-title">Workspace</span>
+        ${railToggleBtnHtml}
+      </div>
+
       <div class="sidebar-nav-groups">
-        <div class="sidebar-section-label">Workspace</div>
-        <button type="button" class="sidebar-nav-btn ${isForms ? 'active' : ''}" data-nav="forms">${icons.forms} <span>All Forms</span></button>
-        <button type="button" class="sidebar-nav-btn ${isChannels ? 'active' : ''}" data-nav="channels">${icons.bell} <span>Alert Channels</span></button>
-        <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace">${icons.palette} <span>Brand &amp; Hosting</span></button>
-        ${showPartner ? `<button type="button" class="sidebar-nav-btn ${isPartner ? 'active' : ''}" data-nav="partner">${icons.shield} <span>Partner Clients</span></button>` : ''}
+        <button type="button" class="sidebar-nav-btn ${isForms ? 'active' : ''}" data-nav="forms" title="All Forms">${icons.forms} <span>All Forms</span></button>
+        <button type="button" class="sidebar-nav-btn ${isChannels ? 'active' : ''}" data-nav="channels" title="Alert Channels">${icons.bell} <span>Alert Channels</span></button>
+        <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace" title="Brand &amp; Hosting">${icons.palette} <span>Brand &amp; Hosting</span></button>
+        ${showPartner ? `<button type="button" class="sidebar-nav-btn ${isPartner ? 'active' : ''}" data-nav="partner" title="Partner Clients">${icons.shield} <span>Partner Clients</span></button>` : ''}
       </div>
 
-      <div class="sidebar-divider"></div>
-
-      <div class="sidebar-nav-groups" style="padding-top:0;">
-        <div class="sidebar-section-label">Projects</div>
+      <div class="sidebar-projects-section">
+        <div class="sidebar-divider"></div>
+        <div class="sidebar-nav-groups" style="padding-top:0;">
+          <div class="sidebar-section-label">Projects</div>
+        </div>
+        <div class="sidebar-tree">${treeHtml}</div>
       </div>
-      <div class="sidebar-tree">${treeHtml}</div>
 
       ${footerHtml}
     </div>
@@ -1853,7 +1874,8 @@ async function persistBuilderConfig(extraPayload = {}, toastMsg = 'Saved') {
 async function refreshBuilderPreview(forceServer = false) {
   if (state.view !== 'form' || state.formTab !== 'builder' || !state.selectedForm || !state.builderConfig) return;
   const iframe = document.getElementById('bf-live-preview-iframe');
-  if (!isDemoMode() && forceServer) {
+  const previewStyle = state.previewStyle || 'hosted';
+  if (!isDemoMode() && forceServer && previewStyle === 'hosted') {
     try {
       const res = await api.previewFormHtml(state.selectedForm.id, {
         name: state.selectedForm.name,
@@ -1866,7 +1888,7 @@ async function refreshBuilderPreview(forceServer = false) {
       }
     } catch {}
   }
-  const clientHtml = buildClientPreviewDoc(state.selectedForm, state.builderConfig, state.workspace);
+  const clientHtml = buildClientPreviewDoc(state.selectedForm, state.builderConfig, state.workspace, { previewStyle });
   state.builderPreviewHtml = clientHtml;
   if (iframe) iframe.srcdoc = clientHtml;
 }
@@ -1966,7 +1988,7 @@ function render() {
     return;
   }
 
-  const routeKey = `${state.view}:${state.selectedFormId || ''}:${state.formTab}:${state.settingsSubTab}:${state.publishSubTab}:${state.builderPreviewMode}:${state.previewDevice}:${state.statusFilter}:${state.projectFilter}`;
+  const routeKey = `${state.view}:${state.selectedFormId || ''}:${state.formTab}:${state.settingsSubTab}:${state.publishSubTab}:${state.builderPreviewMode}:${state.previewDevice}:${state.previewStyle}:${state.statusFilter}:${state.projectFilter}`;
   const shouldAnimate = routeKey !== lastRouteKey;
   lastRouteKey = routeKey;
 
@@ -2268,6 +2290,15 @@ document.addEventListener('click', async (e) => {
   if (devBtn) {
     state.previewDevice = devBtn.dataset.previewDevice || 'desktop';
     render();
+    return;
+  }
+
+  const styleBtn = e.target.closest('[data-preview-style]');
+  if (styleBtn) {
+    state.previewStyle = styleBtn.dataset.previewStyle || 'hosted';
+    state.builderPreviewHtml = '';
+    render();
+    refreshBuilderPreview(!isDemoMode());
     return;
   }
 
