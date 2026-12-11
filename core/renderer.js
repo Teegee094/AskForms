@@ -50,25 +50,32 @@ const RADIUS_PRESETS = {
 const GOOGLE_FONTS_LINK =
   'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
 
-function resolveTheme(workspace = {}) {
-  const fonts = FONT_PRESETS[workspace.font_preset] || FONT_PRESETS.minimal;
-  const radii = RADIUS_PRESETS[workspace.radius_preset] || RADIUS_PRESETS.balanced;
+function resolveTheme(workspace = {}, design = {}) {
+  const fonts = FONT_PRESETS[design.fontPreset || workspace.font_preset] || FONT_PRESETS.minimal;
+  const radii = RADIUS_PRESETS[design.radiusPreset || workspace.radius_preset] || RADIUS_PRESETS.balanced;
+  const maxWidth =
+    design.formWidth === 'compact' ? '540px' : design.formWidth === 'wide' ? '820px' : '660px';
+  const rawCss = String(design.customCss || '').replace(/<\/style/gi, '/* blocked */');
   return {
-    bg: workspace.bg_color || '#eef4f6',
-    surface: workspace.surface_color || '#ffffff',
+    bg: design.bgColor || workspace.bg_color || '#eef4f6',
+    surface: design.surfaceColor || workspace.surface_color || '#ffffff',
     border: '#d8e3e8',
     ink: '#14383e',
     muted: '#5f737d',
-    accent: workspace.accent_color || '#14383e',
-    accentText: workspace.accent_text_color || '#ffffff',
+    accent: design.accentColor || workspace.accent_color || '#14383e',
+    accentText: design.accentTextColor || workspace.accent_text_color || '#ffffff',
     headingFont: fonts.heading,
     bodyFont: fonts.body,
     tracking: fonts.tracking,
     cardRadius: radii.card,
     inputRadius: radii.input,
     buttonRadius: radii.button,
-    logoUrl: workspace.logo_url || '',
+    logoUrl: design.logoUrl || workspace.logo_url || '',
     brandName: workspace.brand_name || 'AskForms',
+    inputStyle: ['outlined', 'filled', 'underline'].includes(design.inputStyle) ? design.inputStyle : 'outlined',
+    labelAlign: design.labelAlign === 'left' ? 'left' : 'top',
+    maxWidth,
+    customCss: rawCss,
   };
 }
 
@@ -76,6 +83,9 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
   const id = `af_${escapeHtml(field.name)}`;
   const name = escapeHtml(field.name);
   const label = escapeHtml(field.label || field.name);
+  const hoverTip = field.hoverText
+    ? `<span class="af-hover-tip" title="${escapeHtml(field.hoverText)}" tabindex="0" aria-label="${escapeHtml(field.hoverText)}">?<span class="af-hover-bubble">${escapeHtml(field.hoverText)}</span></span>`
+    : '';
   const sublabelHtml = field.sublabel
     ? `<div class="af-sublabel">${escapeHtml(field.sublabel)}</div>`
     : '';
@@ -103,7 +113,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
     const firstVal = prefill[`${field.name}__first`] ?? scalarParts[0] ?? '';
     const lastVal = prefill[`${field.name}__last`] ?? (scalarParts.length > 1 ? scalarParts.slice(1).join(' ') : '');
     return `${wrapStart}
-      <label class="af-label">${label} ${reqStar}</label>
+      <label class="af-label">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
       <div class="af-subgrid-2">
         <div>
@@ -118,7 +128,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
 
   if (field.type === 'address') {
     return `${wrapStart}
-      <label class="af-label">${label} ${reqStar}</label>
+      <label class="af-label">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
       <div class="af-address-grid">
         <input class="af-input af-addr-full" type="text" name="${name}__street" data-compound="${name}" placeholder="Street address" value="${escapeHtml(prefill[`${field.name}__street`] ?? '')}" ${readOnly} />
@@ -132,7 +142,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
 
   if (field.type === 'textarea') {
     return `${wrapStart}
-      <label class="af-label" for="${id}">${label} ${reqStar}</label>
+      <label class="af-label" for="${id}">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
       <textarea class="af-input af-textarea" id="${id}" name="${name}" placeholder="${escapeHtml(field.placeholder || '')}" ${readOnly}>${escapeHtml(preVal)}</textarea>
     ${wrapEnd}`;
@@ -143,7 +153,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
       .map((o) => `<option value="${escapeHtml(o)}" ${preVal === o ? 'selected' : ''}>${escapeHtml(o)}</option>`)
       .join('');
     return `${wrapStart}
-      <label class="af-label" for="${id}">${label} ${reqStar}</label>
+      <label class="af-label" for="${id}">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
       <select class="af-input af-select" id="${id}" name="${name}">
         <option value="">${escapeHtml(field.placeholder || 'Select an option...')}</option>
@@ -153,6 +163,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
   }
 
   if (field.type === 'radio') {
+    const colsClass = field.spreadColumns === 3 ? 'af-cols-3' : field.spreadColumns === 2 ? 'af-cols-2' : '';
     const opts = (field.options || [])
       .map(
         (o) => `<label class="af-choice-row">
@@ -169,13 +180,14 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
          </label>`
       : '';
     return `${wrapStart}
-      <label class="af-label">${label} ${reqStar}</label>
+      <label class="af-label">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
-      <div class="af-choice-list" style="accent-color:${escapeHtml(accent)};">${opts}${otherHtml}</div>
+      <div class="af-choice-list ${colsClass}" style="accent-color:${escapeHtml(accent)};">${opts}${otherHtml}</div>
     ${wrapEnd}`;
   }
 
   if (field.type === 'checkbox_group') {
+    const colsClass = field.spreadColumns === 3 ? 'af-cols-3' : field.spreadColumns === 2 ? 'af-cols-2' : '';
     const preSet = new Set(String(preVal || '').split(',').map((s) => s.trim()).filter(Boolean));
     const opts = (field.options || [])
       .map(
@@ -193,9 +205,9 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
          </label>`
       : '';
     return `${wrapStart}
-      <label class="af-label">${label} ${reqStar}</label>
+      <label class="af-label">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
-      <div class="af-choice-list" style="accent-color:${escapeHtml(accent)};">${opts}${otherHtml}</div>
+      <div class="af-choice-list ${colsClass}" style="accent-color:${escapeHtml(accent)};">${opts}${otherHtml}</div>
     ${wrapEnd}`;
   }
 
@@ -204,15 +216,56 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
     return `${wrapStart}
       <label class="af-choice-row af-single-check" style="accent-color:${escapeHtml(accent)};">
         <input id="${id}" type="checkbox" name="${name}" value="Yes" ${isChecked ? 'checked' : ''} />
-        <span>${label} ${reqStar}</span>
+        <span>${label} ${hoverTip}${reqStar}</span>
       </label>
       ${sublabelHtml}
     ${wrapEnd}`;
   }
 
+  if (field.type === 'rating') {
+    const preNum = Number(preVal) || 0;
+    return `${wrapStart}
+      <label class="af-label">${label} ${hoverTip}${reqStar}</label>
+      ${sublabelHtml}
+      <div class="af-rating-group" data-rating-field="${name}" role="radiogroup" aria-label="${label}">
+        ${[1, 2, 3, 4, 5]
+          .map(
+            (n) =>
+              `<button type="button" class="af-rate-star ${preNum >= n ? 'lit' : ''}" data-rate-val="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">&#9733;</button>`
+          )
+          .join('')}
+        <input type="hidden" id="${id}" name="${name}" value="${preNum ? String(preNum) : ''}" />
+      </div>
+    ${wrapEnd}`;
+  }
+
+  if (field.type === 'scale') {
+    const maxScale = Math.max(3, Math.min(10, Number(field.scaleMax) || 5));
+    const preNum = Number(preVal) || 0;
+    return `${wrapStart}
+      <label class="af-label">${label} ${hoverTip}${reqStar}</label>
+      ${sublabelHtml}
+      <div class="af-scale-wrap" data-scale-field="${name}" role="radiogroup" aria-label="${label}">
+        <div class="af-scale-pills">
+          ${Array.from({ length: maxScale }, (_, idx) => idx + 1)
+            .map(
+              (n) =>
+                `<button type="button" class="af-scale-btn ${preNum === n ? 'lit' : ''}" data-scale-val="${n}">${n}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="af-scale-labels">
+          <span>${escapeHtml(field.scaleMinLabel || 'Not at all')}</span>
+          <span>${escapeHtml(field.scaleMaxLabel || 'Extremely')}</span>
+        </div>
+        <input type="hidden" id="${id}" name="${name}" value="${preNum ? String(preNum) : ''}" />
+      </div>
+    ${wrapEnd}`;
+  }
+
   if (field.type === 'file') {
     return `${wrapStart}
-      <label class="af-label" for="${id}">${label} ${reqStar}</label>
+      <label class="af-label" for="${id}">${label} ${hoverTip}${reqStar}</label>
       ${sublabelHtml}
       <input class="af-input af-file-input" id="${id}" type="file" name="${name}" ${field.fileAccept ? `accept="${escapeHtml(field.fileAccept)}"` : ''} data-max-mb="${escapeHtml(String(field.fileMaxMb || 5))}" />
       <div class="af-hint">Max ${escapeHtml(String(field.fileMaxMb || 5))} MB${field.fileAccept ? ` (${escapeHtml(field.fileAccept)})` : ''}</div>
@@ -222,7 +275,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
   if (field.type === 'signature') {
     return `${wrapStart}
       <div class="af-sig-head">
-        <label class="af-label" style="margin:0;">${label} ${reqStar}</label>
+        <label class="af-label" style="margin:0;">${label} ${hoverTip}${reqStar}</label>
         <button type="button" class="af-sig-clear" data-sig-clear="${name}">Clear</button>
       </div>
       ${sublabelHtml}
@@ -242,7 +295,7 @@ function renderFieldControl(field, prefill = {}, accent = '#14383e') {
   const phText = field.placeholder || (field.mask ? field.mask : '');
 
   return `${wrapStart}
-    <label class="af-label" for="${id}">${label} ${reqStar}</label>
+    <label class="af-label" for="${id}">${label} ${hoverTip}${reqStar}</label>
     ${sublabelHtml}
     <input class="af-input" id="${id}" type="${inputType}" name="${name}" placeholder="${escapeHtml(phText)}" value="${escapeHtml(preVal)}" ${minAttr} ${maxAttr} ${maskAttr} ${readOnly} />
   ${wrapEnd}`;
@@ -341,12 +394,52 @@ export function renderPublicFormPage({
     return renderPasswordGatePage({ form, slug, baseUrl, workspace, embedded, errorMsg });
   }
 
-  const theme = resolveTheme(workspace);
+  const theme = resolveTheme(workspace, config.design || {});
   const publicCfg = buildPublicFormConfig(config);
   const actionUrl = `${baseUrl}/f/${encodeURIComponent(slug)}`;
   const isCardMode = config.layout === 'card';
   const turnstileKey = (config.security?.turnstileSiteKey || '').trim();
   const showHeader = !embedded;
+
+  const statusState = config.status?.state || 'active';
+  const isDateClosed =
+    statusState === 'disable_on_date' &&
+    config.status?.disableAt &&
+    Number.isFinite(Date.parse(config.status.disableAt)) &&
+    Date.now() >= Date.parse(config.status.disableAt);
+  const isLimitClosed =
+    statusState === 'disable_at_limit' &&
+    Number(config.status?.maxSubmissions) > 0 &&
+    Number(form.submission_count || 0) >= Number(config.status.maxSubmissions);
+  const isClosed = form.is_active === 0 || form.is_active === false || statusState === 'paused' || isDateClosed || isLimitClosed;
+  if (isClosed) {
+    const closedMsg = config.status?.pausedMessage || 'This form is currently closed and not accepting new responses.';
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
+  <title>${escapeHtml(form.name)} | Closed</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: ${embedded ? 'auto' : '100vh'}; display: grid; place-items: center; padding: ${embedded ? '8px' : '24px'}; background: ${embedded ? 'transparent' : theme.bg}; color: ${theme.ink}; font-family: ${theme.bodyFont}; }
+    .card { width: 100%; max-width: 500px; background: ${theme.surface}; border: 1px solid ${theme.border}; border-radius: ${theme.cardRadius}; padding: 32px; box-shadow: ${embedded ? 'none' : '0 8px 24px rgba(20, 56, 62, 0.06)'}; }
+    h1 { margin: 0 0 10px; font-family: ${theme.headingFont}; font-size: 22px; font-weight: 700; letter-spacing: ${theme.tracking}; }
+    p { margin: 0; font-size: 14.5px; line-height: 1.6; color: ${theme.muted}; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>${escapeHtml(form.name)}</h1>
+    <p>${escapeHtml(closedMsg)}</p>
+  </main>
+</body>
+</html>`;
+  }
 
   let bodyStepsHtml = '';
   let totalSteps = 1;
@@ -479,7 +572,7 @@ export function renderPublicFormPage({
     }
     .af-card {
       width: 100%;
-      max-width: ${embedded ? '100%' : '660px'};
+      max-width: ${embedded ? '100%' : theme.maxWidth};
       background: ${theme.surface};
       border: 1px solid ${theme.border};
       border-radius: ${theme.cardRadius};
@@ -508,31 +601,61 @@ export function renderPublicFormPage({
     .af-subgrid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .af-address-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .af-addr-full { grid-column: span 2; }
-    @media (max-width: 560px) {
-      .af-col-6, .af-col-4 { grid-column: span 12; }
-      .af-subgrid-2, .af-address-grid { grid-template-columns: 1fr; }
-      .af-addr-full { grid-column: span 1; }
-      .af-card { padding: 20px; }
+    .af-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: ${theme.ink}; margin-bottom: 6px; }
+    .af-hover-tip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #e4edf1;
+      color: ${theme.ink};
+      font-size: 11px;
+      font-weight: 700;
+      cursor: help;
     }
-    .af-label { display: block; font-size: 13.5px; font-weight: 600; color: ${theme.ink}; margin-bottom: 6px; }
+    .af-hover-bubble {
+      display: none;
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 6px);
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 220px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: #14383e;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.35;
+      white-space: normal;
+      z-index: 30;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+    }
+    .af-hover-tip:hover .af-hover-bubble, .af-hover-tip:focus .af-hover-bubble { display: block; }
     .af-req { color: #c53030; margin-left: 2px; }
     .af-sublabel, .af-hint { font-size: 12px; color: ${theme.muted}; margin-bottom: 6px; line-height: 1.4; }
     .af-hint { margin-top: 5px; margin-bottom: 0; }
     .af-input {
       width: 100%;
       padding: 10px 13px;
-      border-radius: ${theme.inputRadius};
-      border: 1px solid ${theme.border};
-      background: ${theme.surface};
+      border-radius: ${theme.inputStyle === 'underline' ? '0' : theme.inputRadius};
+      border: ${theme.inputStyle === 'underline' ? `0; border-bottom: 1.5px solid ${theme.border}` : `1px solid ${theme.border}`};
+      background: ${theme.inputStyle === 'filled' ? '#f4f7f9' : theme.inputStyle === 'underline' ? 'transparent' : theme.surface};
       color: ${theme.ink};
       font: inherit;
       font-size: 14px;
       outline: none;
       transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    .af-input:focus { border-color: ${theme.accent}; box-shadow: 0 0 0 3px rgba(20, 56, 62, 0.08); }
+    .af-input:focus { border-color: ${theme.accent}; box-shadow: ${theme.inputStyle === 'underline' ? 'none' : '0 0 0 3px rgba(20, 56, 62, 0.08)'}; }
     .af-textarea { min-height: 104px; resize: vertical; }
-    .af-choice-list { display: flex; flex-direction: column; gap: 8px; }
+    .af-choice-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .af-choice-list.af-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .af-choice-list.af-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .af-choice-row {
       display: flex;
       align-items: center;
@@ -546,7 +669,64 @@ export function renderPublicFormPage({
       background: ${theme.surface};
     }
     .af-choice-row input[type="radio"], .af-choice-row input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; }
-    .af-other-input { flex: 1; min-width: 120px; border: 0; border-bottom: 1px solid ${theme.border}; padding: 2px 4px; font: inherit; font-size: 13.5px; outline: none; background: transparent; }
+    .af-other-input { flex: 1; min-width: 80px; border: 0; border-bottom: 1px solid ${theme.border}; padding: 2px 4px; font: inherit; font-size: 13.5px; outline: none; background: transparent; }
+    .af-rating-group { display: inline-flex; align-items: center; gap: 6px; }
+    .af-rate-star {
+      width: 40px;
+      height: 40px;
+      border-radius: ${theme.inputRadius};
+      border: 1px solid ${theme.border};
+      background: ${theme.surface};
+      color: #94a3b0;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+    }
+    .af-rate-star:hover, .af-rate-star.lit { border-color: ${theme.accent}; background: rgba(13, 148, 136, 0.08); color: #d97706; }
+    .af-scale-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .af-scale-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(34px, 1fr)); gap: 6px; }
+    .af-scale-btn {
+      height: 38px;
+      border-radius: ${theme.inputRadius};
+      border: 1px solid ${theme.border};
+      background: ${theme.surface};
+      color: ${theme.ink};
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .af-scale-btn:hover { border-color: ${theme.accent}; }
+    .af-scale-btn.lit { background: ${theme.accent}; border-color: ${theme.accent}; color: ${theme.accentText}; }
+    .af-scale-labels { display: flex; justify-content: space-between; font-size: 12px; color: ${theme.muted}; }
+    .af-align-left .af-field:not([data-field-type="heading"]):not([data-field-type="paragraph"]):not([data-field-type="divider"]) {
+      display: grid;
+      grid-template-columns: 165px minmax(0, 1fr);
+      gap: 4px 16px;
+      align-items: start;
+    }
+    .af-align-left .af-label { padding-top: 9px; margin-bottom: 0; }
+    .af-align-left .af-sublabel, .af-align-left .af-field-error, .af-align-left .af-hint { grid-column: 2; }
+    .af-review-summary {
+      padding: 16px;
+      border: 1px solid ${theme.border};
+      border-radius: ${theme.inputRadius};
+      background: #f8fbfc;
+      margin-top: 14px;
+    }
+    .af-review-summary h3 { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: ${theme.ink}; }
+    .af-review-row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid #e6eef1; font-size: 13.5px; }
+    .af-review-row:last-child { border-bottom: 0; }
+    @media (max-width: 560px) {
+      .af-col-6, .af-col-4 { grid-column: span 12; }
+      .af-subgrid-2, .af-address-grid, .af-choice-list.af-cols-2, .af-choice-list.af-cols-3 { grid-template-columns: 1fr; }
+      .af-addr-full { grid-column: span 1; }
+      .af-align-left .af-field:not([data-field-type="heading"]) { grid-template-columns: 1fr; }
+      .af-align-left .af-sublabel, .af-align-left .af-field-error, .af-align-left .af-hint { grid-column: 1; }
+      .af-card { padding: 20px; }
+    }
     .af-section-h2 { margin: 8px 0 0; font-family: ${theme.headingFont}; font-size: 18px; font-weight: 700; color: ${theme.ink}; }
     .af-paragraph { margin: 0; font-size: 14px; line-height: 1.55; color: ${theme.muted}; }
     .af-divider { border: 0; border-top: 1px solid ${theme.border}; margin: 6px 0; }
@@ -588,6 +768,7 @@ export function renderPublicFormPage({
     .af-powered { margin-top: 14px; font-size: 12px; color: ${theme.muted}; text-align: center; }
     .af-powered a { color: ${theme.ink}; font-weight: 600; text-decoration: none; }
     .af-powered a:hover { text-decoration: underline; }
+    ${theme.customCss}
   </style>
 </head>
 <body>
@@ -595,11 +776,12 @@ export function renderPublicFormPage({
     <main class="af-card">
       ${formHeaderHtml}
       ${reviewGateHtml}
-      <form id="af-public-form" class="${reviewGateUrl ? 'af-hidden' : ''}" action="${escapeHtml(actionUrl)}" method="POST" enctype="multipart/form-data" novalidate>
+      <form id="af-public-form" class="${[reviewGateUrl ? 'af-hidden' : '', theme.labelAlign === 'left' ? 'af-align-left' : ''].filter(Boolean).join(' ')}" action="${escapeHtml(actionUrl)}" method="POST" enctype="multipart/form-data" novalidate>
         ${progressBarHtml}
         <input type="text" name="_gotcha" style="display:none !important" tabindex="-1" autocomplete="off" />
         <input type="hidden" id="af-rating-hidden" name="rating" value="" />
         ${bodyStepsHtml}
+        <div id="af-review-summary" class="af-review-summary af-hidden"></div>
         <div id="af-form-error" class="af-form-error" role="alert"></div>
       </form>
       <div id="af-done-panel" class="af-done af-hidden" role="status">
@@ -956,13 +1138,86 @@ export function renderPublicFormPage({
         });
       });
 
+      // Survey Star Rating & Numeric Scale interactive controls
+      document.querySelectorAll('[data-rating-field]').forEach((group) => {
+        const fname = group.getAttribute('data-rating-field');
+        const hidden = formEl.querySelector('input[type="hidden"][name="' + fname + '"]');
+        const btns = Array.from(group.querySelectorAll('[data-rate-val]'));
+        if (hidden && hidden.value) {
+          const cur = Number(hidden.value);
+          btns.forEach((b) => b.classList.toggle('lit', Number(b.getAttribute('data-rate-val')) <= cur));
+        }
+        btns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = Number(btn.getAttribute('data-rate-val'));
+            if (hidden) hidden.value = String(val);
+            btns.forEach((b) => b.classList.toggle('lit', Number(b.getAttribute('data-rate-val')) <= val));
+            evalConditions();
+          });
+        });
+      });
+
+      document.querySelectorAll('[data-scale-field]').forEach((wrap) => {
+        const fname = wrap.getAttribute('data-scale-field');
+        const hidden = formEl.querySelector('input[type="hidden"][name="' + fname + '"]');
+        const btns = Array.from(wrap.querySelectorAll('[data-scale-val]'));
+        if (hidden && hidden.value) {
+          const cur = Number(hidden.value);
+          btns.forEach((b) => b.classList.toggle('lit', Number(b.getAttribute('data-scale-val')) === cur));
+        }
+        btns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = Number(btn.getAttribute('data-scale-val'));
+            if (hidden) hidden.value = String(val);
+            btns.forEach((b) => b.classList.toggle('lit', Number(b.getAttribute('data-scale-val')) === val));
+            evalConditions();
+          });
+        });
+      });
+
       const formErr = document.getElementById('af-form-error');
       const donePanel = document.getElementById('af-done-panel');
+      const reviewSummaryEl = document.getElementById('af-review-summary');
+      let awaitingConfirm = false;
 
       formEl.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (formErr) { formErr.textContent = ''; formErr.classList.remove('visible'); }
         if (!validateStep(steps[currentStep])) return;
+
+        if (CFG.reviewBeforeSubmit && !awaitingConfirm && reviewSummaryEl) {
+          const vals = readFormValues();
+          const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const rows = CFG.fields
+            .filter((fld) => !['heading', 'paragraph', 'divider', 'page_break'].includes(fld.type) && !latestLogic.hidden.has(fld.name))
+            .map((fld) => {
+              const raw = vals[fld.name];
+              const disp = Array.isArray(raw) ? raw.join(', ') : String(raw || '').trim() || '-';
+              return '<div class="af-review-row"><strong>' + esc(fld.label) + '</strong><span>' + esc(disp) + '</span></div>';
+            })
+            .join('');
+          reviewSummaryEl.innerHTML =
+            '<h3>Review your answers</h3>' +
+            rows +
+            '<div class="af-step-actions" style="margin-top:14px;">' +
+            '<button type="button" class="af-btn af-btn-secondary" id="af-review-back">Edit Answers</button>' +
+            '<button type="button" class="af-btn af-btn-primary" id="af-review-confirm">Confirm &amp; ' + esc(CFG.submitLabel || 'Submit') + '</button>' +
+            '</div>';
+          steps.forEach((s) => s.classList.add('af-hidden'));
+          reviewSummaryEl.classList.remove('af-hidden');
+          awaitingConfirm = true;
+          document.getElementById('af-review-back')?.addEventListener('click', () => {
+            awaitingConfirm = false;
+            reviewSummaryEl.classList.add('af-hidden');
+            showStep(currentStep);
+          });
+          document.getElementById('af-review-confirm')?.addEventListener('click', () => {
+            formEl.requestSubmit();
+          });
+          postHeight();
+          return;
+        }
+        awaitingConfirm = false;
 
         const btn = document.getElementById('af-submit-btn');
         const origLabel = btn ? btn.textContent : 'Send';
@@ -1003,8 +1258,10 @@ export function renderPublicFormPage({
           if (bodyEl && data.thankYouBody) bodyEl.textContent = data.thankYouBody;
 
           formEl.classList.add('af-hidden');
+          reviewSummaryEl?.classList.add('af-hidden');
           donePanel?.classList.remove('af-hidden');
           formEl.reset();
+          document.querySelectorAll('.af-rate-star.lit, .af-scale-btn.lit').forEach((el) => el.classList.remove('lit'));
           postHeight();
         } catch {
           if (formErr) { formErr.textContent = 'Network error. Please try again.'; formErr.classList.add('visible'); }
@@ -1015,6 +1272,7 @@ export function renderPublicFormPage({
 
       document.getElementById('af-reset-btn')?.addEventListener('click', () => {
         donePanel?.classList.add('af-hidden');
+        reviewSummaryEl?.classList.add('af-hidden');
         formEl.classList.remove('af-hidden');
         showStep(0);
         evalConditions();

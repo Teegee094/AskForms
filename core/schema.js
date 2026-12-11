@@ -27,6 +27,10 @@ export const FIELD_TYPES = [
   { type: 'file', label: 'File Upload', group: 'input', isInput: true },
   { type: 'signature', label: 'Signature Pad', group: 'input', isInput: true },
 
+  // Survey
+  { type: 'rating', label: 'Star Rating', group: 'survey', isInput: true },
+  { type: 'scale', label: 'Scale Rating', group: 'survey', isInput: true },
+
   // Structure
   { type: 'heading', label: 'Heading', group: 'structure', isInput: false },
   { type: 'paragraph', label: 'Paragraph', group: 'structure', isInput: false },
@@ -104,6 +108,8 @@ export function normalizeField(raw = {}, idx = 0) {
     time: 'Preferred time',
     file: 'Upload attachment',
     signature: 'Signature',
+    rating: 'Overall rating',
+    scale: 'How likely are you to recommend us?',
     heading: 'Section heading',
     paragraph: 'Supporting instructions or context for respondents.',
     divider: 'Divider',
@@ -130,12 +136,17 @@ export function normalizeField(raw = {}, idx = 0) {
     sublabel: String(raw.sublabel || ''),
     placeholder: String(raw.placeholder || ''),
     defaultValue: String(raw.defaultValue || ''),
+    hoverText: String(raw.hoverText ?? '').trim(),
     required: STRUCTURE_TYPES.has(type) ? false : Boolean(raw.required),
     readOnly: Boolean(raw.readOnly),
     hidden: Boolean(raw.hidden),
     shrink,
     options,
     allowOther: Boolean(raw.allowOther),
+    spreadColumns: [1, 2, 3].includes(Number(raw.spreadColumns)) ? Number(raw.spreadColumns) : 1,
+    scaleMax: Math.max(3, Math.min(10, Number(raw.scaleMax) || 5)),
+    scaleMinLabel: String(raw.scaleMinLabel ?? 'Not at all').trim(),
+    scaleMaxLabel: String(raw.scaleMaxLabel ?? 'Extremely').trim(),
     validation: {
       preset,
       pattern: String(raw.validation?.pattern || ''),
@@ -265,6 +276,15 @@ export function normalizeFormConfig(formRow = {}, legacyWebhooks = []) {
     : [];
 
   const redirectUrl = String(rawCfg.thankYou?.redirectUrl ?? formRow.redirect_url ?? '').trim();
+  const rowActive = formRow.is_active !== 0 && formRow.is_active !== false;
+  const rawStatus = rawCfg.status && typeof rawCfg.status === 'object' ? rawCfg.status : {};
+  const validStatusStates = new Set(['active', 'paused', 'disable_on_date', 'disable_at_limit']);
+  const statusState = validStatusStates.has(rawStatus.state)
+    ? rawStatus.state
+    : rowActive
+    ? 'active'
+    : 'paused';
+  const rawDesign = rawCfg.design && typeof rawCfg.design === 'object' ? rawCfg.design : {};
 
   return {
     layout,
@@ -273,6 +293,26 @@ export function normalizeFormConfig(formRow = {}, legacyWebhooks = []) {
     submitLabel: String(rawCfg.submitLabel || formRow.submit_label || 'Send enquiry').trim() || 'Send enquiry',
     reviewGateUrl: String(rawCfg.reviewGateUrl ?? formRow.review_gate_url ?? '').trim(),
     showProgressBar: rawCfg.showProgressBar !== false,
+    reviewBeforeSubmit: Boolean(rawCfg.reviewBeforeSubmit),
+    status: {
+      state: statusState,
+      disableAt: String(rawStatus.disableAt || '').trim(),
+      maxSubmissions: rawStatus.maxSubmissions ? Math.max(1, Number(rawStatus.maxSubmissions) || 100) : null,
+      pausedMessage: String(rawStatus.pausedMessage || 'This form is currently closed and not accepting new responses.').trim(),
+    },
+    design: {
+      bgColor: String(rawDesign.bgColor || '').trim(),
+      surfaceColor: String(rawDesign.surfaceColor || '').trim(),
+      accentColor: String(rawDesign.accentColor || '').trim(),
+      accentTextColor: String(rawDesign.accentTextColor || '').trim(),
+      fontPreset: String(rawDesign.fontPreset || '').trim(),
+      radiusPreset: String(rawDesign.radiusPreset || '').trim(),
+      inputStyle: ['outlined', 'filled', 'underline'].includes(rawDesign.inputStyle) ? rawDesign.inputStyle : 'outlined',
+      labelAlign: rawDesign.labelAlign === 'left' ? 'left' : 'top',
+      formWidth: ['compact', 'standard', 'wide'].includes(rawDesign.formWidth) ? rawDesign.formWidth : 'standard',
+      logoUrl: String(rawDesign.logoUrl || '').trim(),
+      customCss: String(rawDesign.customCss || '').slice(0, 6000),
+    },
     fields,
     conditions: rawConditions.map(normalizeCondition).filter((c) => c.ifField || c.target),
     thankYou: {
@@ -362,6 +402,9 @@ export function buildPublicFormConfig(config) {
     submitLabel: config.submitLabel,
     reviewGateUrl: config.reviewGateUrl,
     showProgressBar: config.showProgressBar,
+    reviewBeforeSubmit: Boolean(config.reviewBeforeSubmit),
+    status: config.status || { state: 'active', disableAt: '', maxSubmissions: null, pausedMessage: '' },
+    design: config.design || {},
     fields: config.fields,
     conditions: (config.conditions || []).filter(
       (c) => c.enabled && ['show', 'hide', 'require', 'unrequire', 'skip_page', 'redirect', 'thank_you'].includes(c.action)
@@ -389,6 +432,17 @@ export async function mergeFormConfigUpdate(existingConfig, body = {}, fallbackN
     slug: body.slug !== undefined ? slugifySlug(body.slug, base.slug) : incoming.slug ? slugifySlug(incoming.slug, base.slug) : base.slug,
     submitLabel: body.submit_label !== undefined ? String(body.submit_label).trim() || 'Send enquiry' : incoming.submitLabel || base.submitLabel,
     reviewGateUrl: body.review_gate_url !== undefined ? String(body.review_gate_url).trim() : incoming.reviewGateUrl ?? base.reviewGateUrl,
+    status: {
+      ...(base.status || {}),
+      ...(incoming.status || {}),
+      ...(body.is_active !== undefined && !incoming.status?.state
+        ? { state: body.is_active ? 'active' : 'paused' }
+        : {}),
+    },
+    design: {
+      ...(base.design || {}),
+      ...(incoming.design || {}),
+    },
     fields: Array.isArray(incoming.fields)
       ? incoming.fields
       : Array.isArray(body.fields)
@@ -470,6 +524,11 @@ export async function mergeFormConfigUpdate(existingConfig, body = {}, fallbackN
     mergedRaw.security.turnstileSecretKey = base.security?.turnstileSecretKey || '';
   }
 
-  return normalizeFormConfig({ id: base.slug, name: body.name || fallbackName, config: mergedRaw });
+  return normalizeFormConfig({
+    id: base.slug,
+    is_active: mergedRaw.status?.state === 'paused' ? 0 : 1,
+    name: body.name || fallbackName,
+    config: mergedRaw,
+  });
 }
 

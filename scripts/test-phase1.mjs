@@ -48,8 +48,8 @@ async function waitForHttpReady(url, timeoutMs = 8000) {
 }
 
 async function runUnitTests() {
-  // 1. Schema: All 19 FIELD_TYPES, Shrink widths, compound types, sanitization
-  assert.equal(FIELD_TYPES.length, 19, 'Expected 19 canonical P0 field types');
+  // 1. Schema: All 21 FIELD_TYPES, Shrink widths, compound types, sanitization
+  assert.equal(FIELD_TYPES.length, 21, 'Expected 21 canonical P0/Jotform-parity field types');
   const allFieldsCfg = normalizeFormConfig({
     id: 'all-19',
     name: 'All 19 Fields',
@@ -64,12 +64,14 @@ async function runUnitTests() {
       })),
     },
   });
-  assert.equal(allFieldsCfg.fields.length, 19);
+  assert.equal(allFieldsCfg.fields.length, 21);
   assert.equal(allFieldsCfg.fields[0].shrink, 'full');
   assert.equal(allFieldsCfg.fields[1].shrink, 'half');
   assert.equal(allFieldsCfg.fields[2].shrink, 'third');
   assert.ok(allFieldsCfg.fields.some((f) => f.type === 'fullname'));
   assert.ok(allFieldsCfg.fields.some((f) => f.type === 'address'));
+  assert.ok(allFieldsCfg.fields.some((f) => f.type === 'rating'));
+  assert.ok(allFieldsCfg.fields.some((f) => f.type === 'scale'));
 
   const withSecrets = await mergeFormConfigUpdate(allFieldsCfg, {
     new_form_password: 'top-secret-password',

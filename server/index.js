@@ -1153,6 +1153,14 @@ const server = http.createServer(async (req, res) => {
     const tenantAccountId = nodeSession?.role === 'tenant' ? String(nodeSession.accountId || '') : null;
     const canAccessForm = (form) => tenantAccountId === null || String(form?.account_id || '') === String(tenantAccountId);
 
+    if (pathname === '/api/forms/generate-draft' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const prompt = String(body.prompt || '').trim();
+      if (!prompt) return sendJson(res, 400, { error: 'Enter a description of the form you want to generate.' });
+      const draft = parseNaturalLanguageForm(prompt);
+      return sendJson(res, 200, { draft });
+    }
+
     // Hosted Multi-Tenant Account Endpoints
     if (pathname === '/api/hosted/account' && method === 'GET') {
       if (nodeSession?.role !== 'tenant' || !nodeSession.accountId) {

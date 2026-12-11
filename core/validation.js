@@ -273,6 +273,15 @@ export function validateSubmission(config = {}, rawValues = {}, files = []) {
       }
     }
 
+    if (field.type === 'rating' || field.type === 'scale') {
+      const num = Number(strVal);
+      const maxScale = field.type === 'rating' ? 5 : Math.max(3, Math.min(10, Number(field.scaleMax) || 5));
+      if (!Number.isInteger(num) || num < 1 || num > maxScale) {
+        errors.push({ field: field.name, message: `${field.label} must be a rating between 1 and ${maxScale}.` });
+        continue;
+      }
+    }
+
     if (field.validation?.minLength !== null && field.validation?.minLength !== undefined && strVal.length < Number(field.validation.minLength)) {
       errors.push({ field: field.name, message: `${field.label} must be at least ${field.validation.minLength} characters.` });
       continue;

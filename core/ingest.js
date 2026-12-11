@@ -536,8 +536,46 @@ export async function processStatelessSubmission({
     return {
       status: form ? 403 : 404,
       wantsJson,
-      body: { ok: false, errors: [{ message: form ? 'This form is currently paused.' : 'Form not found.' }] },
+      body: {
+        ok: false,
+        errors: [
+          {
+            message: form
+              ? config.status?.pausedMessage || 'This form is currently paused.'
+              : 'Form not found.',
+          },
+        ],
+      },
     };
+  }
+
+  const lifecycleState = config.status?.state || 'active';
+  if (lifecycleState === 'paused') {
+    return {
+      status: 403,
+      wantsJson,
+      body: { ok: false, errors: [{ message: config.status?.pausedMessage || 'This form is currently paused.' }] },
+    };
+  }
+  if (lifecycleState === 'disable_on_date' && config.status?.disableAt) {
+    const cutoffMs = Date.parse(config.status.disableAt);
+    if (Number.isFinite(cutoffMs) && Date.now() >= cutoffMs) {
+      return {
+        status: 403,
+        wantsJson,
+        body: { ok: false, errors: [{ message: config.status?.pausedMessage || 'This form has passed its closing date and is no longer accepting responses.' }] },
+      };
+    }
+  }
+  if (lifecycleState === 'disable_at_limit' && Number(config.status?.maxSubmissions) > 0) {
+    const subCount = Number(form.submission_count || 0);
+    if (subCount >= Number(config.status.maxSubmissions)) {
+      return {
+        status: 403,
+        wantsJson,
+        body: { ok: false, errors: [{ message: config.status?.pausedMessage || 'This form has reached its response limit and is now closed.' }] },
+      };
+    }
   }
 
   if (!isOriginAllowed(config.security?.allowedOrigins, origin, referer)) {

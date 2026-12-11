@@ -193,12 +193,15 @@ export const api = {
         config: {
           layout: payload.config?.layout || 'classic',
           slug,
-          description: '',
+          description: payload.config?.description || '',
           submitLabel: payload.submit_label || 'Send enquiry',
           showProgressBar: true,
+          reviewBeforeSubmit: Boolean(payload.config?.reviewBeforeSubmit),
+          status: payload.config?.status || { state: 'active', disableAt: '', maxSubmissions: null, pausedMessage: 'This form is currently closed and not accepting new responses.' },
+          design: payload.config?.design || {},
           fields: baseFields,
-          conditions: [],
-          thankYou: { mode: 'message', heading: 'Submission received', body: 'Thank you for your response.', redirectUrl: '', showFillAgain: true },
+          conditions: payload.config?.conditions || [],
+          thankYou: payload.config?.thankYou || { mode: 'message', heading: 'Submission received', body: 'Thank you for your response.', redirectUrl: '', showFillAgain: true },
           security: { passwordEnabled: false, honeypot: true, turnstileSiteKey: '', allowedOrigins: '*', rateLimitPerHour: 120 },
           destinations: {
             email: { enabled: false, provider: 'resend', to: payload.email_recipients || '', subject: 'New submission: {form_name}', attachPdf: true, attachUploads: true, hideEmptyFields: true },
@@ -212,6 +215,43 @@ export const api = {
       return { form: created };
     }
     return request('/api/forms', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  generateFormDraft: async (prompt) => {
+    const clean = String(prompt || '').trim();
+    if (IS_DEMO_MODE) {
+      const lower = clean.toLowerCase();
+      const fields = [
+        { id: 'f_1', name: 'full_name', type: 'fullname', label: 'Full name', required: true, shrink: 'full', options: [] },
+        { id: 'f_2', name: 'email', type: 'email', label: 'Email address', placeholder: 'name@company.com.au', required: true, shrink: 'half', options: [] },
+        { id: 'f_3', name: 'phone', type: 'phone', label: 'Phone number', placeholder: '0412 345 678', required: false, shrink: 'half', options: [] },
+      ];
+      if (lower.includes('date') || lower.includes('book') || lower.includes('appointment')) {
+        fields.push({ id: 'f_4', name: 'preferred_date', type: 'date', label: 'Preferred date', required: true, shrink: 'half', options: [] });
+        fields.push({ id: 'f_5', name: 'preferred_time', type: 'time', label: 'Preferred time', required: false, shrink: 'half', options: [] });
+      }
+      if (lower.includes('survey') || lower.includes('feedback') || lower.includes('rate') || lower.includes('nps')) {
+        fields.push({ id: 'f_6', name: 'overall_rating', type: 'rating', label: 'Overall satisfaction', required: true, shrink: 'full', options: [] });
+        fields.push({ id: 'f_7', name: 'recommend_score', type: 'scale', label: 'How likely are you to recommend us?', required: true, shrink: 'full', scaleMax: 10, scaleMinLabel: 'Not likely', scaleMaxLabel: 'Very likely', options: [] });
+      }
+      if (lower.includes('upload') || lower.includes('photo') || lower.includes('file') || lower.includes('resume')) {
+        fields.push({ id: 'f_8', name: 'attachment', type: 'file', label: 'Attach files', required: false, shrink: 'full', fileMaxMb: 10, options: [] });
+      }
+      if (lower.includes('sign') || lower.includes('consent') || lower.includes('agree')) {
+        fields.push({ id: 'f_9', name: 'signature', type: 'signature', label: 'Signature', required: true, shrink: 'full', options: [] });
+      }
+      fields.push({ id: 'f_10', name: 'notes', type: 'textarea', label: 'Additional details', placeholder: 'Share any specific requirements...', required: false, shrink: 'full', options: [] });
+      const titleWords = clean.replace(/[^a-zA-Z0-9\s]/g, ' ').trim().split(/\s+/).slice(0, 5).join(' ');
+      return {
+        draft: {
+          name: titleWords ? `${titleWords.charAt(0).toUpperCase()}${titleWords.slice(1)}` : 'Generated Form',
+          client_name: 'Website',
+          layout: lower.includes('card') ? 'card' : 'classic',
+          submit_label: lower.includes('book') ? 'Confirm Booking' : lower.includes('survey') ? 'Submit Feedback' : 'Send Submission',
+          fields,
+        },
+      };
+    }
+    return request('/api/forms/generate-draft', { method: 'POST', body: JSON.stringify({ prompt: clean }) });
   },
   updateForm: async (id, payload) => {
     if (IS_DEMO_MODE) {

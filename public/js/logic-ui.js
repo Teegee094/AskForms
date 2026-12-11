@@ -1,5 +1,5 @@
-import { escapeHtml } from '../api.js?v=8';
-import { icons } from '../icons.js?v=5';
+import { escapeHtml } from '../api.js?v=9';
+import { icons } from '../icons.js?v=6';
 
 export const LOGIC_OPERATORS = [
   { id: 'equals', label: 'Equals', noValue: false },

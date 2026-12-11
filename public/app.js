@@ -1,10 +1,10 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=8';
-import { icons } from './icons.js?v=5';
-import { FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, buildNewField } from './js/catalog.js?v=1';
-import { buildClientPreviewDoc, renderBuilderTab, renderFieldDrawer } from './js/builder.js?v=1';
-import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=1';
-import { renderDestinationDrawer, renderDestinationsTab } from './js/destinations.js?v=1';
-import { defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=1';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=9';
+import { icons } from './icons.js?v=6';
+import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderFieldDrawer } from './js/builder.js?v=2';
+import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=2';
+import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=2';
+import { defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=2';
 
 const els = {
   app: document.getElementById('app'),
@@ -41,11 +41,22 @@ const state = {
   workspace: {},
   forms: [],
   view: 'forms', // 'forms' | 'form' | 'channels' | 'workspace' | 'partner'
-  formTab: 'builder', // 'builder' | 'logic' | 'destinations' | 'publish' | 'settings'
+  formTab: 'builder', // 'builder' | 'settings' | 'publish' (also 'logic' | 'destinations' aliases)
+  settingsSubTab: 'general', // 'general' | 'emails' | 'conditions' | 'integrations' | 'thankyou' | 'security'
+  publishSubTab: 'share', // 'share' | 'embed' | 'prefill' | 'qr'
   selectedFormId: null,
   selectedForm: null,
+  selectedFieldIndex: -1,
+  elementSearch: '',
+  builderPreviewMode: false,
+  previewDevice: 'desktop', // 'desktop' | 'tablet' | 'mobile'
   builderConfig: null,
   builderPreviewHtml: '',
+  createMode: 'scratch', // 'scratch' | 'template' | 'prompt' | 'import'
+  createLayout: 'classic',
+  createSelectedTemplate: 'contact',
+  createPromptDraft: null,
+  createPromptLoading: false,
   projectFilter: 'ALL',
   statusFilter: 'active',
   searchQuery: '',
@@ -300,31 +311,36 @@ function renderSidebar() {
 function renderSubTabBar() {
   if (state.view === 'form' && state.selectedForm) {
     const f = state.selectedForm;
-    const slug = state.builderConfig?.slug || f.slug || f.id;
-    const hostedUrl = `${state.baseUrl}/f/${encodeURIComponent(slug)}`;
+    const cfg = state.builderConfig || f.config || {};
+    const statusState = cfg.status?.state || (f.is_active ? 'active' : 'paused');
+    const isFormActive = f.is_active !== 0 && f.is_active !== false && statusState !== 'paused';
+    const isSettingsTab = ['settings', 'logic', 'destinations'].includes(state.formTab);
     const tabs = [
-      { id: 'builder', label: 'Builder' },
-      { id: 'logic', label: 'Logic' },
-      { id: 'destinations', label: 'Destinations' },
-      { id: 'publish', label: 'Publish' },
-      { id: 'settings', label: 'Settings' },
+      { id: 'builder', label: 'Build', active: state.formTab === 'builder' },
+      { id: 'settings', label: 'Settings', active: isSettingsTab },
+      { id: 'publish', label: 'Publish', active: state.formTab === 'publish' },
     ];
     els.subTabBar.classList.remove('hidden');
     els.subTabBar.innerHTML = `
       <div class="sub-tab-bar-inner">
-        <nav class="underline-tabs" aria-label="Form workspace tabs">
-          ${tabs
-            .map(
-              (t) =>
-                `<button type="button" class="underline-tab ${state.formTab === t.id ? 'active' : ''}" data-form-tab="${t.id}">${t.label}</button>`
-            )
-            .join('')}
-        </nav>
-        <div class="toolbar-group" style="padding:6px 0;">
-          <a class="btn btn-secondary btn-sm" href="${escapeHtml(hostedUrl)}" target="_blank" rel="noopener">${icons.external} Open Form</a>
-          <button type="button" class="btn btn-ghost btn-sm" data-toggle-archive="${escapeHtml(f.id)}">
-            ${f.is_archived ? `${icons.restore} Restore` : `${icons.archive} Archive`}
-          </button>
+        <div class="studio-bar-wrap">
+          <nav class="underline-tabs studio-bar-tabs" aria-label="Form studio navigation">
+            ${tabs
+              .map(
+                (t) =>
+                  `<button type="button" class="underline-tab ${t.active ? 'active' : ''}" data-form-tab="${t.id}">${t.label}</button>`
+              )
+              .join('')}
+          </nav>
+          <div class="studio-bar-actions" style="padding:6px 0;">
+            <button type="button" class="status-pill-btn ${isFormActive ? 'is-active' : ''}" data-toggle-form-status="1" title="Toggle form open/paused">
+              <span class="status-pill-dot"></span>
+              <span>${statusState === 'disable_on_date' ? 'Scheduled' : statusState === 'disable_at_limit' ? 'Capped' : isFormActive ? 'Active' : 'Paused'}</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="open-design-drawer">${icons.palette} Design</button>
+            <button type="button" class="btn btn-sm ${state.builderPreviewMode ? 'btn-primary' : 'btn-secondary'}" data-toggle-preview="${state.builderPreviewMode ? '0' : '1'}">${icons.eye} ${state.builderPreviewMode ? 'Exit Preview' : 'Preview'}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-bf-save="1">${icons.check} Save</button>
+          </div>
         </div>
       </div>
     `;
@@ -606,6 +622,248 @@ function renderFormSettingsTab(f, cfg) {
   `;
 }
 
+function renderSplitSettingsWorkspace(f, st) {
+  const cfg = st.builderConfig || f.config || {};
+  const ty = cfg.thankYou || {};
+  const sec = cfg.security || {};
+  const statusObj = cfg.status || { state: f.is_active ? 'active' : 'paused', disableAt: '', maxSubmissions: null, pausedMessage: '' };
+  const statusState = statusObj.state || (f.is_active ? 'active' : 'paused');
+  const activeSub =
+    st.formTab === 'logic'
+      ? 'conditions'
+      : st.formTab === 'destinations'
+      ? 'integrations'
+      : st.settingsSubTab || 'general';
+  const isConfirmDelete = st.confirmDeleteFormId === f.id;
+  const inputFields = (cfg.fields || []).filter((fld) => !['heading', 'paragraph', 'divider', 'page_break'].includes(fld.type));
+  const tyTokens = ['name', 'email', ...inputFields.map((fld) => fld.name).filter((n) => n !== 'name' && n !== 'email')].slice(0, 6);
+
+  const navItems = [
+    { id: 'general', label: 'General & Status' },
+    { id: 'emails', label: 'Emails' },
+    { id: 'conditions', label: 'Conditions' },
+    { id: 'integrations', label: 'Integrations' },
+    { id: 'thankyou', label: 'Thank You Page' },
+    { id: 'security', label: 'Security & Lifecycle' },
+  ];
+
+  let mainHtml = '';
+  if (activeSub === 'general') {
+    mainHtml = `
+      <form id="settings-general-form" style="display:flex;flex-direction:column;gap:20px;">
+        <section class="card card-padded">
+          <h3 class="section-title">Form Identity &amp; Flow</h3>
+          <div class="field-group">
+            <label class="field-label" for="fs-name">Form Title</label>
+            <input class="input" id="fs-name" name="name" value="${escapeHtml(f.name)}" required />
+          </div>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="fs-client">Project / Folder</label>
+              <input class="input" id="fs-client" name="client_name" value="${escapeHtml(f.client_name || 'Website')}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="fs-submit">Submit Button Label</label>
+              <input class="input" id="fs-submit" name="submitLabel" value="${escapeHtml(cfg.submitLabel || 'Send enquiry')}" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="fs-layout">Presentation Mode</label>
+              <select class="select" id="fs-layout" name="layout">
+                <option value="classic" ${cfg.layout !== 'card' ? 'selected' : ''}>Classic Form (Single or Multi-Page)</option>
+                <option value="card" ${cfg.layout === 'card' ? 'selected' : ''}>Card Flow (One Question per Screen)</option>
+              </select>
+            </div>
+            <div class="field-group" style="display:flex;align-items:flex-end;gap:18px;padding-bottom:8px;">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" name="showProgressBar" ${cfg.showProgressBar !== false ? 'checked' : ''} /> Show progress bar
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" name="reviewBeforeSubmit" ${cfg.reviewBeforeSubmit ? 'checked' : ''} /> Review before submit
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-padded">
+          <h3 class="section-title">Form Status</h3>
+          <div class="field-group">
+            <label class="field-label" for="fs-status-state">Submission Availability</label>
+            <select class="select" id="fs-status-state" name="statusState" data-settings-refresh="1">
+              <option value="active" ${statusState === 'active' ? 'selected' : ''}>Enabled (Accepting submissions)</option>
+              <option value="paused" ${statusState === 'paused' ? 'selected' : ''}>Disabled (Paused)</option>
+              <option value="disable_on_date" ${statusState === 'disable_on_date' ? 'selected' : ''}>Disable on Specific Date</option>
+              <option value="disable_at_limit" ${statusState === 'disable_at_limit' ? 'selected' : ''}>Disable at Submission Limit</option>
+            </select>
+          </div>
+          <div class="form-grid-2" id="fs-status-extra">
+            <div class="field-group">
+              <label class="field-label" for="fs-disable-at">Auto-Close Date &amp; Time</label>
+              <input class="input" id="fs-disable-at" name="disableAt" type="datetime-local" value="${escapeHtml(statusObj.disableAt || '')}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="fs-max-subs">Submission Limit Counter</label>
+              <input class="input" id="fs-max-subs" name="maxSubmissions" type="number" min="1" value="${statusObj.maxSubmissions ? Number(statusObj.maxSubmissions) : ''}" placeholder="e.g. 250" />
+            </div>
+          </div>
+          <div class="field-group" style="margin-bottom:0;">
+            <label class="field-label" for="fs-paused-msg">Message Shown When Closed</label>
+            <input class="input" id="fs-paused-msg" name="pausedMessage" value="${escapeHtml(statusObj.pausedMessage || 'This form is currently closed and not accepting new responses.')}" />
+          </div>
+        </section>
+
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary">${icons.check} Save General Settings</button>
+        </div>
+      </form>
+    `;
+  } else if (activeSub === 'emails') {
+    mainHtml = renderEmailsSection(f, st);
+  } else if (activeSub === 'conditions') {
+    mainHtml = renderLogicTab(f, st);
+  } else if (activeSub === 'integrations') {
+    mainHtml = renderIntegrationsSection(f, st);
+  } else if (activeSub === 'thankyou') {
+    mainHtml = `
+      <form id="settings-thankyou-form" style="display:flex;flex-direction:column;gap:20px;">
+        <div class="ty-preview-card">
+          <div class="ty-check-badge">${icons.check}</div>
+          <h3 id="ty-live-heading" style="margin:0 0 6px;font-size:20px;color:var(--brand-petrol);">${escapeHtml(ty.heading || 'Submission received')}</h3>
+          <p id="ty-live-body" style="margin:0 auto;max-width:460px;font-size:14px;color:var(--ink-secondary);line-height:1.55;">${escapeHtml(ty.body || 'Thank you for your response.')}</p>
+        </div>
+
+        <section class="card card-padded">
+          <h3 class="section-title">Thank You Screen &amp; Redirect</h3>
+          <div class="field-group">
+            <label class="field-label" for="fs-ty-mode">After Submission Action</label>
+            <select class="select" id="fs-ty-mode" name="thankYouMode">
+              <option value="message" ${ty.mode !== 'redirect' ? 'selected' : ''}>Show Custom Thank You Screen</option>
+              <option value="redirect" ${ty.mode === 'redirect' ? 'selected' : ''}>Redirect to External URL</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="fs-ty-heading">Heading</label>
+            <input class="input" id="fs-ty-heading" name="thankYouHeading" value="${escapeHtml(ty.heading || 'Submission received')}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="fs-ty-body">Message Body</label>
+            <textarea class="textarea" id="fs-ty-body" name="thankYouBody" rows="3">${escapeHtml(ty.body || '')}</textarea>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;">
+              <span style="font-size:12px;color:var(--ink-muted);">Insert field tag:</span>
+              <button type="button" class="dnd-chip" data-insert-ty-token="{form_name}">{form_name}</button>
+              <button type="button" class="dnd-chip" data-insert-ty-token="{submission_id}">{submission_id}</button>
+              ${tyTokens.map((tok) => `<button type="button" class="dnd-chip" data-insert-ty-token="{${escapeHtml(tok)}}">{${escapeHtml(tok)}}</button>`).join('')}
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="fs-redirect">External Redirect URL</label>
+              <input class="input mono" id="fs-redirect" name="redirectUrl" type="url" value="${escapeHtml(ty.redirectUrl || '')}" placeholder="https://yoursite.com/thank-you" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="fs-review">Google Review Gate URL (Optional)</label>
+              <input class="input mono" id="fs-review" name="reviewGateUrl" type="url" value="${escapeHtml(cfg.reviewGateUrl || '')}" placeholder="https://g.page/r/..." />
+            </div>
+          </div>
+          <div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
+            <div>
+              <div class="cell-primary">Show "Submit another response" button</div>
+              <div class="cell-secondary">Allows respondents to reset and fill the form again cleanly.</div>
+            </div>
+            <label class="toggle-switch"><input type="checkbox" name="showFillAgain" ${ty.showFillAgain !== false ? 'checked' : ''} /><span class="toggle-track"></span></label>
+          </div>
+        </section>
+
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary">${icons.check} Save Thank You Page</button>
+        </div>
+      </form>
+    `;
+  } else {
+    mainHtml = `
+      <form id="settings-security-form" style="display:flex;flex-direction:column;gap:20px;">
+        <section class="card card-padded">
+          <h3 class="section-title">Security &amp; Spam Protection</h3>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="fs-origins">Allowed Embed Origins</label>
+              <input class="input mono" id="fs-origins" name="allowedOrigins" value="${escapeHtml(sec.allowedOrigins || '*')}" placeholder="yourdomain.com, *" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="fs-rate">Hourly IP Rate Limit</label>
+              <input class="input" id="fs-rate" name="rateLimitPerHour" type="number" min="1" max="5000" value="${Number(sec.rateLimitPerHour || 120)}" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="fs-ts-site">Cloudflare Turnstile Site Key</label>
+              <input class="input mono" id="fs-ts-site" name="turnstileSiteKey" value="${escapeHtml(sec.turnstileSiteKey || '')}" placeholder="0x4AAA..." />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="fs-ts-secret">
+                Turnstile Secret Key ${sec.hasTurnstileSecret ? '<span class="tag tag-success" style="margin-left:4px;">Saved</span>' : ''}
+              </label>
+              <input class="input mono" id="fs-ts-secret" name="turnstileSecretKey" type="password" placeholder="${sec.hasTurnstileSecret ? 'Leave blank to keep saved secret' : '0x4AAA...'}" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <div>
+              <div class="cell-primary">Honeypot bot trap</div>
+              <div class="cell-secondary">Silently drops automated bot submissions filling the hidden field.</div>
+            </div>
+            <label class="toggle-switch"><input type="checkbox" name="honeypot" ${sec.honeypot !== false ? 'checked' : ''} /><span class="toggle-track"></span></label>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;">
+            <span style="font-size:13px;color:var(--ink-secondary);">Password Gate: <strong>${sec.passwordEnabled ? 'Enabled' : 'Disabled'}</strong></span>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-password-drawer="1">${icons.lock} ${sec.passwordEnabled ? 'Manage Password' : 'Set Password'}</button>
+          </div>
+        </section>
+
+        <section class="card card-padded">
+          <h3 class="section-title">Form Lifecycle</h3>
+          <p style="margin:0 0 14px;font-size:13px;color:var(--ink-secondary);line-height:1.5;">
+            Zero respondent records are stored on disk or in SQLite. Deleting a form only removes the schema and counters.
+          </p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border-subtle);">
+            <button type="button" class="btn btn-secondary btn-sm" data-toggle-archive="${escapeHtml(f.id)}">
+              ${f.is_archived ? `${icons.restore} Restore Form` : `${icons.archive} Archive Form`}
+            </button>
+            ${
+              isConfirmDelete
+                ? `<div style="display:flex;align-items:center;gap:8px;">
+                     <button type="button" class="btn btn-danger btn-sm" data-confirm-delete-form="${escapeHtml(f.id)}">Confirm Delete</button>
+                     <button type="button" class="btn btn-ghost btn-sm" data-cancel-delete-form="1">Cancel</button>
+                   </div>`
+                : `<button type="button" class="btn btn-danger btn-sm" data-ask-delete-form="${escapeHtml(f.id)}">${icons.trash} Delete Form</button>`
+            }
+          </div>
+        </section>
+
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary">${icons.check} Save Security Settings</button>
+        </div>
+      </form>
+    `;
+  }
+
+  return `
+    <div class="studio-split-layout">
+      <nav class="studio-split-rail" aria-label="Form Settings Sections">
+        ${navItems
+          .map(
+            (item) => `
+          <button type="button" class="split-nav-btn ${activeSub === item.id ? 'active' : ''}" data-settings-subtab="${item.id}">
+            <span>${escapeHtml(item.label)}</span>
+          </button>`
+          )
+          .join('')}
+      </nav>
+      <div class="studio-split-main">${mainHtml}</div>
+    </div>
+  `;
+}
+
 function renderFormWorkspace(shouldAnimate) {
   const f = state.selectedForm;
   if (!f) {
@@ -615,10 +873,8 @@ function renderFormWorkspace(shouldAnimate) {
 
   let bodyHtml = '';
   if (state.formTab === 'builder') bodyHtml = renderBuilderTab(f, state);
-  else if (state.formTab === 'logic') bodyHtml = renderLogicTab(f, state);
-  else if (state.formTab === 'destinations') bodyHtml = renderDestinationsTab(f, state);
   else if (state.formTab === 'publish') bodyHtml = renderPublishTab(f, state);
-  else if (state.formTab === 'settings') bodyHtml = renderFormSettingsTab(f, state.builderConfig || f.config || {});
+  else bodyHtml = renderSplitSettingsWorkspace(f, state);
 
   wrapContent(bodyHtml, shouldAnimate);
 }
@@ -1073,44 +1329,171 @@ function closeDrawer() {
 }
 
 function renderCreateFormDrawer(presetClient = '') {
+  const dc = state.drawer?.draftCreate || {};
+  const mode = state.createMode || 'scratch';
+  const layout = state.createLayout || 'classic';
+  const selectedTpl = state.createSelectedTemplate || 'contact';
+  const nameVal = dc.name ?? '';
+  const clientVal = dc.client_name ?? presetClient ?? 'Website';
+  const emailVal = dc.email_recipients ?? '';
+
+  let bodyFields = '';
+  if (mode === 'scratch') {
+    bodyFields = `
+      <div class="field-group">
+        <label class="field-label" for="cf-name">Form Name</label>
+        <input class="input" id="cf-name" name="name" value="${escapeHtml(nameVal)}" placeholder="Client Intake Form" required autofocus />
+      </div>
+      <div class="field-group">
+        <label class="field-label">Form Layout Style</label>
+        <div class="create-mode-grid" style="margin-bottom:0;">
+          <button type="button" class="create-mode-card ${layout === 'classic' ? 'is-selected' : ''}" data-create-layout="classic">
+            <span class="create-mode-title">Classic Form</span>
+            <span class="create-mode-desc">All questions stacked in 1-3 columns, with optional page breaks.</span>
+          </button>
+          <button type="button" class="create-mode-card ${layout === 'card' ? 'is-selected' : ''}" data-create-layout="card">
+            <span class="create-mode-title">Card Flow</span>
+            <span class="create-mode-desc">Guided one-question-at-a-time presentation for higher mobile completion.</span>
+          </button>
+        </div>
+        <input type="hidden" name="layout" value="${escapeHtml(layout)}" />
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-client">Project / Folder</label>
+          <input class="input" id="cf-client" name="client_name" value="${escapeHtml(clientVal)}" placeholder="Website" />
+        </div>
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-email">Forward To Email (Optional)</label>
+          <input class="input" id="cf-email" name="email_recipients" type="email" value="${escapeHtml(emailVal)}" placeholder="hello@yourdomain.com.au" />
+        </div>
+      </div>
+    `;
+  } else if (mode === 'template') {
+    bodyFields = `
+      <div class="field-group">
+        <label class="field-label">Choose a Starter Template</label>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;">
+          ${Object.entries(FORM_TEMPLATES)
+            .map(
+              ([k, t]) => `
+            <button type="button" class="create-mode-card ${selectedTpl === k ? 'is-selected' : ''}" data-create-template="${escapeHtml(k)}" style="padding:10px 12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="create-mode-title">${escapeHtml(t.label)}</span>
+                <span class="tag">${t.layout === 'card' ? 'Card' : 'Classic'} · ${t.fields.length} fields</span>
+              </div>
+              <span class="create-mode-desc">${escapeHtml(t.description || '')}</span>
+            </button>`
+            )
+            .join('')}
+        </div>
+        <input type="hidden" name="template" value="${escapeHtml(selectedTpl)}" />
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-name">Form Name</label>
+          <input class="input" id="cf-name" name="name" value="${escapeHtml(nameVal || FORM_TEMPLATES[selectedTpl]?.label || '')}" required />
+        </div>
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-client">Project / Folder</label>
+          <input class="input" id="cf-client" name="client_name" value="${escapeHtml(clientVal)}" placeholder="Website" />
+        </div>
+      </div>
+    `;
+  } else if (mode === 'prompt') {
+    const draft = state.createPromptDraft;
+    bodyFields = `
+      <div class="field-group">
+        <label class="field-label" for="cf-prompt">Describe Your Form</label>
+        <textarea class="textarea" id="cf-prompt" name="prompt" rows="3" placeholder="Example: Post-service NPS survey with 5-star rating, recommendation scale 1-10, and comment box">${escapeHtml(dc.prompt || '')}</textarea>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="dnd-chip" data-fill-prompt="Client feedback survey with star rating, recommendation score, and feedback box">Feedback Survey</button>
+          <button type="button" class="dnd-chip" data-fill-prompt="NDIS participant referral with phone, address, file upload, and signature">Care Referral</button>
+          <button type="button" class="dnd-chip" data-fill-prompt="Property inspection booking card flow with date, time, and photo upload">Site Booking</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="generate-prompt-draft" ${state.createPromptLoading ? 'disabled' : ''}>
+          ${icons.wand} ${state.createPromptLoading ? 'Generating...' : 'Generate Draft Preview'}
+        </button>
+        ${draft ? `<span class="tag tag-teal">${draft.fields?.length || 0} fields generated</span>` : ''}
+      </div>
+      ${
+        draft
+          ? `<div style="padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-canvas);margin-bottom:14px;">
+               <div style="font-size:12.5px;font-weight:700;color:var(--brand-petrol);margin-bottom:6px;">Draft Fields (${escapeHtml(draft.layout === 'card' ? 'Card Flow' : 'Classic')})</div>
+               <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                 ${(draft.fields || []).map((f) => `<span class="tag">${escapeHtml(f.label || f.type)}</span>`).join('')}
+               </div>
+             </div>`
+          : ''
+      }
+      <div class="form-grid-2">
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-name">Form Name</label>
+          <input class="input" id="cf-name" name="name" value="${escapeHtml(nameVal || draft?.name || 'Custom Intake Form')}" required />
+        </div>
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-client">Project / Folder</label>
+          <input class="input" id="cf-client" name="client_name" value="${escapeHtml(clientVal)}" placeholder="Website" />
+        </div>
+      </div>
+    `;
+  } else {
+    bodyFields = `
+      <div class="field-group">
+        <label class="field-label" for="cf-clone-from">Clone an Existing Form (Optional)</label>
+        <select class="select" id="cf-clone-from" name="cloneFormId">
+          <option value="">Or paste JSON schema below...</option>
+          ${(state.forms || []).filter((fm) => !fm.is_archived).map((fm) => `<option value="${escapeHtml(fm.id)}">${escapeHtml(fm.name)} (${fm.fields?.length || fm.config?.fields?.length || 0} fields)</option>`).join('')}
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cf-import-json">Or Paste AskForms JSON Schema</label>
+        <textarea class="textarea mono" id="cf-import-json" name="importJson" rows="4" placeholder='{"name":"Imported Form","fields":[...]}'>${escapeHtml(dc.importJson || '')}</textarea>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-name">New Form Name</label>
+          <input class="input" id="cf-name" name="name" value="${escapeHtml(nameVal)}" placeholder="Cloned Form" />
+        </div>
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="cf-client">Project / Folder</label>
+          <input class="input" id="cf-client" name="client_name" value="${escapeHtml(clientVal)}" placeholder="Website" />
+        </div>
+      </div>
+    `;
+  }
+
   return `
     <div class="drawer-header">
       <div>
-        <h2 class="drawer-title">New Form</h2>
-        <p class="drawer-subtitle">Choose layout and starter fields.</p>
+        <h2 class="drawer-title">Create New Form</h2>
+        <p class="drawer-subtitle">Choose how you would like to build your form.</p>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
     </div>
     <form id="drawer-create-form" style="display:flex;flex-direction:column;flex:1;min-height:0;">
       <div class="drawer-body">
-        <div class="field-group">
-          <label class="field-label" for="cf-name">Form Name</label>
-          <input class="input" id="cf-name" name="name" placeholder="Client Intake Form" required autofocus />
+        <div class="create-mode-grid">
+          <button type="button" class="create-mode-card ${mode === 'scratch' ? 'is-selected' : ''}" data-create-mode="scratch">
+            <span class="create-mode-title">Start from Scratch</span>
+            <span class="create-mode-desc">Choose Classic or Card layout cleanly.</span>
+          </button>
+          <button type="button" class="create-mode-card ${mode === 'template' ? 'is-selected' : ''}" data-create-mode="template">
+            <span class="create-mode-title">Use Template</span>
+            <span class="create-mode-desc">Ready-made booking, NDIS, or survey flows.</span>
+          </button>
+          <button type="button" class="create-mode-card ${mode === 'prompt' ? 'is-selected' : ''}" data-create-mode="prompt">
+            <span class="create-mode-title">Generate from Prompt</span>
+            <span class="create-mode-desc">Describe fields needed and preview instantly.</span>
+          </button>
+          <button type="button" class="create-mode-card ${mode === 'import' ? 'is-selected' : ''}" data-create-mode="import">
+            <span class="create-mode-title">Import / Clone JSON</span>
+            <span class="create-mode-desc">Duplicate an existing form or paste JSON.</span>
+          </button>
         </div>
-        <div class="form-grid-2">
-          <div class="field-group">
-            <label class="field-label" for="cf-client">Project / Folder</label>
-            <input class="input" id="cf-client" name="client_name" value="${escapeHtml(presetClient || 'Website')}" placeholder="Website" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="cf-layout">Layout</label>
-            <select class="select" id="cf-layout" name="layout">
-              <option value="classic">Classic (Multi-field page)</option>
-              <option value="card">Card (One question at a time)</option>
-            </select>
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="cf-template">Starter Template</label>
-          <select class="select" id="cf-template" name="template">
-            <option value="">Standard Contact Fields</option>
-            ${Object.entries(FORM_TEMPLATES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.label)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field-group" style="margin-bottom:0;">
-          <label class="field-label" for="cf-email">Forward Submissions To (Optional)</label>
-          <input class="input" id="cf-email" name="email_recipients" type="email" placeholder="hello@yourdomain.com.au" />
-        </div>
+        ${bodyFields}
       </div>
       <div class="drawer-footer">
         <button type="button" class="btn btn-secondary btn-sm" data-action="close-drawer">Cancel</button>
@@ -1186,7 +1569,13 @@ function renderDrawer() {
   if (d.kind === 'create-form') {
     html = renderCreateFormDrawer(d.presetClient || '');
   } else if (d.kind === 'field') {
-    html = renderFieldDrawer(d.draftField, d.fieldIdx, d.tab || 'general');
+    html = renderFieldDrawer(state.builderConfig?.fields || [], {
+      fieldIndex: d.fieldIdx,
+      draftField: d.draftField,
+      tab: d.tab || 'general',
+    });
+  } else if (d.kind === 'design') {
+    html = renderDesignDrawer(state.builderConfig || {}, state.workspace || {}, d);
   } else if (d.kind === 'logic') {
     const fields = state.builderConfig?.fields || [];
     html = renderConditionDrawer(d.draftRule || {}, d.ruleIdx ?? -1, fields, getFormPageCount(fields));
@@ -1201,7 +1590,7 @@ function renderDrawer() {
       state.workspace || {}
     );
   } else if (d.kind === 'password') {
-    html = renderPasswordDrawer(state.selectedForm || {}, state.builderConfig || {});
+    html = renderPasswordDrawer(state.builderConfig || {});
   } else if (d.kind === 'channel') {
     html = renderChannelDrawer(d.channelId);
   }
@@ -1229,19 +1618,36 @@ function captureVisibleFieldDrawerInputs() {
   if (activeTab === 'general') {
     if (fd.has('label')) draft.label = String(fd.get('label') || '');
     if (fd.has('content')) draft.content = String(fd.get('content') || '');
-    if (fd.has('name')) draft.name = String(fd.get('name') || '');
-    if (fd.has('shrink')) draft.shrink = String(fd.get('shrink') || 'full');
     if (fd.has('sublabel')) draft.sublabel = String(fd.get('sublabel') || '');
-    if (fd.has('placeholder')) draft.placeholder = String(fd.get('placeholder') || '');
-    if (fd.has('defaultValue')) draft.defaultValue = String(fd.get('defaultValue') || '');
+    if (fd.has('hoverText')) draft.hoverText = String(fd.get('hoverText') || '');
+    if (fd.has('shrink')) draft.shrink = String(fd.get('shrink') || 'full');
     if (formEl.querySelector('input[name="required"]')) draft.required = fd.get('required') === 'on';
     if (formEl.querySelector('input[name="readOnly"]')) draft.readOnly = fd.get('readOnly') === 'on';
     if (formEl.querySelector('input[name="hidden"]')) draft.hidden = fd.get('hidden') === 'on';
-  } else if (activeTab === 'validation') {
+  } else if (activeTab === 'options') {
+    if (fd.has('fileAccept')) draft.fileAccept = String(fd.get('fileAccept') || '');
+    if (fd.has('fileMaxMb')) draft.fileMaxMb = Math.max(1, Number(fd.get('fileMaxMb') || 5));
+    if (fd.has('placeholder')) draft.placeholder = String(fd.get('placeholder') || '');
+    if (fd.has('defaultValue')) draft.defaultValue = String(fd.get('defaultValue') || '');
+    if (fd.has('mask')) draft.mask = String(fd.get('mask') || '');
+    if (fd.has('spreadColumns')) draft.spreadColumns = Math.max(1, Math.min(3, Number(fd.get('spreadColumns') || 1)));
+    if (fd.has('scaleMax')) draft.scaleMax = Math.max(3, Math.min(10, Number(fd.get('scaleMax') || 5)));
+    if (fd.has('scaleMinLabel')) draft.scaleMinLabel = String(fd.get('scaleMinLabel') || '');
+    if (fd.has('scaleMaxLabel')) draft.scaleMaxLabel = String(fd.get('scaleMaxLabel') || '');
+    if (fd.has('options')) {
+      draft.options = String(fd.get('options') || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    if (formEl.querySelector('input[name="allowOther"]')) draft.allowOther = fd.get('allowOther') === 'on';
+  } else if (activeTab === 'advanced' || activeTab === 'validation') {
+    if (fd.has('name')) draft.name = String(fd.get('name') || '');
+    if (fd.has('placeholder')) draft.placeholder = String(fd.get('placeholder') || '');
+    if (fd.has('defaultValue')) draft.defaultValue = String(fd.get('defaultValue') || '');
     draft.validation = draft.validation || {};
     if (fd.has('preset')) draft.validation.preset = String(fd.get('preset') || 'none');
     if (fd.has('pattern')) draft.validation.pattern = String(fd.get('pattern') || '');
-    if (fd.has('mask')) draft.mask = String(fd.get('mask') || '');
     const toNumOrNull = (val) => {
       const s = String(val ?? '').trim();
       if (!s) return null;
@@ -1252,17 +1658,18 @@ function captureVisibleFieldDrawerInputs() {
     if (fd.has('max')) draft.validation.max = toNumOrNull(fd.get('max'));
     if (fd.has('minLength')) draft.validation.minLength = toNumOrNull(fd.get('minLength'));
     if (fd.has('maxLength')) draft.validation.maxLength = toNumOrNull(fd.get('maxLength'));
-  } else if (activeTab === 'options') {
-    if (fd.has('fileAccept')) draft.fileAccept = String(fd.get('fileAccept') || '');
-    if (fd.has('fileMaxMb')) draft.fileMaxMb = Math.max(1, Number(fd.get('fileMaxMb') || 5));
-    if (fd.has('options')) {
-      draft.options = String(fd.get('options') || '')
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-    if (formEl.querySelector('input[name="allowOther"]')) draft.allowOther = fd.get('allowOther') === 'on';
   }
+}
+
+function captureDesignDrawerInputs() {
+  const formEl = document.getElementById('drawer-design-form');
+  const d = state.drawer;
+  if (!formEl || !d || d.kind !== 'design') return;
+  d.draftDesign = d.draftDesign || {};
+  const fd = new FormData(formEl);
+  ['bgColor', 'surfaceColor', 'accentColor', 'accentTextColor', 'formWidth', 'inputStyle', 'labelAlign', 'fontPreset', 'radiusPreset', 'logoUrl', 'customCss'].forEach((k) => {
+    if (fd.has(k)) d.draftDesign[k] = String(fd.get(k) || '').trim();
+  });
 }
 
 function captureLogicDrawerInputs() {
@@ -1374,6 +1781,8 @@ async function selectForm(formId, tab = state.formTab || 'builder') {
   state.selectedFormId = formId;
   state.view = 'form';
   state.formTab = tab;
+  state.selectedFieldIndex = -1;
+  state.builderPreviewMode = false;
   state.builderPreviewHtml = '';
   state.confirmDeleteFormId = null;
   state.searchOpen = false;
@@ -1389,6 +1798,7 @@ async function selectForm(formId, tab = state.formTab || 'builder') {
 async function persistBuilderConfig(extraPayload = {}, toastMsg = 'Saved') {
   if (!state.selectedForm || !state.builderConfig) return null;
   const payload = {
+    name: state.selectedForm.name,
     ...extraPayload,
     config: state.builderConfig,
     fields: state.builderConfig.fields,
@@ -1435,17 +1845,69 @@ function scheduleBuilderPreview() {
 function addBuilderField(type, insertAt = -1) {
   if (!state.builderConfig) return;
   const fields = state.builderConfig.fields || [];
-  const next = buildNewField(type, fields.length + 1);
+  const next = buildNewField(type, fields.length + 1, fields.map((f) => f.name));
   next.name = getUniqueFieldName(next.name, fields);
+  let insertedIdx = fields.length;
   if (insertAt >= 0 && insertAt < fields.length) {
     fields.splice(insertAt, 0, next);
+    insertedIdx = insertAt;
   } else {
     fields.push(next);
   }
+  state.selectedFieldIndex = insertedIdx;
   state.builderConfig.fields = fields;
   state.builderPreviewHtml = '';
   render();
   refreshBuilderPreview(!isDemoMode());
+}
+
+function captureCreateDrawerInputs() {
+  const formEl = document.getElementById('drawer-create-form');
+  if (!formEl || !state.drawer || state.drawer.kind !== 'create-form') return;
+  const prev = state.drawer.draftCreate || {};
+  const fd = new FormData(formEl);
+  state.drawer.draftCreate = {
+    ...prev,
+    ...(fd.has('name') ? { name: String(fd.get('name') || '') } : {}),
+    ...(fd.has('client_name') ? { client_name: String(fd.get('client_name') || '') } : {}),
+    ...(fd.has('email_recipients') ? { email_recipients: String(fd.get('email_recipients') || '') } : {}),
+    ...(fd.has('prompt') ? { prompt: String(fd.get('prompt') || '') } : {}),
+    ...(fd.has('importJson') ? { importJson: String(fd.get('importJson') || '') } : {}),
+  };
+}
+
+function updateElementsFilterInPlace() {
+  const paletteBody = document.getElementById('elements-palette-body');
+  if (!paletteBody) return;
+  const q = String(state.elementSearch || '').trim().toLowerCase();
+  paletteBody.querySelectorAll('.elements-group').forEach((grp) => {
+    let anyVisible = false;
+    grp.querySelectorAll('.element-item').forEach((btn) => {
+      const text = (btn.textContent || '').toLowerCase();
+      const type = (btn.dataset.dndAdd || '').toLowerCase();
+      const match = !q || text.includes(q) || type.includes(q);
+      btn.style.display = match ? '' : 'none';
+      if (match) anyVisible = true;
+    });
+    grp.style.display = anyVisible ? '' : 'none';
+  });
+}
+
+function updatePrefillUrlInPlace() {
+  if (!state.selectedForm) return;
+  const cfg = state.builderConfig || state.selectedForm.config || {};
+  const slug = cfg.slug || state.selectedForm.slug || state.selectedForm.id;
+  const directUrl = `${state.baseUrl || window.location.origin}/f/${encodeURIComponent(slug)}`;
+  const entries = Object.entries(state.publishPrefillValues || {}).filter(([, v]) => String(v || '').trim() !== '');
+  const qs =
+    state.publishPrefill && entries.length > 0
+      ? `?${entries.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')}`
+      : '';
+  const full = `${directUrl}${qs}`;
+  const urlInp = document.getElementById('publish-prefill-url');
+  const copyBtn = document.getElementById('publish-prefill-copy-btn');
+  if (urlInp) urlInp.value = full;
+  if (copyBtn) copyBtn.setAttribute('data-copy-text', full);
 }
 
 function renderEmergencyBanner() {
@@ -1468,7 +1930,7 @@ function render() {
     return;
   }
 
-  const routeKey = `${state.view}:${state.selectedFormId || ''}:${state.formTab}:${state.statusFilter}:${state.projectFilter}`;
+  const routeKey = `${state.view}:${state.selectedFormId || ''}:${state.formTab}:${state.settingsSubTab}:${state.publishSubTab}:${state.builderPreviewMode}:${state.previewDevice}:${state.statusFilter}:${state.projectFilter}`;
   const shouldAnimate = routeKey !== lastRouteKey;
   lastRouteKey = routeKey;
 
@@ -1514,10 +1976,10 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  const copyBtn = e.target.closest('[data-copy]');
+  const copyBtn = e.target.closest('[data-copy], [data-copy-text]');
   if (copyBtn) {
     e.stopPropagation();
-    await copyText(copyBtn.dataset.copy, showToast);
+    await copyText(copyBtn.dataset.copy ?? copyBtn.dataset.copyText ?? '', showToast);
     return;
   }
 
@@ -1551,7 +2013,45 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (action === 'open-create-drawer') {
-      openDrawer({ kind: 'create-form', presetClient: state.projectFilter !== 'ALL' ? state.projectFilter : '' });
+      state.createMode = 'scratch';
+      state.createLayout = 'classic';
+      state.createSelectedTemplate = 'contact';
+      state.createPromptDraft = null;
+      state.createPromptLoading = false;
+      openDrawer({ kind: 'create-form', presetClient: state.projectFilter !== 'ALL' ? state.projectFilter : '', draftCreate: {} });
+      return;
+    }
+    if (action === 'open-design-drawer' && state.selectedForm) {
+      openDrawer({ kind: 'design', tab: 'colors', draftDesign: cloneObj(state.builderConfig?.design || {}) });
+      return;
+    }
+    if (action === 'reset-form-design' && state.builderConfig) {
+      state.builderConfig.design = {};
+      if (state.drawer?.kind === 'design') state.drawer.draftDesign = {};
+      renderDrawer();
+      render();
+      refreshBuilderPreview(!isDemoMode());
+      showToast('Form design reset to workspace defaults');
+      return;
+    }
+    if (action === 'generate-prompt-draft') {
+      captureCreateDrawerInputs();
+      const prompt = String(document.getElementById('cf-prompt')?.value || state.drawer?.draftCreate?.prompt || '').trim();
+      if (!prompt) return showToast('Describe what fields or workflow you want first.');
+      state.createPromptLoading = true;
+      renderDrawer();
+      try {
+        const res = await api.generateFormDraft(prompt);
+        state.createPromptDraft = res.draft || null;
+        if (state.drawer?.draftCreate && res.draft?.name && !state.drawer.draftCreate.name) {
+          state.drawer.draftCreate.name = res.draft.name;
+        }
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        state.createPromptLoading = false;
+        renderDrawer();
+      }
       return;
     }
     if (action === 'logout') {
@@ -1685,6 +2185,111 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const setSubBtn = e.target.closest('[data-settings-subtab]');
+  if (setSubBtn) {
+    state.formTab = 'settings';
+    state.settingsSubTab = setSubBtn.dataset.settingsSubtab || 'general';
+    closeDrawer();
+    render();
+    return;
+  }
+
+  const pubSubBtn = e.target.closest('[data-publish-subtab]');
+  if (pubSubBtn) {
+    state.formTab = 'publish';
+    state.publishSubTab = pubSubBtn.dataset.publishSubtab || 'share';
+    render();
+    return;
+  }
+
+  const toggleStatusBtn = e.target.closest('[data-toggle-form-status]');
+  if (toggleStatusBtn && state.selectedForm && state.builderConfig) {
+    const curActive =
+      state.selectedForm.is_active !== 0 &&
+      state.selectedForm.is_active !== false &&
+      state.builderConfig.status?.state !== 'paused';
+    const nextActive = !curActive;
+    state.builderConfig.status = {
+      ...(state.builderConfig.status || {}),
+      state: nextActive ? 'active' : 'paused',
+    };
+    try {
+      await persistBuilderConfig({ is_active: nextActive ? 1 : 0 }, nextActive ? 'Form enabled' : 'Form paused');
+    } catch (err) {
+      showToast(err.message);
+    }
+    return;
+  }
+
+  const togglePrevBtn = e.target.closest('[data-toggle-preview]');
+  if (togglePrevBtn) {
+    state.formTab = 'builder';
+    state.builderPreviewMode = togglePrevBtn.dataset.togglePreview === '1';
+    closeDrawer();
+    render();
+    if (state.builderPreviewMode) refreshBuilderPreview(!isDemoMode());
+    return;
+  }
+
+  const devBtn = e.target.closest('[data-preview-device]');
+  if (devBtn) {
+    state.previewDevice = devBtn.dataset.previewDevice || 'desktop';
+    render();
+    return;
+  }
+
+  const createModeBtn = e.target.closest('[data-create-mode]');
+  if (createModeBtn) {
+    captureCreateDrawerInputs();
+    state.createMode = createModeBtn.dataset.createMode || 'scratch';
+    renderDrawer();
+    return;
+  }
+
+  const createLayoutBtn = e.target.closest('[data-create-layout]');
+  if (createLayoutBtn) {
+    captureCreateDrawerInputs();
+    state.createLayout = createLayoutBtn.dataset.createLayout || 'classic';
+    renderDrawer();
+    return;
+  }
+
+  const createTplBtn = e.target.closest('[data-create-template]');
+  if (createTplBtn) {
+    captureCreateDrawerInputs();
+    state.createSelectedTemplate = createTplBtn.dataset.createTemplate || 'contact';
+    if (state.drawer?.draftCreate) state.drawer.draftCreate.name = '';
+    renderDrawer();
+    return;
+  }
+
+  const fillPromptBtn = e.target.closest('[data-fill-prompt]');
+  if (fillPromptBtn) {
+    const ta = document.getElementById('cf-prompt');
+    if (ta) {
+      ta.value = fillPromptBtn.dataset.fillPrompt || '';
+      ta.focus();
+    }
+    captureCreateDrawerInputs();
+    return;
+  }
+
+  const tyTokBtn = e.target.closest('[data-insert-ty-token]');
+  if (tyTokBtn) {
+    const ta = document.getElementById('fs-ty-body');
+    if (ta) {
+      const token = tyTokBtn.dataset.insertTyToken;
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? start;
+      const prefix = start > 0 && ta.value[start - 1] !== ' ' ? ' ' : '';
+      ta.value = `${ta.value.slice(0, start)}${prefix}${token}${ta.value.slice(end)}`;
+      ta.focus();
+      const liveBody = document.getElementById('ty-live-body');
+      if (liveBody) liveBody.textContent = ta.value;
+    }
+    return;
+  }
+
   const archiveBtn = e.target.closest('[data-toggle-archive]');
   if (archiveBtn && state.selectedForm) {
     const nextArchived = !state.selectedForm.is_archived;
@@ -1733,6 +2338,11 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  if (e.target.closest('[data-add-page-break="1"]')) {
+    addBuilderField('page_break');
+    return;
+  }
+
   const shrinkBtn = e.target.closest('[data-cycle-shrink]');
   if (shrinkBtn) {
     e.stopPropagation();
@@ -1773,6 +2383,7 @@ document.addEventListener('click', async (e) => {
       copy.id = `fld_${Date.now().toString(36)}`;
       copy.name = getUniqueFieldName(`${fld.name}_copy`, fields);
       fields.splice(idx + 1, 0, copy);
+      state.selectedFieldIndex = idx + 1;
       state.builderPreviewHtml = '';
       render();
       refreshBuilderPreview(!isDemoMode());
@@ -1787,11 +2398,34 @@ document.addEventListener('click', async (e) => {
     const fields = state.builderConfig?.fields || [];
     if (idx >= 0 && idx < fields.length) {
       fields.splice(idx, 1);
+      if (state.selectedFieldIndex >= fields.length) state.selectedFieldIndex = fields.length - 1;
       if (rmBtn.dataset.closeAfter === '1') closeDrawer();
       state.builderPreviewHtml = '';
       render();
       refreshBuilderPreview(!isDemoMode());
     }
+    return;
+  }
+
+  const propsBtn = e.target.closest('[data-open-field-props]');
+  if (propsBtn) {
+    e.stopPropagation();
+    const idx = Number(propsBtn.dataset.openFieldProps);
+    state.selectedFieldIndex = idx;
+    const fld = state.builderConfig?.fields?.[idx];
+    if (fld) {
+      openDrawer({ kind: 'field', fieldIdx: idx, tab: 'general', draftField: cloneObj(fld) });
+    }
+    return;
+  }
+
+  const selectFldCard = e.target.closest('[data-select-field]');
+  if (selectFldCard && !e.target.closest('[data-stop-prop="1"]')) {
+    const idx = Number(selectFldCard.dataset.selectField);
+    state.selectedFieldIndex = idx;
+    document.querySelectorAll('.wysiwyg-field, .wysiwyg-page-break').forEach((el) => {
+      el.classList.toggle('is-selected', Number(el.dataset.selectField) === idx);
+    });
     return;
   }
 
@@ -1806,10 +2440,68 @@ document.addEventListener('click', async (e) => {
   }
 
   const drawerTabBtn = e.target.closest('[data-drawer-tab]');
-  if (drawerTabBtn && state.drawer?.kind === 'field') {
-    captureVisibleFieldDrawerInputs();
-    state.drawer.tab = drawerTabBtn.dataset.drawerTab;
-    renderDrawer();
+  if (drawerTabBtn && state.drawer) {
+    if (state.drawer.kind === 'field') {
+      captureVisibleFieldDrawerInputs();
+      state.drawer.tab = drawerTabBtn.dataset.drawerTab;
+      renderDrawer();
+    } else if (state.drawer.kind === 'design') {
+      captureDesignDrawerInputs();
+      state.drawer.tab = drawerTabBtn.dataset.drawerTab;
+      renderDrawer();
+    }
+    return;
+  }
+
+  const fdShrinkBtn = e.target.closest('[data-fd-shrink]');
+  if (fdShrinkBtn) {
+    const val = fdShrinkBtn.dataset.fdShrink;
+    const hidden = document.getElementById('fd-shrink');
+    if (hidden) hidden.value = val;
+    fdShrinkBtn.parentElement?.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === fdShrinkBtn));
+    if (state.drawer?.draftField) state.drawer.draftField.shrink = val;
+    return;
+  }
+
+  const fdSpreadBtn = e.target.closest('[data-fd-spread]');
+  if (fdSpreadBtn) {
+    const val = Number(fdSpreadBtn.dataset.fdSpread || 1);
+    const hidden = document.getElementById('fd-spread');
+    if (hidden) hidden.value = String(val);
+    fdSpreadBtn.parentElement?.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === fdSpreadBtn));
+    if (state.drawer?.draftField) state.drawer.draftField.spreadColumns = val;
+    return;
+  }
+
+  const dsSegBtn = e.target.closest('[data-ds-seg]');
+  if (dsSegBtn && state.drawer?.kind === 'design') {
+    const [key, val] = (dsSegBtn.dataset.dsSeg || '').split(':');
+    if (key) {
+      const hidden = document.querySelector(`#drawer-design-form input[name="${key}"]`);
+      if (hidden) hidden.value = val;
+      dsSegBtn.parentElement?.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === dsSegBtn));
+      state.drawer.draftDesign = state.drawer.draftDesign || {};
+      state.drawer.draftDesign[key] = val;
+    }
+    return;
+  }
+
+  const presetCard = e.target.closest('[data-apply-theme-preset]');
+  if (presetCard && state.drawer?.kind === 'design') {
+    captureDesignDrawerInputs();
+    const preset = DESIGN_THEME_PRESETS.find((p) => p.id === presetCard.dataset.applyThemePreset);
+    if (preset) {
+      state.drawer.draftDesign = {
+        ...(state.drawer.draftDesign || {}),
+        bgColor: preset.bgColor,
+        surfaceColor: preset.surfaceColor,
+        accentColor: preset.accentColor,
+        accentTextColor: preset.accentTextColor,
+        fontPreset: preset.fontPreset,
+        radiusPreset: preset.radiusPreset,
+      };
+      renderDrawer();
+    }
     return;
   }
 
@@ -1968,20 +2660,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  const prefillKeyBtn = e.target.closest('[data-toggle-prefill-key]');
-  if (prefillKeyBtn) {
-    const key = prefillKeyBtn.dataset.togglePrefillKey;
-    const fields = state.builderConfig?.fields || [];
-    const fld = fields.find((x) => x.name === key);
-    if (Object.prototype.hasOwnProperty.call(state.publishPrefillValues, key)) {
-      delete state.publishPrefillValues[key];
-    } else {
-      state.publishPrefillValues[key] = defaultSampleValueForField(fld);
-    }
-    render();
-    return;
-  }
-
   const dlPngBtn = e.target.closest('[data-download-qr-png]');
   if (dlPngBtn) {
     downloadQrAsPng(dlPngBtn.dataset.downloadQrPng);
@@ -2124,7 +2802,12 @@ document.addEventListener('click', async (e) => {
   // Partner Client Controls
   const newFormForBtn = e.target.closest('[data-new-form-for]');
   if (newFormForBtn) {
-    openDrawer({ kind: 'create-form', presetClient: newFormForBtn.dataset.newFormFor });
+    state.createMode = 'scratch';
+    state.createLayout = 'classic';
+    state.createSelectedTemplate = 'contact';
+    state.createPromptDraft = null;
+    state.createPromptLoading = false;
+    openDrawer({ kind: 'create-form', presetClient: newFormForBtn.dataset.newFormFor, draftCreate: {} });
     return;
   }
 
@@ -2171,6 +2854,23 @@ document.addEventListener('change', async (e) => {
     return;
   }
 
+  if (e.target.matches('[data-predefined-options="1"]') && e.target.value) {
+    const preset = PREDEFINED_OPTION_SETS.find((s) => s.id === e.target.value);
+    const ta = document.getElementById('fd-options');
+    if (preset && ta) {
+      ta.value = preset.options.join('\n');
+      if (state.drawer?.draftField) state.drawer.draftField.options = [...preset.options];
+    }
+    e.target.value = '';
+    return;
+  }
+
+  if (e.target.id === 'bf-review-before-submit' && state.builderConfig) {
+    state.builderConfig.reviewBeforeSubmit = e.target.checked;
+    refreshBuilderPreview(!isDemoMode());
+    return;
+  }
+
   if (e.target.matches('[data-logic-refresh="1"]')) {
     captureLogicDrawerInputs();
     renderDrawer();
@@ -2185,6 +2885,19 @@ document.addEventListener('change', async (e) => {
 
   if (e.target.matches('[data-toggle-publish-prefill]')) {
     state.publishPrefill = e.target.checked;
+    render();
+    return;
+  }
+
+  if (e.target.matches('[data-toggle-prefill-key]')) {
+    const key = e.target.dataset.togglePrefillKey;
+    const fields = state.builderConfig?.fields || [];
+    const fld = fields.find((x) => x.name === key);
+    if (e.target.checked) {
+      state.publishPrefillValues[key] = defaultSampleValueForField(fld);
+    } else {
+      delete state.publishPrefillValues[key];
+    }
     render();
     return;
   }
@@ -2249,8 +2962,24 @@ document.addEventListener('input', (e) => {
     return;
   }
 
+  if (e.target.id === 'elements-search-input') {
+    state.elementSearch = e.target.value;
+    updateElementsFilterInPlace();
+    return;
+  }
+
+  if (e.target.id === 'bf-form-title' && state.selectedForm) {
+    state.selectedForm.name = e.target.value;
+    const topHeading = els.topbar?.querySelector('h1');
+    if (topHeading) topHeading.textContent = e.target.value || 'Form';
+    scheduleBuilderPreview();
+    return;
+  }
+
   if (e.target.id === 'bf-submit-label' && state.builderConfig) {
     state.builderConfig.submitLabel = e.target.value;
+    const btnPrev = document.getElementById('wysiwyg-submit-preview');
+    if (btnPrev) btnPrev.textContent = e.target.value || 'Send enquiry';
     scheduleBuilderPreview();
     return;
   }
@@ -2258,6 +2987,33 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'bf-description' && state.builderConfig) {
     state.builderConfig.description = e.target.value;
     scheduleBuilderPreview();
+    return;
+  }
+
+  if (e.target.id === 'fs-ty-heading') {
+    const el = document.getElementById('ty-live-heading');
+    if (el) el.textContent = e.target.value || 'Submission received';
+    return;
+  }
+
+  if (e.target.id === 'fs-ty-body') {
+    const el = document.getElementById('ty-live-body');
+    if (el) el.textContent = e.target.value;
+    return;
+  }
+
+  if (e.target.matches('[data-prefill-val]')) {
+    const key = e.target.dataset.prefillVal;
+    if (key) {
+      state.publishPrefillValues[key] = e.target.value;
+      updatePrefillUrlInPlace();
+    }
+    return;
+  }
+
+  if (e.target.matches('[data-sync-color]')) {
+    const targetInp = document.getElementById(e.target.dataset.syncColor);
+    if (targetInp) targetInp.value = e.target.value;
     return;
   }
 
@@ -2305,19 +3061,73 @@ document.addEventListener('submit', async (e) => {
   if (formEl.id === 'drawer-create-form') {
     e.preventDefault();
     const fd = new FormData(formEl);
-    const tplKey = String(fd.get('template') || '');
-    const tpl = FORM_TEMPLATES[tplKey];
-    const layout = String(fd.get('layout') || tpl?.layout || 'classic');
+    const mode = state.createMode || 'scratch';
+    const clientName = String(fd.get('client_name') || 'Website').trim() || 'Website';
+    const emailTo = String(fd.get('email_recipients') || '').trim();
+    let formName = String(fd.get('name') || '').trim();
+    let layout = String(fd.get('layout') || state.createLayout || 'classic');
+    let submitLabel = 'Send enquiry';
+    let fields;
+    let extraConfig = {};
+
     try {
+      if (mode === 'template') {
+        const tplKey = String(fd.get('template') || state.createSelectedTemplate || 'contact');
+        const tpl = FORM_TEMPLATES[tplKey] || FORM_TEMPLATES.contact;
+        layout = tpl.layout || 'classic';
+        submitLabel = tpl.submitLabel || submitLabel;
+        fields = cloneObj(tpl.fields);
+        if (!formName) formName = tpl.label;
+      } else if (mode === 'prompt') {
+        const promptText = String(fd.get('prompt') || '').trim();
+        let draft = state.createPromptDraft;
+        if (!draft && promptText) {
+          const gen = await api.generateFormDraft(promptText);
+          draft = gen.draft || null;
+        }
+        if (draft) {
+          layout = draft.layout || (draft.multi_step ? 'card' : 'classic');
+          submitLabel = draft.submit_label || submitLabel;
+          fields = cloneObj(draft.fields);
+          if (!formName) formName = draft.name || 'Generated Form';
+        }
+      } else if (mode === 'import') {
+        const cloneId = String(fd.get('cloneFormId') || '').trim();
+        const jsonRaw = String(fd.get('importJson') || '').trim();
+        if (cloneId) {
+          const src = (state.forms || []).find((fm) => fm.id === cloneId);
+          if (!src) throw new Error('Source form not found.');
+          layout = src.config?.layout || 'classic';
+          submitLabel = src.config?.submitLabel || submitLabel;
+          fields = cloneObj(src.config?.fields || src.fields || []);
+          extraConfig = {
+            design: cloneObj(src.config?.design || {}),
+            thankYou: cloneObj(src.config?.thankYou || {}),
+            conditions: cloneObj(src.config?.conditions || []),
+          };
+          if (!formName) formName = `${src.name} (Copy)`;
+        } else if (jsonRaw) {
+          const parsed = JSON.parse(jsonRaw);
+          fields = cloneObj(parsed.fields || parsed.config?.fields || []);
+          if (!Array.isArray(fields) || fields.length === 0) throw new Error('JSON schema must include a non-empty fields array.');
+          layout = parsed.layout || parsed.config?.layout || 'classic';
+          submitLabel = parsed.submitLabel || parsed.submit_label || submitLabel;
+          if (!formName) formName = parsed.name || 'Imported Form';
+        } else {
+          throw new Error('Select a form to clone or paste JSON schema.');
+        }
+      }
+
       const res = await api.createForm({
-        name: String(fd.get('name') || 'New Form').trim(),
-        client_name: String(fd.get('client_name') || 'Website').trim() || 'Website',
-        email_recipients: String(fd.get('email_recipients') || '').trim(),
-        submit_label: tpl?.submitLabel || 'Send enquiry',
-        fields: tpl ? cloneObj(tpl.fields) : undefined,
+        name: formName || 'New Form',
+        client_name: clientName,
+        email_recipients: emailTo,
+        submit_label: submitLabel,
+        fields,
         config: {
+          ...extraConfig,
           layout,
-          ...(tpl ? { fields: cloneObj(tpl.fields), submitLabel: tpl.submitLabel } : {}),
+          ...(fields ? { fields, submitLabel } : {}),
         },
       });
       await refreshBootstrap();
@@ -2508,11 +3318,55 @@ document.addEventListener('submit', async (e) => {
     return;
   }
 
-  if (formEl.id === 'form-settings-form' && state.selectedForm) {
+  if (formEl.id === 'drawer-design-form' && state.drawer?.kind === 'design' && state.selectedForm) {
+    e.preventDefault();
+    captureDesignDrawerInputs();
+    state.builderConfig.design = cloneObj(state.drawer.draftDesign || {});
+    closeDrawer();
+    try {
+      await persistBuilderConfig({}, 'Form design saved');
+      refreshBuilderPreview(!isDemoMode());
+    } catch (err) {
+      showToast(err.message);
+    }
+    return;
+  }
+
+  if (formEl.id === 'settings-general-form' && state.selectedForm) {
     e.preventDefault();
     const fd = new FormData(formEl);
     const cfg = state.builderConfig || {};
+    const statusState = String(fd.get('statusState') || 'active');
+    const maxRaw = String(fd.get('maxSubmissions') || '').trim();
     cfg.submitLabel = String(fd.get('submitLabel') || 'Send enquiry').trim();
+    cfg.layout = fd.get('layout') === 'card' ? 'card' : 'classic';
+    cfg.showProgressBar = fd.get('showProgressBar') === 'on';
+    cfg.reviewBeforeSubmit = fd.get('reviewBeforeSubmit') === 'on';
+    cfg.status = {
+      state: statusState,
+      disableAt: String(fd.get('disableAt') || '').trim(),
+      maxSubmissions: maxRaw ? Math.max(1, Number(maxRaw) || 100) : null,
+      pausedMessage: String(fd.get('pausedMessage') || 'This form is currently closed and not accepting new responses.').trim(),
+    };
+    const payload = {
+      name: String(fd.get('name') || state.selectedForm.name).trim(),
+      client_name: String(fd.get('client_name') || 'Website').trim() || 'Website',
+      is_active: statusState === 'paused' ? 0 : 1,
+    };
+    state.selectedForm.name = payload.name;
+    state.builderConfig = cfg;
+    try {
+      await persistBuilderConfig(payload, 'General settings saved');
+    } catch (err) {
+      showToast(err.message);
+    }
+    return;
+  }
+
+  if (formEl.id === 'settings-thankyou-form' && state.selectedForm) {
+    e.preventDefault();
+    const fd = new FormData(formEl);
+    const cfg = state.builderConfig || {};
     cfg.reviewGateUrl = String(fd.get('reviewGateUrl') || '').trim();
     cfg.thankYou = {
       ...(cfg.thankYou || {}),
@@ -2520,7 +3374,21 @@ document.addEventListener('submit', async (e) => {
       heading: String(fd.get('thankYouHeading') || 'Submission received').trim(),
       body: String(fd.get('thankYouBody') || '').trim(),
       redirectUrl: String(fd.get('redirectUrl') || '').trim(),
+      showFillAgain: fd.get('showFillAgain') === 'on',
     };
+    state.builderConfig = cfg;
+    try {
+      await persistBuilderConfig({}, 'Thank You page saved');
+    } catch (err) {
+      showToast(err.message);
+    }
+    return;
+  }
+
+  if (formEl.id === 'settings-security-form' && state.selectedForm) {
+    e.preventDefault();
+    const fd = new FormData(formEl);
+    const cfg = state.builderConfig || {};
     cfg.security = {
       ...(cfg.security || {}),
       allowedOrigins: String(fd.get('allowedOrigins') || '*').trim() || '*',
@@ -2529,15 +3397,9 @@ document.addEventListener('submit', async (e) => {
       honeypot: fd.get('honeypot') === 'on',
     };
     const secretVal = String(fd.get('turnstileSecretKey') || '').trim();
-    const payload = {
-      name: String(fd.get('name') || state.selectedForm.name).trim(),
-      client_name: String(fd.get('client_name') || 'Website').trim() || 'Website',
-      is_active: fd.get('is_active') === 'on' ? 1 : 0,
-      ...(secretVal ? { turnstile_secret_key: secretVal } : {}),
-    };
     state.builderConfig = cfg;
     try {
-      await persistBuilderConfig(payload, 'Form settings saved');
+      await persistBuilderConfig(secretVal ? { turnstile_secret_key: secretVal } : {}, 'Security settings saved');
     } catch (err) {
       showToast(err.message);
     }
@@ -2634,7 +3496,7 @@ document.addEventListener('dragover', (e) => {
   const canvas = e.target.closest('#dnd-canvas-grid');
   if (card || canvas) {
     e.preventDefault();
-    document.querySelectorAll('.dnd-field-card.is-over').forEach((el) => el.classList.remove('is-over'));
+    document.querySelectorAll('.wysiwyg-field.is-over,.wysiwyg-page-break.is-over').forEach((el) => el.classList.remove('is-over'));
     if (card) card.classList.add('is-over');
   }
 });
@@ -2645,7 +3507,9 @@ document.addEventListener('drop', (e) => {
   const canvas = e.target.closest('#dnd-canvas-grid');
   if (!card && !canvas) return;
   e.preventDefault();
-  document.querySelectorAll('.dnd-field-card.is-over,.dnd-field-card.is-dragging').forEach((el) => el.classList.remove('is-over', 'is-dragging'));
+  document
+    .querySelectorAll('.wysiwyg-field.is-over,.wysiwyg-field.is-dragging,.wysiwyg-page-break.is-over,.wysiwyg-page-break.is-dragging')
+    .forEach((el) => el.classList.remove('is-over', 'is-dragging'));
 
   const fields = state.builderConfig.fields || [];
   if (dndState.mode === 'add' && dndState.addType) {
@@ -2656,6 +3520,7 @@ document.addEventListener('drop', (e) => {
     if (toIdx >= 0 && dndState.fromIdx !== toIdx) {
       const [moved] = fields.splice(dndState.fromIdx, 1);
       fields.splice(toIdx, 0, moved);
+      state.selectedFieldIndex = toIdx;
       state.builderPreviewHtml = '';
       render();
       refreshBuilderPreview(!isDemoMode());
@@ -2666,7 +3531,9 @@ document.addEventListener('drop', (e) => {
 
 document.addEventListener('dragend', () => {
   dndState = { mode: null, fromIdx: -1, addType: null };
-  document.querySelectorAll('.dnd-field-card.is-over,.dnd-field-card.is-dragging').forEach((el) => el.classList.remove('is-over', 'is-dragging'));
+  document
+    .querySelectorAll('.wysiwyg-field.is-over,.wysiwyg-field.is-dragging,.wysiwyg-page-break.is-over,.wysiwyg-page-break.is-dragging')
+    .forEach((el) => el.classList.remove('is-over', 'is-dragging'));
 });
 
 document.addEventListener('keydown', (e) => {

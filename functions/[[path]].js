@@ -1604,6 +1604,14 @@ export async function onRequest(context) {
   const tenantAccountId = edgeSession?.role === 'tenant' ? String(edgeSession.accountId || '') : null;
   const canAccessForm = (form) => tenantAccountId === null || String(form?.account_id || '') === String(tenantAccountId);
 
+  if (pathname === '/api/forms/generate-draft' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const prompt = String(body.prompt || '').trim();
+    if (!prompt) return jsonResp(400, { error: 'Enter a description of the form you want to generate.' });
+    const draft = parseNaturalLanguageForm(prompt);
+    return jsonResp(200, { draft });
+  }
+
   // Hosted Multi-Tenant Account Endpoints
   if (pathname === '/api/hosted/account' && method === 'GET') {
     if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {

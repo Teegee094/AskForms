@@ -24,28 +24,40 @@ export const SITE_BRAND_MARK_SVG = `<svg width="24" height="24" viewBox="0 0 240
 export const SHARED_SITE_CSS = `
   *, *::before, *::after { box-sizing: border-box; }
   :root {
-    --canvas: #eef4f6;
+    --white: #ffffff;
+    --canvas: #f4f7f8;
     --surface: #ffffff;
+    --surface-soft: #eaf0f2;
     --petrol: #14383e;
     --petrol-hover: #1d4f56;
-    --petrol-deep: #0e2a2f;
+    --petrol-deep: #0c262b;
+    --petrol-mid: #1d4e56;
     --teal: #0d9488;
     --teal-ink: #0f766e;
+    --teal-pill-bg: #d6f3ef;
     --mint: #4fd1c5;
+    --mint-hover: #38c2b5;
     --mint-soft: #e6fffa;
-    --ink: #14383e;
+    --ink: #12262a;
     --ink-sub: #3e525c;
     --muted: #5f737d;
-    --border: #d8e3e8;
+    --border: rgba(20, 56, 62, 0.12);
+    --border-soft: #e6eef1;
+    --container-max: min(1320px, 92vw);
+    --radius-hero: 44px;
+    --radius-pill: 999px;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --shadow-sm: 0 2px 10px rgba(20, 56, 62, 0.05);
     --shadow-md: 0 18px 40px -16px rgba(20, 56, 62, 0.14);
   }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; overflow-x: hidden; }
   body {
     margin: 0;
-    background: var(--canvas);
+    padding: 0;
+    overflow-x: hidden;
+    background: var(--white);
     color: var(--ink);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 15px;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
@@ -53,45 +65,112 @@ export const SHARED_SITE_CSS = `
   .tabular-nums { font-variant-numeric: tabular-nums; }
   code, pre, .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
   a { color: inherit; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
-  .site-nav {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
+  .wrap, .container {
+    max-width: var(--container-max);
+    margin: 0 auto;
+    padding: 0 clamp(18px, 3vw, 36px);
   }
-  .site-nav-inner {
-    height: 68px;
+  .site-header {
+    position: relative;
+    z-index: 40;
+    padding: 18px 0 10px;
+    background: var(--white);
+  }
+  .nav-container {
+    max-width: var(--container-max);
+    margin: 0 auto;
+    padding: 0 clamp(18px, 3vw, 36px);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
+    gap: 16px;
   }
-  .nav-brand {
+  .nav-left-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 24px;
+    background: var(--canvas);
+    border: 1px solid var(--border);
+    padding: 7px 20px 7px 14px;
+    border-radius: var(--radius-pill);
+    box-shadow: 0 8px 24px -10px rgba(18, 38, 42, 0.08);
+  }
+  .brand-logo {
     display: inline-flex;
     align-items: center;
     gap: 10px;
     text-decoration: none;
-    font-weight: 800;
     font-size: 19px;
+    font-weight: 700;
     letter-spacing: -0.03em;
-    color: var(--ink);
+    color: var(--petrol);
   }
-  .nav-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
   .nav-link {
-    padding: 8px 12px;
-    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
     text-decoration: none;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--muted);
-    transition: color 0.14s ease, background 0.14s ease;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-sub);
+    white-space: nowrap;
+    transition: color 0.15s ease, background 0.15s ease;
   }
-  .nav-link:hover { color: var(--ink); background: var(--canvas); }
-  .nav-link.active { color: var(--teal-ink); background: var(--mint-soft); }
-  .nav-actions { display: flex; align-items: center; gap: 10px; }
+  .nav-link:hover { color: var(--petrol); background: rgba(20, 56, 62, 0.06); }
+  .nav-link.active {
+    color: var(--teal-ink);
+    background: var(--teal-pill-bg);
+    font-weight: 600;
+  }
+  .nav-right-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .nav-secondary-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    background: var(--canvas);
+    border: 1px solid var(--border);
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--petrol);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.16s ease, transform 0.16s var(--ease-out);
+  }
+  .nav-secondary-pill:hover { background: var(--surface-soft); transform: translateY(-1px); }
+  .nav-primary-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: var(--radius-pill);
+    background: var(--petrol);
+    color: var(--white);
+    border: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.16s ease, transform 0.16s var(--ease-out);
+  }
+  .nav-primary-pill:hover { background: var(--petrol-mid); transform: translateY(-1px); }
   .btn {
     display: inline-flex;
     align-items: center;
@@ -131,10 +210,10 @@ export const SHARED_SITE_CSS = `
     border-radius: 9999px;
     font-size: 12px;
     font-weight: 600;
-    background: var(--canvas);
-    color: var(--ink-sub);
+    background: var(--surface-soft);
+    color: var(--petrol);
   }
-  .tag-teal { background: var(--mint-soft); color: var(--teal-ink); }
+  .tag-teal { background: var(--teal-pill-bg); color: var(--teal-ink); }
   .tag-danger { background: #fef2f2; color: #b91c1c; }
   .code-box {
     margin: 12px 0;
@@ -148,7 +227,7 @@ export const SHARED_SITE_CSS = `
   }
   .site-footer {
     margin-top: 72px;
-    background: #ffffff;
+    background: var(--canvas);
     border-top: 1px solid var(--border);
     padding: 40px 0;
   }
@@ -160,36 +239,41 @@ export const SHARED_SITE_CSS = `
   .footer-col h4 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--ink); }
   .footer-col a { display: block; padding: 3px 0; font-size: 13.5px; color: var(--muted); text-decoration: none; }
   .footer-col a:hover { color: var(--teal-ink); }
-  @media (max-width: 860px) {
+  @media (max-width: 1020px) {
     .nav-links { display: none; }
+  }
+  @media (max-width: 860px) {
     .footer-grid { grid-template-columns: 1fr 1fr; }
   }
-  @media (max-width: 560px) {
+  @media (max-width: 640px) {
+    .nav-right-cluster .nav-secondary-pill:first-child { display: none; }
     .footer-grid { grid-template-columns: 1fr; }
   }
 `;
 
 export function renderSharedSiteNav({ active = 'home' } = {}) {
   return `
-    <header class="site-nav">
-      <div class="wrap site-nav-inner">
-        <a class="nav-brand" href="/">
-          ${SITE_BRAND_MARK_SVG}
-          <span>AskForms</span>
-        </a>
-        <nav class="nav-links" aria-label="Site navigation">
-          <a class="nav-link ${active === 'home' ? 'active' : ''}" href="/#features">Features</a>
-          <a class="nav-link" href="/#compare">Compare</a>
-          <a class="nav-link" href="/#pricing">Pricing</a>
-          <a class="nav-link ${active === 'guide' ? 'active' : ''}" href="/self-hosted-guide">Self-Hosted Guide</a>
-          <a class="nav-link ${active === 'docs' ? 'active' : ''}" href="/docs/password-reset">Docs</a>
-          <a class="nav-link" href="/app?demo=1">Demo Studio</a>
-        </nav>
-        <div class="nav-actions">
-          <a class="btn btn-secondary btn-sm" href="/admin">Sign In</a>
-          <a class="btn btn-primary btn-sm" href="/#pricing">Get Started</a>
+    <header class="site-header">
+      <nav class="nav-container" aria-label="Primary Navigation">
+        <div class="nav-left-pill">
+          <a class="brand-logo" href="/">
+            ${SITE_BRAND_MARK_SVG}
+            <span>AskForms</span>
+          </a>
+          <ul class="nav-links">
+            <li><a class="nav-link ${active === 'home' ? 'active' : ''}" href="/#features">Features</a></li>
+            <li><a class="nav-link" href="/#compare">Compare</a></li>
+            <li><a class="nav-link" href="/#pricing">Pricing</a></li>
+            <li><a class="nav-link ${active === 'guide' ? 'active' : ''}" href="/self-hosted-guide">Self-Hosted Guide</a></li>
+            <li><a class="nav-link ${active === 'docs' ? 'active' : ''}" href="/docs/password-reset">Docs</a></li>
+          </ul>
         </div>
-      </div>
+        <div class="nav-right-cluster">
+          <a class="nav-secondary-pill" href="/app?demo=1">Try Form Builder</a>
+          <a class="nav-secondary-pill" href="/admin">Sign In</a>
+          <a class="nav-primary-pill" href="/#pricing">Get Started</a>
+        </div>
+      </nav>
     </header>
   `;
 }
@@ -199,7 +283,7 @@ export function renderSharedSiteFooter() {
     <footer class="site-footer">
       <div class="wrap footer-grid">
         <div>
-          <a class="nav-brand" href="/">
+          <a class="brand-logo" href="/">
             ${SITE_BRAND_MARK_SVG}
             <span>AskForms</span>
           </a>
@@ -262,7 +346,7 @@ export function renderSelfHostedGuidePage({ baseUrl = '', query = {}, env = {} }
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     ${SHARED_SITE_CSS}
     .page-head { padding: 48px 0 28px; }
@@ -441,7 +525,7 @@ export function renderPasswordResetDocsPage({ baseUrl = '' } = {}) {
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     ${SHARED_SITE_CSS}
     .page-head { padding: 48px 0 28px; }

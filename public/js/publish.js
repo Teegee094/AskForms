@@ -1,198 +1,218 @@
-import { escapeHtml, isDemoMode } from '../api.js?v=8';
-import { icons } from '../icons.js?v=5';
+import { escapeHtml } from '../api.js?v=9';
+import { icons } from '../icons.js?v=6';
 
-const EMBED_MODES = [
-  { id: 'inline', label: 'Inline JS', hint: 'Auto-resizing form injected cleanly where the script tag sits.' },
-  { id: 'iframe', label: 'iFrame', hint: 'Direct sandboxed iframe for CMS builders and static sites.' },
-  { id: 'drawer', label: 'Drawer', hint: 'Floating button that opens a slide-over drawer from the right edge.' },
-  { id: 'lightbox', label: 'Lightbox', hint: 'Floating button opening a centered modal dialog.' },
-  { id: 'popover', label: 'Popover', hint: 'Compact floating launcher widget anchored at the bottom corner.' },
+export const EMBED_MODES = [
+  { id: 'inline', label: 'Inline Embed', desc: 'Responsive iframe inside any webpage container' },
+  { id: 'drawer', label: 'Slide-Over Drawer', desc: 'Side drawer opened from your page buttons' },
+  { id: 'popover', label: 'Floating Launcher', desc: 'Corner button opening the form above page content' },
 ];
 
 export function defaultSampleValueForField(fld) {
   if (!fld) return 'Sample';
-  if (fld.type === 'fullname' || fld.name === 'name') return 'Alex Taylor';
-  if (fld.type === 'email' || fld.name.includes('email')) return 'alex@company.com.au';
-  if (fld.type === 'phone' || fld.name.includes('phone')) return '0412 345 678';
-  if (fld.type === 'number') return '42';
-  if (fld.type === 'date') return '2026-12-15';
-  if (fld.type === 'time') return '09:30';
-  if (Array.isArray(fld.options) && fld.options.length > 0) return fld.options[0];
-  return 'Priority';
+  if (fld.type === 'email') return 'alex@company.com.au';
+  if (fld.type === 'phone') return '0412 345 678';
+  if (fld.type === 'fullname') return 'Alex Taylor';
+  if (fld.type === 'number') return '100';
+  if (fld.type === 'rating') return '5';
+  if (fld.type === 'scale') return '9';
+  if (fld.options && fld.options.length > 0) return fld.options[0];
+  return 'Sample Value';
 }
 
-export function renderPublishTab(f, state) {
-  const cfg = state.builderConfig || f.config || {};
-  const slug = cfg.slug || f.slug || f.id;
+export function renderPublishTab(form, state) {
+  const cfg = state.builderConfig || form.config || {};
+  const slug = cfg.slug || form.slug || form.id;
   const baseUrl = state.baseUrl || window.location.origin;
-  const hostedUrl = `${baseUrl}/f/${encodeURIComponent(slug)}`;
-  const embedUrl = `${baseUrl}/embed/${encodeURIComponent(slug)}`;
-  const accent = state.workspace?.accent_color || '#14383e';
+  const directUrl = `${baseUrl}/f/${encodeURIComponent(slug)}`;
+  const embedMode = state.publishEmbedMode || 'inline';
+  const prefillOn = Boolean(state.publishPrefill);
+  const subTab = state.publishSubTab || 'share';
+
   const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
-  const inputFields = fields.filter((fld) => !['heading', 'paragraph', 'divider', 'page_break'].includes(fld.type));
+  const prefillCandidates = fields.filter((fld) =>
+    ['fullname', 'text', 'email', 'phone', 'dropdown', 'radio', 'number', 'rating', 'scale'].includes(fld.type)
+  );
+  const activePrefillEntries = Object.entries(state.publishPrefillValues || {}).filter(
+    ([, v]) => String(v || '').trim() !== ''
+  );
+  const prefillQs =
+    prefillOn && activePrefillEntries.length > 0
+      ? '?' +
+        activePrefillEntries
+          .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+          .join('&')
+      : '';
 
-  const activeMode = EMBED_MODES.some((m) => m.id === state.publishEmbedMode) ? state.publishEmbedMode : 'inline';
-  const prefillOn = state.publishPrefill !== false;
-  const prefillAttr = prefillOn ? ' data-prefill="true"' : '';
+  const shareUrlWithPrefill = `${directUrl}${prefillQs}`;
+  const sec = cfg.security || {};
+  const pwEnabled = Boolean(sec.passwordEnabled);
 
-  const snippets = {
-    inline: `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="inline"${prefillAttr} async></script>`,
-    iframe: `<iframe src="${embedUrl}" style="width:100%;min-height:540px;border:0;border-radius:14px;" title="${escapeHtml(f.name)}" loading="lazy"></iframe>`,
-    drawer: `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="drawer" data-label="Open Form" data-accent="${escapeHtml(accent)}"${prefillAttr} async></script>`,
-    lightbox: `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="lightbox" data-label="Launch Form" data-accent="${escapeHtml(accent)}"${prefillAttr} async></script>`,
-    popover: `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="popover" data-label="Contact Us" data-accent="${escapeHtml(accent)}"${prefillAttr} async></script>`,
-  };
-  const snippetCode = snippets[activeMode];
-  const activeModeMeta = EMBED_MODES.find((m) => m.id === activeMode);
+  let snippet = '';
+  if (embedMode === 'inline') {
+    snippet = `<div id="askforms-${escapeHtml(slug)}"></div>\n<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="inline" data-target="#askforms-${escapeHtml(slug)}" async></script>`;
+  } else if (embedMode === 'drawer') {
+    snippet = `<button data-askforms-open="${escapeHtml(slug)}">Open ${escapeHtml(form.name)}</button>\n<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="drawer" data-launcher="false" async></script>`;
+  } else {
+    snippet = `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="popover" async></script>`;
+  }
 
-  // URL Prefill state
-  const prefillMap = state.publishPrefillValues || {};
-  const prefillParams = new URLSearchParams();
-  Object.entries(prefillMap).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && String(v).trim() !== '') {
-      prefillParams.set(k, String(v));
-    }
-  });
-  const prefillQs = prefillParams.toString();
-  const prefillFullUrl = prefillQs ? `${hostedUrl}?${prefillQs}` : `${hostedUrl}?name=Alex+Taylor&email=alex%40company.com.au`;
+  const qrSvgUrl = `/api/forms/${encodeURIComponent(form.id)}/qr.svg?url=${encodeURIComponent(shareUrlWithPrefill)}`;
 
-  const qrUrl = isDemoMode()
-    ? `/qr-preview.svg?slug=${encodeURIComponent(slug)}`
-    : `/api/forms/${encodeURIComponent(f.id)}/qr.svg?v=${encodeURIComponent(slug)}`;
+  const navItems = [
+    { id: 'share', label: 'Quick Share' },
+    { id: 'embed', label: 'Embed on Website' },
+    { id: 'prefill', label: 'URL Prefill' },
+    { id: 'qr', label: 'QR Code' },
+  ];
 
-  const passwordLocked = Boolean(cfg.security?.passwordEnabled);
+  let mainPanelHtml = '';
+  if (subTab === 'share') {
+    mainPanelHtml = `
+      <div style="display:flex;flex-direction:column;gap:20px;">
+        <section class="card card-padded">
+          <h3 class="section-title">Direct Form Link</h3>
+          <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">Share this standalone URL directly in emails, SMS messages, invoices, or link buttons.</p>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;">
+            <input class="input mono" type="text" readonly value="${escapeHtml(directUrl)}" style="background:var(--surface-canvas);" />
+            <button type="button" class="btn btn-primary btn-sm" data-copy-text="${escapeHtml(directUrl)}">${icons.copy} Copy Link</button>
+            <a class="btn btn-secondary btn-sm" href="/f/${escapeHtml(slug)}" target="_blank" rel="noopener noreferrer">${icons.external} Open</a>
+          </div>
+          <form id="publish-slug-form" style="display:flex;gap:8px;align-items:center;padding-top:14px;border-top:1px solid var(--border-subtle);">
+            <span style="font-size:13px;color:var(--ink-muted);white-space:nowrap;">${escapeHtml(baseUrl)}/f/</span>
+            <input class="input mono" name="slug" value="${escapeHtml(slug)}" placeholder="my-form-slug" style="max-width:260px;" />
+            <button type="submit" class="btn btn-secondary btn-sm">Update Slug</button>
+          </form>
+        </section>
+
+        <section class="card card-padded">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <h3 class="section-title" style="margin:0 0 4px;">Form Access Protection</h3>
+              <p style="margin:0;font-size:13px;color:var(--ink-secondary);">
+                ${pwEnabled ? 'Visitors must enter the access password before viewing this form.' : 'Currently public. Add an optional password to restrict who can open this link.'}
+              </p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-password-drawer="1">${icons.lock} ${pwEnabled ? 'Manage Password' : 'Add Password'}</button>
+          </div>
+        </section>
+      </div>
+    `;
+  } else if (subTab === 'embed') {
+    mainPanelHtml = `
+      <section class="card card-padded">
+        <h3 class="section-title">Website Embed Options</h3>
+        <div class="embed-mode-grid">
+          ${EMBED_MODES.map(
+            (m) => `
+            <button type="button" class="embed-mode-btn ${m.id === embedMode ? 'active' : ''}" data-publish-mode="${m.id}">
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);margin-bottom:3px;">${escapeHtml(m.label)}</div>
+              <div style="font-size:12px;color:var(--ink-muted);line-height:1.4;">${escapeHtml(m.desc)}</div>
+            </button>`
+          ).join('')}
+        </div>
+        <div class="code-box">
+          <div class="code-box-head">
+            <span>HTML Embed Snippet (${escapeHtml(embedMode)})</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-text="${escapeHtml(snippet)}">${icons.copy} Copy Code</button>
+          </div>
+          <pre class="code-block">${escapeHtml(snippet)}</pre>
+        </div>
+      </section>
+    `;
+  } else if (subTab === 'prefill') {
+    mainPanelHtml = `
+      <section class="card card-padded">
+        <div class="toggle-row" style="padding-top:0;">
+          <div>
+            <div class="cell-primary">Enable URL Parameter Prefill</div>
+            <div class="cell-secondary">Select fields and enter values to generate a custom prefilled share link for clients.</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" data-toggle-publish-prefill="1" ${prefillOn ? 'checked' : ''} />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+
+        <div style="margin-top:16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <span style="font-size:13px;font-weight:600;color:var(--ink-primary);">Generated Prefilled Link</span>
+            <button type="button" class="btn btn-primary btn-sm" id="publish-prefill-copy-btn" data-copy-text="${escapeHtml(shareUrlWithPrefill)}">${icons.copy} Copy Prefilled URL</button>
+          </div>
+          <input class="input mono" id="publish-prefill-url" type="text" readonly value="${escapeHtml(shareUrlWithPrefill)}" style="background:var(--surface-canvas);margin-bottom:16px;" />
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${prefillCandidates.slice(0, 10).map((fld) => {
+            const isChecked = Object.prototype.hasOwnProperty.call(state.publishPrefillValues || {}, fld.name);
+            const currentVal = isChecked ? state.publishPrefillValues[fld.name] : defaultSampleValueForField(fld);
+            return `
+              <div style="display:grid;grid-template-columns:180px minmax(0,1fr);gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:10px;background:${isChecked ? '#f4fbfa' : '#ffffff'};">
+                <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+                  <input type="checkbox" data-toggle-prefill-key="${escapeHtml(fld.name)}" ${isChecked ? 'checked' : ''} />
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(fld.label || fld.name)}</span>
+                </label>
+                <input class="input" type="text" data-prefill-val="${escapeHtml(fld.name)}" value="${escapeHtml(currentVal)}" placeholder="Value for ?${escapeHtml(fld.name)}=..." ${isChecked ? '' : 'disabled'} style="height:34px;font-size:13px;" />
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+  } else {
+    mainPanelHtml = `
+      <section class="card card-padded">
+        <h3 class="section-title">Printable QR Code</h3>
+        <p style="margin:0 0 18px;font-size:13.5px;color:var(--ink-secondary);">Scan this code with any mobile camera to open your form${prefillOn && prefillQs ? ' (with your URL prefill values applied)' : ''}.</p>
+        <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">
+          <div style="padding:14px;border:1px solid var(--border);border-radius:14px;background:#ffffff;">
+            <img id="publish-qr-img" src="${escapeHtml(qrSvgUrl)}" alt="QR Code for ${escapeHtml(form.name)}" width="160" height="160" style="display:block;" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
+            <button type="button" class="btn btn-primary btn-sm" data-download-qr-png="${escapeHtml(slug)}">${icons.download} Download PNG</button>
+            <a class="btn btn-secondary btn-sm" href="${escapeHtml(qrSvgUrl)}&download=1" download="${escapeHtml(slug)}-qr.svg">${icons.download} Download Vector SVG</a>
+            <span class="mono" style="font-size:12px;color:var(--ink-muted);max-width:340px;word-break:break-all;">${escapeHtml(shareUrlWithPrefill)}</span>
+          </div>
+        </div>
+      </section>
+    `;
+  }
 
   return `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:20px;">
-      <!-- Direct Hosted Link & Custom Slug -->
-      <section class="card card-padded">
-        <h3 class="section-title">Direct Hosted Form Link</h3>
-        <form id="publish-slug-form" style="display:flex;gap:8px;align-items:center;margin-bottom:14px;">
-          <span class="cell-mono" style="flex-shrink:0;">/f/</span>
-          <input class="input mono" id="pub-slug-input" name="slug" value="${escapeHtml(slug)}" placeholder="client-intake" required />
-          <button type="submit" class="btn btn-secondary btn-sm">Update Slug</button>
-        </form>
-        <div style="padding:10px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;font-family:var(--font-mono);font-size:12.5px;color:var(--ink-primary);word-break:break-all;margin-bottom:14px;">
-          ${escapeHtml(hostedUrl)}
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" data-copy="${escapeHtml(hostedUrl)}">${icons.copy} Copy Link</button>
-          <a class="btn btn-secondary btn-sm" href="${escapeHtml(hostedUrl)}" target="_blank" rel="noopener">${icons.external} Open Form</a>
-          <a class="btn btn-secondary btn-sm" href="${escapeHtml(embedUrl)}" target="_blank" rel="noopener">${icons.popout} Frameless View</a>
-        </div>
-      </section>
-
-      <!-- QR Code & Print Export -->
-      <section class="card card-padded">
-        <h3 class="section-title">QR Code</h3>
-        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
-          <div class="qr-preview-box">
-            <img id="publish-qr-img" src="${escapeHtml(qrUrl)}" alt="QR code for ${escapeHtml(f.name)}" width="152" height="152" style="display:block;" />
-          </div>
-          <div style="flex:1;min-width:170px;">
-            <p style="margin:0 0 12px;font-size:13px;color:var(--ink-secondary);line-height:1.5;">
-              Print on clinic counters, flyers, or signage to open <code style="font-size:12px;">/f/${escapeHtml(slug)}</code> directly on mobile.
-            </p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn btn-secondary btn-sm" href="${escapeHtml(qrUrl)}" download="${escapeHtml(slug)}-qr.svg">${icons.download} Download SVG</a>
-              <button type="button" class="btn btn-secondary btn-sm" data-download-qr-png="${escapeHtml(slug)}">${icons.download} Download PNG</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 5-Mode Embed Snippet Generator -->
-      <section class="card card-padded" style="grid-column:1 / -1;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-          <h3 class="section-title" style="margin:0;">Embed Modes</h3>
-          <div class="filter-pills">
-            ${EMBED_MODES.map(
-              (m) =>
-                `<button type="button" class="filter-pill ${m.id === activeMode ? 'active' : ''}" data-publish-mode="${m.id}">${escapeHtml(m.label)}</button>`
-            ).join('')}
-          </div>
-        </div>
-        <p style="margin:0 0 12px;font-size:13px;color:var(--ink-muted);">${escapeHtml(activeModeMeta?.hint || '')}</p>
-        <pre class="code-block code-block-wrap" style="margin-bottom:14px;">${escapeHtml(snippetCode)}</pre>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-          <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-secondary);cursor:pointer;">
-            <input type="checkbox" data-toggle-publish-prefill="1" ${prefillOn ? 'checked' : ''} />
-            Forward page URL query parameters into embedded form fields
-          </label>
-          <button type="button" class="btn btn-primary btn-sm" data-copy="${escapeHtml(snippetCode)}">${icons.copy} Copy Embed Code</button>
-        </div>
-      </section>
-
-      <!-- URL Prefill Helper -->
-      <section class="card card-padded">
-        <h3 class="section-title">URL Prefill Helper</h3>
-        <p style="margin:0 0 10px;font-size:13px;color:var(--ink-secondary);">
-          Click field keys to append sample query parameters so CRM links arrive pre-filled.
-        </p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-          ${inputFields
-            .slice(0, 12)
-            .map((fld) => {
-              const active = Object.prototype.hasOwnProperty.call(prefillMap, fld.name);
-              return `<button type="button" class="dnd-pill-btn ${active ? 'active' : ''}" data-toggle-prefill-key="${escapeHtml(fld.name)}">{${escapeHtml(fld.name)}}</button>`;
-            })
-            .join('')}
-        </div>
-        <div id="pub-prefill-url" style="padding:10px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;font-family:var(--font-mono);font-size:12px;color:var(--ink-primary);word-break:break-all;margin-bottom:12px;">
-          ${escapeHtml(prefillFullUrl)}
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" data-copy="${escapeHtml(prefillFullUrl)}">${icons.copy} Copy Prefill URL</button>
-          <a class="btn btn-secondary btn-sm" href="${escapeHtml(prefillFullUrl)}" target="_blank" rel="noopener">${icons.external} Test Prefill Link</a>
-        </div>
-      </section>
-
-      <!-- Per-Form Password Protection & Access Guard -->
-      <section class="card card-padded">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-          <h3 class="section-title" style="margin:0;">Form Access &amp; Password Gate</h3>
-          <span class="tag ${passwordLocked ? 'tag-warning' : 'tag-success'}">${passwordLocked ? 'Password Protected' : 'Public Link'}</span>
-        </div>
-        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-secondary);line-height:1.5;">
-          ${
-            passwordLocked
-              ? 'Visitors must verify the form password in an HTTP-only signed session cookie before viewing fields.'
-              : 'Anyone with the direct link or allowed embed origin can open and submit this form.'
-          }
-        </p>
-        <div style="display:flex;flex-direction:column;gap:6px;padding:12px;background:var(--bg-canvas);border-radius:10px;font-size:12.5px;color:var(--ink-secondary);margin-bottom:14px;">
-          <div>Allowed Origins: <code style="color:var(--ink-primary);">${escapeHtml(cfg.security?.allowedOrigins || '*')}</code></div>
-          <div>Honeypot Bot Trap: <strong>${cfg.security?.honeypot !== false ? 'Enabled' : 'Disabled'}</strong> | Rate Limit: <strong>${Number(cfg.security?.rateLimitPerHour || 120)}/hr</strong></div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" data-open-password-drawer="1">${icons.lock} ${passwordLocked ? 'Manage Password' : 'Set Form Password'}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-form-tab="settings">Security Settings</button>
-        </div>
-      </section>
+    <div class="studio-split-layout">
+      <nav class="studio-split-rail" aria-label="Publish Sections">
+        ${navItems
+          .map(
+            (item) => `
+          <button type="button" class="split-nav-btn ${subTab === item.id ? 'active' : ''}" data-publish-subtab="${item.id}">
+            <span>${escapeHtml(item.label)}</span>
+          </button>`
+          )
+          .join('')}
+      </nav>
+      <div class="studio-split-main">${mainPanelHtml}</div>
     </div>
   `;
 }
 
-export function renderPasswordDrawer(f, cfg = {}) {
-  const locked = Boolean(cfg.security?.passwordEnabled);
+export function renderPasswordDrawer(cfg) {
+  const sec = cfg.security || {};
   return `
     <div class="drawer-header">
       <div>
         <h2 class="drawer-title">Form Password Gate</h2>
-        <p class="drawer-subtitle">${escapeHtml(f.name || 'Form')} access protection</p>
+        <p class="drawer-subtitle">Visitors must unlock the form with this password before viewing or submitting.</p>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
     </div>
     <form id="drawer-password-form" style="display:flex;flex-direction:column;flex:1;min-height:0;">
       <div class="drawer-body">
         <div class="field-group">
-          <label class="field-label" for="pw-gate-input">${locked ? 'Replace Password' : 'Set Password'}</label>
-          <input class="input" id="pw-gate-input" name="new_form_password" type="password" autocomplete="new-password" placeholder="${locked ? 'Enter a new password to replace existing...' : 'Minimum 4 characters'}" ${locked ? '' : 'required'} />
-          <div class="field-hint">Stored as a PBKDF2-SHA256 salted hash inside your form config; visitors unlock via signed cookie at <code>/f/${escapeHtml(cfg.slug || f.slug)}/unlock</code>.</div>
+          <label class="field-label" for="pw-new">${sec.passwordEnabled ? 'Replace Access Password' : 'Access Password'}</label>
+          <input class="input" id="pw-new" name="new_form_password" type="password" autocomplete="new-password" placeholder="Minimum 4 characters" required />
         </div>
       </div>
       <div class="drawer-footer">
-        ${locked ? `<button type="button" class="btn btn-danger btn-sm" style="margin-right:auto;" data-clear-form-password="1">Remove Password</button>` : ''}
+        ${sec.passwordEnabled ? `<button type="button" class="btn btn-danger btn-sm" style="margin-right:auto;" data-clear-form-password="1">Remove Password</button>` : ''}
         <button type="button" class="btn btn-secondary btn-sm" data-action="close-drawer">Cancel</button>
         <button type="submit" class="btn btn-primary btn-sm">Save Password</button>
       </div>

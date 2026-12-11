@@ -1,6 +1,6 @@
-import { escapeHtml } from '../api.js?v=8';
-import { icons } from '../icons.js?v=5';
-import { GOOGLE_SHEETS_APPS_SCRIPT } from './catalog.js?v=1';
+import { escapeHtml } from '../api.js?v=9';
+import { icons } from '../icons.js?v=6';
+import { GOOGLE_SHEETS_APPS_SCRIPT } from './catalog.js?v=2';
 
 const WEBHOOK_PRESETS = [
   {
@@ -516,3 +516,120 @@ export function renderDestinationDrawer(drawerCtx = {}, formConfig = {}, workspa
     </form>
   `;
 }
+
+export function renderEmailsSection(form, state) {
+  const cfg = state.builderConfig || form.config || {};
+  const dest = cfg.destinations || {};
+  const email = dest.email || {};
+  const auto = dest.autoresponder || {};
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:20px;">
+      <div class="tile-grid">
+        <article class="tile-card ${email.enabled ? 'is-active' : ''}">
+          <div class="tile-head">
+            <div class="tile-head-left">
+              <div class="tile-icon-well">${icons.mail}</div>
+              <div class="tile-title-wrap">
+                <h3 class="tile-title">Notification Emails</h3>
+                <div class="tile-sub">${escapeHtml(email.provider === 'postmark' ? 'Postmark API' : email.provider === 'smtp_relay' ? 'SMTP Relay' : 'Resend API')}</div>
+              </div>
+            </div>
+            <span class="tag ${email.enabled ? 'tag-success' : ''}">${email.enabled ? 'Active' : 'Off'}</span>
+          </div>
+          <p class="tile-desc">${email.enabled && email.to ? `Sends to ${escapeHtml(email.to)}${email.attachPdf !== false ? ' with PDF summary' : ''}.` : 'Send formatted email summaries with PDF & uploaded attachments on submit.'}</p>
+          <div class="tile-footer">
+            <button type="button" class="btn btn-secondary btn-sm" data-open-dest-drawer="email">${email.enabled ? 'Edit Email' : 'Configure'}</button>
+            ${email.enabled ? renderInlineTestBtn(state.testStatuses?.email, 'data-test-dest="email"') : ''}
+          </div>
+        </article>
+
+        <article class="tile-card ${auto.enabled ? 'is-active' : ''}">
+          <div class="tile-head">
+            <div class="tile-head-left">
+              <div class="tile-icon-well">${icons.send}</div>
+              <div class="tile-title-wrap">
+                <h3 class="tile-title">Visitor Autoresponder</h3>
+                <div class="tile-sub">Field {${escapeHtml(auto.emailField || 'email')}}</div>
+              </div>
+            </div>
+            <span class="tag ${auto.enabled ? 'tag-success' : ''}">${auto.enabled ? 'Active' : 'Off'}</span>
+          </div>
+          <p class="tile-desc">${auto.enabled ? `Subject: ${escapeHtml(auto.subject || 'We received your enquiry')}.` : 'Send an immediate confirmation email back to the person who submitted.'}</p>
+          <div class="tile-footer">
+            <button type="button" class="btn btn-secondary btn-sm" data-open-dest-drawer="autoresponder">${auto.enabled ? 'Edit Autoresponder' : 'Configure'}</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  `;
+}
+
+export function renderIntegrationsSection(form, state) {
+  const cfg = state.builderConfig || form.config || {};
+  const hooks = Array.isArray(cfg.destinations?.webhooks) ? cfg.destinations.webhooks : [];
+
+  const cardsHtml = hooks
+    .map(
+      (wh, idx) => `
+      <article class="tile-card ${wh.enabled !== false ? 'is-active' : ''}">
+        <div class="tile-head">
+          <div class="tile-head-left">
+            <div class="tile-icon-well">${wh.format === 'sheets' ? icons.table : icons.webhook}</div>
+            <div class="tile-title-wrap">
+              <h3 class="tile-title">${escapeHtml(wh.label || 'Webhook')}</h3>
+              <div class="tile-sub mono">${escapeHtml(wh.format || 'generic')}</div>
+            </div>
+          </div>
+          <span class="tag ${wh.enabled !== false ? 'tag-success' : ''}">${wh.enabled !== false ? 'Active' : 'Off'}</span>
+        </div>
+        <p class="tile-desc mono" style="font-size:12px;">${escapeHtml(wh.url || 'No URL configured')}</p>
+        <div class="tile-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-open-dest-drawer="webhook:${idx}">Edit</button>
+          ${renderInlineTestBtn(state.testStatuses?.[`webhook:${wh.id}`], `data-test-dest="webhook:${escapeHtml(wh.id)}"`)}
+        </div>
+      </article>`
+    )
+    .join('');
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:20px;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+          <h3 class="section-title" style="margin:0;">Active Connections</h3>
+          <span class="tag">${hooks.length} connected</span>
+        </div>
+        ${
+          hooks.length
+            ? `<div class="tile-grid">${cardsHtml}</div>`
+            : `<div class="card card-padded" style="text-align:center;color:var(--ink-muted);font-size:13.5px;">No webhook or app integrations added yet. Choose an integration below to connect Make, Zapier, n8n, Google Sheets, Slack, Discord, or Teams.</div>`
+        }
+      </div>
+
+      <div>
+        <h3 class="section-title">Connect Integration</h3>
+        <div class="tile-grid">
+          ${WEBHOOK_PRESETS.map(
+            (p) => `
+            <article class="tile-card">
+              <div class="tile-head">
+                <div class="tile-head-left">
+                  <div class="tile-icon-well">${p.key === 'sheets' ? icons.table : p.key === 'webhook' ? icons.webhook : icons.chat}</div>
+                  <div class="tile-title-wrap">
+                    <h3 class="tile-title">${escapeHtml(p.label)}</h3>
+                    <div class="tile-sub">${escapeHtml(p.format.toUpperCase())}</div>
+                  </div>
+                </div>
+              </div>
+              <p class="tile-desc">${escapeHtml(p.sub)}</p>
+              <div class="tile-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-open-dest-drawer="preset:${escapeHtml(p.key)}">Connect</button>
+              </div>
+            </article>`
+          ).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
