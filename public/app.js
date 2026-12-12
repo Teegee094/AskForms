@@ -4349,7 +4349,7 @@ document.addEventListener('change', async (e) => {
 
   if (e.target.id === 'cf-tpl-industry') {
     state.createTemplateIndustry = e.target.value || 'all';
-    renderModal();
+    renderDrawer();
     return;
   }
 
@@ -4495,7 +4495,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'cf-tpl-search') {
     state.createTemplateSearch = e.target.value;
     const pos = e.target.selectionStart || e.target.value.length;
-    renderModal();
+    renderDrawer();
     const nextEl = document.getElementById('cf-tpl-search');
     if (nextEl) {
       nextEl.focus();
