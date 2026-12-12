@@ -11,14 +11,24 @@ export function isEmergencyResetActive(env = {}) {
   return Boolean(String(env?.ADMIN_RESET_TOKEN || '').trim());
 }
 
+function cookieDomainAttr(baseUrl = '') {
+  try {
+    const h = new URL(String(baseUrl || '')).hostname.toLowerCase();
+    if (h === 'askforms.app' || h.endsWith('.askforms.app')) {
+      return '; Domain=.askforms.app';
+    }
+  } catch {}
+  return '';
+}
+
 export function buildAdminSessionCookie(token, baseUrl = '', maxAgeSec = 604800) {
   const isHttps = String(baseUrl || '').toLowerCase().startsWith('https://');
-  return `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps ? '; Secure' : ''}`;
+  return `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/${cookieDomainAttr(baseUrl)}; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps ? '; Secure' : ''}`;
 }
 
 export function buildClearAdminCookie(baseUrl = '') {
   const isHttps = String(baseUrl || '').toLowerCase().startsWith('https://');
-  return `${ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`;
+  return `${ADMIN_COOKIE_NAME}=; Path=/${cookieDomainAttr(baseUrl)}; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`;
 }
 
 export async function createAdminSessionToken(payload = {}, secret, ttlSec = 604800) {

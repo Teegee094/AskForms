@@ -273,8 +273,8 @@ export function renderSharedSiteNav({ active = 'home' } = {}) {
           </ul>
         </div>
         <div class="nav-right-cluster">
-          <a class="nav-secondary-pill" href="/app?demo=1">Try Form Builder</a>
-          <a class="nav-secondary-pill" href="/admin">Sign In</a>
+          <a class="nav-secondary-pill" href="https://demo.askforms.app">Try Form Builder</a>
+          <a class="nav-secondary-pill" href="https://workspace.askforms.app">Sign In</a>
           <a class="nav-primary-pill" href="/#pricing">Get Started</a>
         </div>
       </nav>
@@ -300,7 +300,7 @@ export function renderSharedSiteFooter() {
           <a href="/#features">Why AskForms</a>
           <a href="/#compare">AskForms vs. Jotform</a>
           <a href="/#pricing">Pricing Tiers</a>
-          <a href="/app?demo=1">Live Demo Studio</a>
+          <a href="https://demo.askforms.app">Live Demo Studio</a>
         </div>
         <div class="footer-col">
           <h4>Self-Hosted Docs</h4>
@@ -310,8 +310,8 @@ export function renderSharedSiteFooter() {
         </div>
         <div class="footer-col">
           <h4>Workspace</h4>
-          <a href="/admin/login">Admin Sign In</a>
-          <a href="/admin/forgot">Forgot Password</a>
+          <a href="https://workspace.askforms.app/admin/login">Admin Sign In</a>
+          <a href="https://workspace.askforms.app/admin/forgot">Forgot Password</a>
           <a href="/docs/password-reset">Emergency Recovery</a>
         </div>
       </div>

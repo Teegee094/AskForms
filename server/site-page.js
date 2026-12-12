@@ -1693,8 +1693,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         </ul>
       </nav>
       <div class="fn-actions">
-        <a class="fn-ghost" href="/app?demo=1">Demo</a>
-        <a class="fn-ghost" href="/admin/login">Sign in</a>
+        <a class="fn-ghost" href="https://demo.askforms.app">Demo</a>
+        <a class="fn-ghost" href="https://workspace.askforms.app/admin/login">Sign in</a>
         <a class="fn-cta" href="#pricing">Start free</a>
       </div>
       <div class="scroll-progress-line" id="scroll-progress-line" aria-hidden="true"></div>
@@ -1749,7 +1749,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             </p>
             <div class="hero-ctas">
               <a class="af-btn af-btn-primary" href="#pricing">Start free</a>
-              <a class="af-btn af-btn-outline" href="/app?demo=1">Open demo studio</a>
+              <a class="af-btn af-btn-outline" href="https://demo.askforms.app">Open demo studio</a>
             </div>
           </div>
         </div>

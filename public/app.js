@@ -1,4 +1,4 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=11';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=12';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';

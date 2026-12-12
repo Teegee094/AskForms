@@ -1,6 +1,7 @@
 const IS_DEMO_MODE =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('demo') === '1';
+  (window.location.hostname.toLowerCase() === 'demo.askforms.app' ||
+    new URLSearchParams(window.location.search).get('demo') === '1');
 
 export function isDemoMode() {
   return IS_DEMO_MODE;

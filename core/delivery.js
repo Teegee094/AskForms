@@ -107,13 +107,21 @@ export async function createStripeCheckoutSession({
       ? String(isAnnual ? env.STRIPE_PRICE_UNLIMITED_ANNUAL || '' : env.STRIPE_PRICE_UNLIMITED_MONTHLY || '').trim()
       : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || '' : env.STRIPE_PRICE_STARTER_MONTHLY || '').trim();
 
+    let appOrigin = baseUrl;
+    try {
+      const h = new URL(baseUrl).hostname.toLowerCase();
+      if (h === 'askforms.app' || h === 'www.askforms.app' || h === 'workspace.askforms.app') {
+        appOrigin = 'https://workspace.askforms.app';
+      }
+    } catch {}
+
     params.set('mode', 'subscription');
     if (useEmbedded) {
       params.set('ui_mode', 'embedded_page');
-      params.set('return_url', `${baseUrl}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
+      params.set('return_url', `${appOrigin}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
     } else {
-      params.set('success_url', `${baseUrl}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
-      params.set('cancel_url', `${baseUrl}/app`);
+      params.set('success_url', `${appOrigin}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
+      params.set('cancel_url', `${appOrigin}/app`);
     }
     params.set('metadata[plan]', 'hosted');
     params.set('metadata[tier]', tier);

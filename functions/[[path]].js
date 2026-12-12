@@ -520,8 +520,21 @@ export async function onRequest(context) {
     return jsonResp(410, { error: 'Removed: AskForms uses zero-retention pass-through ingestion.' });
   }
 
-  // Phase 3 Marketing & Documentation Pages
-  if ((pathname === '/' || pathname === '/site') && method === 'GET') {
+  const reqHostname = url.hostname.toLowerCase();
+  const isDemoHost = reqHostname === 'demo.askforms.app';
+  const isWorkspaceHost = reqHostname === 'workspace.askforms.app';
+  const isMarketingHost = reqHostname === 'askforms.app' || reqHostname === 'www.askforms.app';
+  const workspaceBaseUrl = isMarketingHost || isWorkspaceHost || isDemoHost ? 'https://workspace.askforms.app' : baseUrl;
+
+  if (isDemoHost && (pathname === '/' || pathname === '/app' || pathname === '/admin') && method === 'GET') {
+    const assetRes = await env.ASSETS.fetch(new URL('/app.html', request.url));
+    const headers = new Headers(assetRes.headers);
+    headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return new Response(assetRes.body, { status: assetRes.status, headers });
+  }
+
+  // Phase 3 Marketing & Documentation Pages (only on marketing / non-workspace hosts)
+  if (!isWorkspaceHost && (pathname === '/' || pathname === '/site') && method === 'GET') {
     const first = await db.prepare('SELECT id FROM forms ORDER BY created_at ASC LIMIT 1').first();
     return htmlResp(200, renderCommercialSitePage(await getWorkspace(db, '', env), first?.id || 'template-quote', baseUrl));
   }
@@ -672,7 +685,13 @@ export async function onRequest(context) {
     return htmlResp(200, renderAdminResetPage({ workspace: await getWorkspace(db, '', env), mode: 'emergency' }));
   }
 
-  if ((pathname === '/admin' || pathname === '/app') && method === 'GET') {
+  if (((isWorkspaceHost && pathname === '/') || pathname === '/admin' || pathname === '/app') && method === 'GET') {
+    if (isMarketingHost) {
+      if (url.searchParams.get('demo') === '1') {
+        return Response.redirect('https://demo.askforms.app/', 302);
+      }
+      return Response.redirect(`https://workspace.askforms.app/${url.search}`, 302);
+    }
     if (url.searchParams.get('demo') !== '1' && !isEdgeAuthed) {
       const target = !hostedMode && !setupCompleted ? `${baseUrl}/admin/setup` : `${baseUrl}/admin/login`;
       return Response.redirect(target, 302);
@@ -1606,7 +1625,7 @@ export async function onRequest(context) {
       { email: acc.email, accountId: acc.id, nonce, sv: Number(acc.session_version || 1) },
       sessionSecret
     );
-    const magicUrl = `${baseUrl}/auth/magic?token=${encodeURIComponent(magicToken)}`;
+    const magicUrl = `${workspaceBaseUrl}/auth/magic?token=${encodeURIComponent(magicToken)}`;
 
     const ws = await getWorkspace(db, '', env);
     const smtpRelayUrl = await getSetting(db, 'smtp_relay_url', env.SMTP_RELAY_URL || '');
@@ -1728,8 +1747,8 @@ export async function onRequest(context) {
     return new Response(null, {
       status: 302,
       headers: {
-        Location: needsOnboarding ? '/onboarding' : '/app',
-        'Set-Cookie': buildAdminSessionCookie(sessionToken, baseUrl),
+        Location: needsOnboarding ? `${workspaceBaseUrl}/onboarding` : `${workspaceBaseUrl}/`,
+        'Set-Cookie': buildAdminSessionCookie(sessionToken, workspaceBaseUrl),
       },
     });
   }

@@ -323,7 +323,7 @@ export function renderAdminLoginPage({ workspace = {}, errorMsg = '', infoMsg = 
       <button id="magic-btn" type="button" class="btn btn-secondary" style="width:100%;">Email me a sign-in link</button>
       <div class="links-row">
         <a href="/admin/forgot">Forgot Password?</a>
-        <a href="/#pricing">Create Account</a>
+        <a href="https://askforms.app/#pricing">Create Account</a>
       </div>
       <script>
         document.getElementById('admin-login-form').addEventListener('submit', async function (e) {
@@ -348,7 +348,7 @@ export function renderAdminLoginPage({ workspace = {}, errorMsg = '', infoMsg = 
             });
             var data = await res.json().catch(function () { return {}; });
             if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
-            window.location.href = '/app';
+            window.location.href = window.location.hostname === 'workspace.askforms.app' ? '/' : '/app';
           } catch (err) {
             errBox.textContent = err.message;
             errBox.classList.remove('hidden');
