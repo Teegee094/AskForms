@@ -1482,6 +1482,42 @@ export async function onRequest(context) {
   // Phase 4 Public Checkout, Stripe Webhook, GitHub Delivery & Hosted Signup
   if (pathname === '/api/checkout' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
+    // If an already-paid subscriber clicks Upgrade in-app, route them directly to Stripe's
+    // prorated subscription_update flow instead of creating a duplicate second subscription.
+    if (body.plan !== 'self_hosted' && edgeSession?.role === 'tenant' && edgeSession.accountId) {
+      const existingSub = await db
+        .prepare('SELECT plan, status, stripe_customer_id, stripe_subscription_id FROM subscriptions WHERE account_id = ? LIMIT 1')
+        .bind(edgeSession.accountId)
+        .first()
+        .catch(() => null);
+      const stripeKey = env.STRIPE_API_KEY || env.STRIPE_SECRET_KEY || '';
+      if (
+        stripeKey &&
+        existingSub?.stripe_customer_id &&
+        existingSub?.stripe_subscription_id &&
+        existingSub.plan !== 'free' &&
+        existingSub.status === 'active'
+      ) {
+        const portalParams = new URLSearchParams();
+        portalParams.set('customer', String(existingSub.stripe_customer_id));
+        portalParams.set('return_url', `${baseUrl}/`);
+        portalParams.set('configuration', String(env.STRIPE_PORTAL_CONFIGURATION_ID || 'bpc_1UlwiXIDAHKytyqVPw10pkx9').trim());
+        portalParams.set('flow_data[type]', 'subscription_update');
+        portalParams.set('flow_data[subscription_update][subscription]', String(existingSub.stripe_subscription_id));
+        const pRes = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeKey}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: portalParams.toString(),
+        });
+        const pSession = await pRes.json().catch(() => ({}));
+        if (pRes.ok && pSession?.url) {
+          return jsonResp(200, { ok: true, embedded: false, checkoutUrl: pSession.url, portalUpgrade: true });
+        }
+      }
+    }
     const result = await createStripeCheckoutSession({
       plan: body.plan,
       interval: body.interval,
