@@ -55,6 +55,7 @@ import {
   createDeliveryToken,
   createStripeCheckoutSession,
   provisionPrivateRepoCopy,
+  resolveTierFromStripePriceId,
   verifyDeliveryToken,
   verifyStripeWebhookSignature,
 } from '../core/delivery.js';
@@ -1575,25 +1576,40 @@ export async function onRequest(context) {
       const subObj = event.data?.object || {};
       const nextStatus = event.type === 'customer.subscription.deleted' ? 'canceled' : (subObj.status || 'active');
       let rbVal = null;
+      let nextPlan = null;
+      let nextLimit = null;
       if (event.type === 'customer.subscription.deleted') {
         rbVal = 0;
-      } else if (subObj.metadata && subObj.metadata.remove_branding !== undefined) {
-        rbVal = subObj.metadata.remove_branding === 'true' ? 1 : 0;
-      } else if (env.STRIPE_PRICE_REMOVE_BRANDING && Array.isArray(subObj.items?.data)) {
-        rbVal = subObj.items.data.some((it) => it?.price?.id === env.STRIPE_PRICE_REMOVE_BRANDING) ? 1 : 0;
+        nextPlan = 'free';
+        nextLimit = 250;
+      } else {
+        const activePriceId = Array.isArray(subObj.items?.data) ? subObj.items.data[0]?.price?.id : '';
+        const resolvedTier = resolveTierFromStripePriceId(activePriceId, env);
+        if (resolvedTier) {
+          const cfg = getPlanConfig(resolvedTier);
+          nextPlan = cfg.id;
+          nextLimit = cfg.monthlyLimit;
+        }
+        if (subObj.metadata && subObj.metadata.remove_branding !== undefined) {
+          rbVal = subObj.metadata.remove_branding === 'true' ? 1 : 0;
+        } else if (env.STRIPE_PRICE_REMOVE_BRANDING && Array.isArray(subObj.items?.data)) {
+          rbVal = subObj.items.data.some((it) => it?.price?.id === env.STRIPE_PRICE_REMOVE_BRANDING) ? 1 : 0;
+        }
       }
       const custId = String(subObj.customer || '__none__');
       const subStripeId = String(subObj.id || '__none__');
       await db
         .prepare(`
           UPDATE subscriptions SET
+            plan = COALESCE(?, plan),
+            monthly_limit = COALESCE(?, monthly_limit),
             status = COALESCE(?, status),
             remove_branding = COALESCE(?, remove_branding),
             updated_at = datetime('now')
           WHERE (stripe_customer_id != '' AND stripe_customer_id = ?)
              OR (stripe_subscription_id != '' AND stripe_subscription_id = ?)
         `)
-        .bind(nextStatus, rbVal, custId, subStripeId)
+        .bind(nextPlan, nextLimit, nextStatus, rbVal, custId, subStripeId)
         .run();
     }
 

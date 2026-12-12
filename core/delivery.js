@@ -5,6 +5,33 @@
 
 import { hmacSha256Hex, signToken, timingSafeEqual, verifyToken } from './crypto.js';
 
+export const ASKFORMS_STRIPE_PRICES = {
+  starter_month: 'price_1UlwotIDAHKytyqVhFAtcnhN',
+  starter_year: 'price_1UlwouIDAHKytyqVhIwWoLfX',
+  unlimited_month: 'price_1UlwouIDAHKytyqVQYVoSjdG',
+  unlimited_year: 'price_1UlwouIDAHKytyqV059ZpCld',
+};
+
+export function resolveTierFromStripePriceId(priceId, env = {}) {
+  const id = String(priceId || '').trim();
+  if (!id) return null;
+  const starterIds = new Set([
+    ASKFORMS_STRIPE_PRICES.starter_month,
+    ASKFORMS_STRIPE_PRICES.starter_year,
+    String(env.STRIPE_PRICE_STARTER_MONTHLY || '').trim(),
+    String(env.STRIPE_PRICE_STARTER_ANNUAL || '').trim(),
+  ].filter(Boolean));
+  const unlimitedIds = new Set([
+    ASKFORMS_STRIPE_PRICES.unlimited_month,
+    ASKFORMS_STRIPE_PRICES.unlimited_year,
+    String(env.STRIPE_PRICE_UNLIMITED_MONTHLY || '').trim(),
+    String(env.STRIPE_PRICE_UNLIMITED_ANNUAL || '').trim(),
+  ].filter(Boolean));
+  if (unlimitedIds.has(id)) return 'unlimited';
+  if (starterIds.has(id)) return 'starter';
+  return null;
+}
+
 export async function verifyStripeWebhookSignature(rawBody, sigHeader, webhookSecret, toleranceSec = 300) {
   const secret = String(webhookSecret || '').trim();
   const header = String(sigHeader || '').trim();
@@ -104,8 +131,8 @@ export async function createStripeCheckoutSession({
         : Number(env.HOSTED_STARTER_MONTHLY_AUD || 19);
 
     const priceId = isUnlimited
-      ? String(isAnnual ? env.STRIPE_PRICE_UNLIMITED_ANNUAL || '' : env.STRIPE_PRICE_UNLIMITED_MONTHLY || '').trim()
-      : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || '' : env.STRIPE_PRICE_STARTER_MONTHLY || '').trim();
+      ? String(isAnnual ? env.STRIPE_PRICE_UNLIMITED_ANNUAL || ASKFORMS_STRIPE_PRICES.unlimited_year : env.STRIPE_PRICE_UNLIMITED_MONTHLY || ASKFORMS_STRIPE_PRICES.unlimited_month).trim()
+      : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || ASKFORMS_STRIPE_PRICES.starter_year : env.STRIPE_PRICE_STARTER_MONTHLY || ASKFORMS_STRIPE_PRICES.starter_month).trim();
 
     let appOrigin = baseUrl;
     try {
@@ -116,6 +143,7 @@ export async function createStripeCheckoutSession({
     } catch {}
 
     params.set('mode', 'subscription');
+    params.set('allow_promotion_codes', 'true');
     if (useEmbedded) {
       params.set('ui_mode', 'embedded_page');
       params.set('return_url', `${appOrigin}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
