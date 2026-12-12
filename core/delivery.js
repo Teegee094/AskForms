@@ -131,6 +131,7 @@ export async function createStripeCheckoutSession({
           ? 'Unlimited forms & submissions (fair use), zero branding, up to 5 custom domains'
           : 'Unlimited forms, 2,500 submissions/mo, zero branding, 1 custom domain'
       );
+      params.set('line_items[0][price_data][product_data][tax_code]', String(env.STRIPE_TAX_CODE || 'txcd_10103001').trim());
       params.set('line_items[0][quantity]', '1');
     }
   } else {
@@ -155,6 +156,7 @@ export async function createStripeCheckoutSession({
       params.set('line_items[0][price_data][unit_amount]', String(Math.round(oneTimeAud * 100)));
       params.set('line_items[0][price_data][product_data][name]', `AskForms Self-Hosted License (${cleanDomain})`);
       params.set('line_items[0][price_data][product_data][description]', 'Lifetime white-label self-hosted forms repository & license');
+      params.set('line_items[0][price_data][product_data][tax_code]', String(env.STRIPE_TAX_CODE || 'txcd_10103001').trim());
       params.set('line_items[0][quantity]', '1');
     }
   }
