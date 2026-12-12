@@ -470,13 +470,15 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: rgba(240, 253, 250, 0.6);
     }
 
-    /* Clean borderless editorial competitor tabs with sliding Mint underline */
+    /* Top-docked editorial competitor tab bar with sliding Mint underline */
     .calc-seg {
       position: relative;
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-      padding-bottom: 2px;
+      margin: -28px -30px 6px;
+      padding: 0 22px;
+      background: rgba(255, 255, 255, 0.025);
+      border-bottom: 1px solid rgba(79, 209, 197, 0.16);
     }
     .calc-seg .slide-seg-thumb {
       top: auto;
@@ -488,8 +490,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       box-shadow: 0 0 12px rgba(79, 209, 197, 0.55);
     }
     .calc-seg .slide-seg-btn {
-      padding: 10px 6px 12px;
-      border-radius: 8px 8px 0 0;
+      padding: 15px 6px 14px;
+      border-radius: 0;
       color: rgba(240, 253, 250, 0.58);
       font-size: 13.5px;
       font-weight: 600;
@@ -497,7 +499,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       transition: color 140ms ease, background-color 140ms ease, transform 90ms ease;
     }
     .calc-seg .slide-seg-btn:hover {
-      color: rgba(240, 253, 250, 0.92);
+      color: rgba(240, 253, 250, 0.94);
       background: rgba(255, 255, 255, 0.04);
     }
     .calc-seg .slide-seg-btn.active { color: #ffffff; }
@@ -813,10 +815,11 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-top: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
       overflow: hidden;
-      padding: 15px 0;
+      padding: 20px 0 36px;
     }
     .ticker-track {
       display: flex;
+      align-items: center;
       width: max-content;
       gap: 32px;
       animation: tickerSlide 30s linear infinite;
@@ -829,6 +832,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-family: var(--font-mono);
       font-size: 12.5px;
       font-weight: 500;
+      line-height: 1;
       white-space: nowrap;
     }
     .ticker-sep {
@@ -902,6 +906,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       margin-top: -16px;
       padding: 80px 0 92px;
       box-shadow: 0 -22px 54px -34px rgba(12, 38, 43, 0.14);
+      transform-origin: center top;
+      will-change: transform;
     }
     .story-split {
       display: grid;
@@ -1584,8 +1590,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       .hero-cinema { padding: 104px 0 44px; }
       .hero-ribbon-svg { opacity: 0.42; }
       .calc-pane { padding: 20px 18px; gap: 18px; }
+      .calc-seg { margin: -20px -18px 4px; padding: 0 12px; }
       .calc-toggles { grid-template-columns: 1fr; }
-      .calc-seg .slide-seg-btn { padding: 8px 4px; font-size: 12px; }
+      .calc-seg .slide-seg-btn { padding: 13px 4px 12px; font-size: 12px; }
       .story-sheet { border-radius: 24px 24px 0 0; padding: 52px 0 64px; }
       .story-stage { min-height: 290px; }
       .story-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1676,17 +1683,12 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         <div class="calc-stage-wrap" id="calc-stage-wrap">
         <div class="calc-stage" id="calc-stage">
           <div class="calc-pane">
-            <div class="calc-group">
-              <div class="calc-label-row">
-                <span class="calc-label">Switching from</span>
-              </div>
-              <div class="calc-seg" data-slide-seg="calc" role="tablist" aria-label="Compare against competitor">
-                <div class="slide-seg-thumb" aria-hidden="true"></div>
-                <button type="button" class="slide-seg-btn active" role="tab" aria-selected="true" data-calc-comp="jotform">Jotform</button>
-                <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="typeform">Typeform</button>
-                <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="fillout">Fillout</button>
-                <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="tally">Tally</button>
-              </div>
+            <div class="calc-seg" data-slide-seg="calc" role="tablist" aria-label="Compare against competitor">
+              <div class="slide-seg-thumb" aria-hidden="true"></div>
+              <button type="button" class="slide-seg-btn active" role="tab" aria-selected="true" data-calc-comp="jotform">Jotform</button>
+              <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="typeform">Typeform</button>
+              <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="fillout">Fillout</button>
+              <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="tally">Tally</button>
             </div>
 
             <div class="calc-group">
@@ -2174,6 +2176,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       var calcWrapEl = document.getElementById('calc-stage-wrap');
       var calcStageEl = document.getElementById('calc-stage');
       var progEl = document.getElementById('scroll-progress-line');
+      var storySheetEl = document.getElementById('features');
       var storyStageEl = document.getElementById('story-stage');
       var storyStepEls = Array.prototype.slice.call(document.querySelectorAll('[data-story-step]'));
       var storySceneEls = Array.prototype.slice.call(document.querySelectorAll('[data-story-scene]'));
@@ -2225,6 +2228,20 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             var lift = p * -16;
             var sc = 1 - p * 0.022;
             calcWrapEl.style.transform = 'translate3d(0, ' + lift.toFixed(1) + 'px, 0) scale(' + sc.toFixed(4) + ')';
+          }
+        }
+        if (!prefersReduced && storySheetEl) {
+          var sr = storySheetEl.getBoundingClientRect();
+          var startY = window.innerHeight * 0.96;
+          var endY = 140;
+          var sp = Math.min(1, Math.max(0, (startY - sr.top) / Math.max(1, startY - endY)));
+          if (sp >= 0.995) {
+            storySheetEl.style.transform = 'none';
+          } else {
+            var eased = 1 - Math.pow(1 - sp, 3);
+            var sheetScale = 0.968 + eased * 0.032;
+            var sheetY = (1 - eased) * 14;
+            storySheetEl.style.transform = 'translate3d(0, ' + sheetY.toFixed(1) + 'px, 0) scale(' + sheetScale.toFixed(4) + ')';
           }
         }
         if (storyStepEls.length && window.innerWidth > 1040) {
