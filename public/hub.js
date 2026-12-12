@@ -113,15 +113,17 @@
     var selectedForm = activeSlug ? forms.find(function (f) { return f.slug === activeSlug || f.id === activeSlug; }) : null;
 
     var logoTag = ws.logo_url ? '<img class="afh-logo" src="' + esc(ws.logo_url) + '" alt="" />' : '';
-    var headerLeft = '';
-    if (selectedForm) {
-      var backHtml = '<button type="button" class="afh-back" data-afh-back="1" style="color:' + esc(headerText) + ';">&larr; All</button>';
-      headerLeft = backHtml + logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(selectedForm.name) + '</span>';
-    } else {
-      headerLeft = logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(launcherLabel || ws.brand_name || 'Enquiries') + '</span>';
-    }
+    var headerLeft = selectedForm
+      ? logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(selectedForm.name) + '</span>'
+      : logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(launcherLabel || ws.brand_name || 'Enquiries') + '</span>';
 
-    var closeBtn = isOverlay ? '<button type="button" class="afh-close" data-afh-close="1" aria-label="Close" style="color:' + esc(headerText) + ';">&times;</button>' : '';
+    var backIconSvg =
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>';
+    var closeBtn = selectedForm
+      ? '<button type="button" class="afh-close" data-afh-back="1" aria-label="Back to all forms" title="Back to all forms" style="color:' + esc(headerText) + ';flex-shrink:0;">' + backIconSvg + '</button>'
+      : isOverlay
+        ? '<button type="button" class="afh-close" data-afh-close="1" aria-label="Close" title="Close" style="color:' + esc(headerText) + ';flex-shrink:0;">&times;</button>'
+        : '';
 
     var bodyHtml = '';
     if (forms.length === 0) {
