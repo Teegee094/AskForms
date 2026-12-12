@@ -3388,5 +3388,13 @@ export async function onRequest(context) {
     }
   }
 
+  if ((pathname === '/hub.js' || pathname === '/widget.js') && method === 'GET') {
+    const assetRes = await next();
+    const headers = new Headers(assetRes.headers);
+    headers.set('Cache-Control', 'no-cache, must-revalidate');
+    headers.set('Access-Control-Allow-Origin', '*');
+    return new Response(assetRes.body, { status: assetRes.status, headers });
+  }
+
   return next();
 }
