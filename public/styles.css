@@ -905,6 +905,17 @@ code, pre, .mono { font-family: var(--font-mono); }
   justify-content: center;
   flex-shrink: 0;
 }
+.tile-icon-well.is-brand-logo {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.tile-icon-well.is-brand-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 
 .tile-title {
   margin: 0;
