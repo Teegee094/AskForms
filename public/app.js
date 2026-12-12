@@ -342,7 +342,7 @@ function renderTopbar() {
       </button>
       ${
         state.authEnabled && !isDemoMode()
-          ? `<button type="button" class="icon-circle-btn" data-action="logout" title="Sign out" aria-label="Sign out">${icons.lock}</button>`
+          ? `<button type="button" class="icon-circle-btn" data-action="open-profile-drawer" title="Profile &amp; Billing" aria-label="Profile &amp; Billing">${icons.user}</button>`
           : ''
       }
     </div>
@@ -2020,7 +2020,7 @@ function renderAddonDrawer(kind) {
       </div>
       <div class="drawer-body" style="display:flex;flex-direction:column;gap:18px;">
         ${
-          !demo && pt.isHosted && !pt.isFree && !pt.isAdminTier
+          !demo && pt.isHosted && !pt.isFree
             ? `<div style="padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                 <div>
                   <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);">Subscription &amp; Invoices</div>
@@ -2562,6 +2562,93 @@ function renderChannelDrawer(chId) {
   `;
 }
 
+function renderProfileDrawer() {
+  const ws = state.workspace || {};
+  const pt = getPlanTierState();
+  const ha = state.hostedAccount || {};
+  const acc = ha.account || {};
+  const email = acc.email || state.session?.email || '';
+  const orgName = ws.brand_name || acc.org_name || state.session?.holder || 'Workspace';
+  const initials = String(orgName || email || 'A')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || 'A';
+  const used = Number(pt.used || 0);
+  const limit = Math.max(1, Number(pt.limit || 250));
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  const barColor = pct >= 85 ? '#d97706' : '#14383e';
+  const isAdmin = Boolean(ha.isSuperAdmin || ha.policy?.isAdminTier);
+  const planBadge = isAdmin
+    ? `<span class="tag tag-accent">Admin Unlimited</span>`
+    : pt.plan === 'unlimited'
+      ? `<span class="tag tag-success">Unlimited</span>`
+      : pt.plan === 'starter'
+        ? `<span class="tag" style="background:#e0f2fe;color:#075985;">Starter</span>`
+        : `<span class="tag">${escapeHtml(pt.planLabel || 'Free')}</span>`;
+
+  const avatarHtml = ws.logo_url
+    ? `<div style="width:42px;height:42px;border-radius:10px;background:#ffffff;border:1px solid var(--border);padding:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;"><img src="${escapeHtml(ws.logo_url)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" onerror="this.parentElement.textContent='${escapeHtml(initials)}'" /></div>`
+    : `<div style="width:42px;height:42px;border-radius:10px;background:#ffffff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:var(--ink-primary);flex-shrink:0;">${escapeHtml(initials)}</div>`;
+
+  return `
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Profile &amp; Billing</h2>
+        <p class="drawer-subtitle">Manage your account, subscription, and session.</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
+    </div>
+    <div class="drawer-body" style="display:flex;flex-direction:column;gap:18px;">
+      <div style="display:flex;align-items:center;gap:12px;padding:14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:12px;">
+        ${avatarHtml}
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:15px;font-weight:700;color:var(--ink-primary);">${escapeHtml(orgName)}</span>
+            ${planBadge}
+          </div>
+          ${email ? `<div class="mono" style="font-size:12px;color:var(--ink-muted);margin-top:2px;word-break:break-all;">${escapeHtml(email)}</div>` : ''}
+        </div>
+      </div>
+
+      ${
+        pt.isHosted
+          ? `<div style="padding:14px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:12px;display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12.5px;margin-bottom:6px;">
+                  <span style="font-weight:600;color:var(--ink-secondary);">Monthly Submissions</span>
+                  <span class="tabular-nums" style="font-weight:700;color:var(--ink-primary);">${used.toLocaleString()} / ${limit.toLocaleString()}</span>
+                </div>
+                <div style="height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden;">
+                  <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                <button type="button" class="btn btn-primary btn-sm" data-open-billing-portal="1" style="justify-content:center;">Manage Billing &amp; Invoices</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}" style="justify-content:center;">${pt.isFree ? 'Upgrade Plan' : 'View Plans &amp; Upgrades'}</button>
+              </div>
+            </div>`
+          : ''
+      }
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="field-label" style="margin-bottom:2px;">Workspace Settings</div>
+        <button type="button" class="btn btn-secondary btn-sm" data-nav="workspace" style="justify-content:flex-start;">${icons.palette} Brand Kit &amp; White-Label</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-open-addon="domains" style="justify-content:flex-start;">${icons.sliders} Custom Domains &amp; Access</button>
+      </div>
+
+      <div style="padding-top:16px;border-top:1px solid var(--border-subtle);margin-top:auto;">
+        <button type="button" class="btn btn-secondary" data-action="logout" style="width:100%;justify-content:center;color:#991b1b;border-color:#fecaca;background:#fef2f2;">
+          ${icons.lock} Sign Out
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function renderDrawer() {
   const d = state.drawer;
   if (!d) {
@@ -2572,6 +2659,8 @@ function renderDrawer() {
   let html = '';
   if (d.kind === 'create-form') {
     html = renderCreateFormDrawer(d.presetClient || '');
+  } else if (d.kind === 'profile') {
+    html = renderProfileDrawer();
   } else if (d.kind === 'field') {
     html = renderFieldDrawer(state.builderConfig?.fields || [], {
       fieldIndex: d.fieldIdx,
@@ -3312,6 +3401,12 @@ document.addEventListener('click', async (e) => {
       }
       return;
     }
+    if (action === 'open-profile-drawer') {
+      state.drawer = { kind: 'profile' };
+      renderDrawer();
+      return;
+    }
+
     if (action === 'logout') {
       await api.logout();
       state.authenticated = false;
