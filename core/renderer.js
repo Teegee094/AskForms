@@ -39,16 +39,26 @@ const FONT_PRESETS = {
     body: "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif",
     tracking: '-0.015em',
   },
+  geometric: {
+    heading: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    body: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    tracking: '-0.025em',
+  },
+  technical: {
+    heading: "'JetBrains Mono', ui-monospace, monospace",
+    body: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    tracking: '-0.02em',
+  },
 };
 
 const RADIUS_PRESETS = {
-  sharp: { card: '8px', input: '6px', button: '8px' },
-  balanced: { card: '16px', input: '10px', button: '999px' },
-  soft: { card: '24px', input: '12px', button: '999px' },
+  sharp: { card: '8px', input: '4px', button: '6px' },
+  balanced: { card: '16px', input: '8px', button: '999px' },
+  soft: { card: '22px', input: '12px', button: '10px' },
 };
 
 const GOOGLE_FONTS_LINK =
-  'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
 
 function resolveTheme(workspace = {}, design = {}) {
   const fonts = FONT_PRESETS[design.fontPreset || workspace.font_preset] || FONT_PRESETS.minimal;
@@ -56,6 +66,32 @@ function resolveTheme(workspace = {}, design = {}) {
   const maxWidth =
     design.formWidth === 'compact' ? '540px' : design.formWidth === 'wide' ? '820px' : '660px';
   const rawCss = String(design.customCss || '').replace(/<\/style/gi, '/* blocked */');
+
+  const fieldRadiusKey = design.fieldRadius || workspace.field_radius || '';
+  const inputRadius =
+    fieldRadiusKey === 'sharp' ? '4px' : fieldRadiusKey === 'rounded' ? '12px' : fieldRadiusKey === 'soft' ? '8px' : radii.input;
+
+  const btnShapeKey = design.buttonShape || workspace.button_shape || '';
+  const buttonRadius =
+    btnShapeKey === 'pill' ? '999px' : btnShapeKey === 'sharp' ? '4px' : btnShapeKey === 'rounded' ? '10px' : radii.button;
+
+  const buttonStyle = ['solid', 'outline', 'soft'].includes(design.buttonStyle || workspace.button_style)
+    ? design.buttonStyle || workspace.button_style
+    : 'solid';
+  const buttonWidth = (design.buttonWidth || workspace.button_width) === 'full' ? 'full' : 'auto';
+  const headingWeight = ['600', '700', '800'].includes(String(design.headingWeight || workspace.heading_weight))
+    ? String(design.headingWeight || workspace.heading_weight)
+    : '700';
+  const typeScale = ['compact', 'standard', 'comfortable'].includes(design.typeScale || workspace.type_scale)
+    ? design.typeScale || workspace.type_scale
+    : 'standard';
+  const fieldDensity = ['compact', 'standard', 'spacious'].includes(design.fieldDensity || workspace.field_density)
+    ? design.fieldDensity || workspace.field_density
+    : 'standard';
+  const inputStyle = ['outlined', 'filled', 'underline'].includes(design.inputStyle || workspace.input_style)
+    ? design.inputStyle || workspace.input_style
+    : 'outlined';
+
   return {
     bg: design.bgColor || workspace.bg_color || '#eef4f6',
     surface: design.surfaceColor || workspace.surface_color || '#ffffff',
@@ -67,12 +103,17 @@ function resolveTheme(workspace = {}, design = {}) {
     headingFont: fonts.heading,
     bodyFont: fonts.body,
     tracking: fonts.tracking,
+    headingWeight,
+    typeScale,
+    fieldDensity,
     cardRadius: radii.card,
-    inputRadius: radii.input,
-    buttonRadius: radii.button,
+    inputRadius,
+    buttonRadius,
+    buttonStyle,
+    buttonWidth,
     logoUrl: design.logoUrl || workspace.logo_url || '',
     brandName: workspace.brand_name || 'AskForms',
-    inputStyle: ['outlined', 'filled', 'underline'].includes(design.inputStyle) ? design.inputStyle : 'outlined',
+    inputStyle,
     labelAlign: design.labelAlign === 'left' ? 'left' : 'top',
     maxWidth,
     customCss: rawCss,
@@ -761,7 +802,12 @@ export function renderPublicFormPage({
       justify-content: center;
       transition: opacity 0.14s ease;
     }
-    .af-btn-primary { border: 0; background: ${theme.accent}; color: ${theme.accentText}; }
+    .af-btn-primary {
+      border: ${theme.buttonStyle === 'outline' ? `1.5px solid ${theme.accent}` : '0'};
+      background: ${theme.buttonStyle === 'outline' ? 'transparent' : theme.buttonStyle === 'soft' ? `${theme.accent}1a` : theme.accent};
+      color: ${theme.buttonStyle === 'solid' ? theme.accentText : theme.accent};
+      ${theme.buttonWidth === 'full' ? 'width: 100%;' : ''}
+    }
     .af-btn-secondary { border: 1px solid ${theme.border}; background: ${theme.surface}; color: ${theme.ink}; }
     .af-btn:hover { opacity: 0.9; }
     .af-btn:active:not(:disabled) { transform: translateY(1px) scale(0.975); }

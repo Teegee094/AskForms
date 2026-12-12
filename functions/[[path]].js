@@ -363,8 +363,16 @@ async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = 
     accent_color: tenantBrand.accent_color || '#14383e',
     accent_text_color: tenantBrand.accent_text_color || '#ffffff',
     bg_color: tenantBrand.bg_color || '#eef4f6',
-    surface_color: '#ffffff',
+    surface_color: tenantBrand.surface_color || '#ffffff',
     font_preset: tenantBrand.font_preset || 'minimal',
+    heading_weight: tenantBrand.heading_weight || '700',
+    type_scale: tenantBrand.type_scale || 'standard',
+    input_style: tenantBrand.input_style || 'outlined',
+    field_radius: tenantBrand.field_radius || 'soft',
+    field_density: tenantBrand.field_density || 'standard',
+    button_shape: tenantBrand.button_shape || 'pill',
+    button_style: tenantBrand.button_style || 'solid',
+    button_width: tenantBrand.button_width || 'full',
     radius_preset: tenantBrand.radius_preset || 'balanced',
     thanks_heading: tenantBrand.thanks_heading || 'Submission received',
     thanks_body: tenantBrand.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
@@ -900,6 +908,13 @@ export async function onRequest(context) {
         }
         const tenantWs = await getWorkspaceForAccount(db, targetAccountId, origin, env);
         const policy = await evaluateAccountPolicy(db, targetAccountId, env, tenantWs);
+        if (policy.plan === 'free') {
+          return jsonResp(
+            403,
+            { ok: false, error: 'Website Contact Hub requires Starter or Unlimited.' },
+            corsHeaders(origin)
+          );
+        }
         removeBranding = Boolean(policy.removeBranding);
         wsBrand = {
           ...tenantWs,
@@ -2956,11 +2971,23 @@ export async function onRequest(context) {
         'accent_color',
         'accent_text_color',
         'bg_color',
+        'surface_color',
         'font_preset',
+        'heading_weight',
+        'type_scale',
+        'input_style',
+        'field_radius',
+        'field_density',
+        'button_shape',
+        'button_style',
+        'button_width',
         'radius_preset',
         'thanks_heading',
         'thanks_body',
         'email_footer',
+        'email_provider',
+        'mail_from',
+        'resend_api_key',
       ];
       let current = {};
       try {

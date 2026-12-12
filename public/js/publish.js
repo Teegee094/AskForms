@@ -10,11 +10,11 @@ export const PUBLISH_NAV_ITEMS = [
 ];
 
 export const EMBED_MODES = [
-  { id: 'inline', label: 'Inline Embed', desc: 'Sits directly inside a page section' },
-  { id: 'drawer', label: 'Slide-Over Drawer', desc: 'Slides in from the side on click' },
-  { id: 'popover', label: 'Floating Launcher', desc: 'Corner button opens a compact popup' },
-  { id: 'lightbox', label: 'Centered Modal', desc: 'Focused overlay above page content' },
-  { id: 'hub', label: 'Live Form Hub', desc: 'Embed once; new forms appear automatically' },
+  { id: 'inline', label: 'Inline Embed', desc: 'Inside your page layout' },
+  { id: 'drawer', label: 'Slide-Over Drawer', desc: 'Slides in from the side' },
+  { id: 'popover', label: 'Floating Button', desc: 'Corner button + popup' },
+  { id: 'lightbox', label: 'Centered Modal', desc: 'Overlay dialog box' },
+  { id: 'hub', label: 'Contact Hub', desc: 'All forms, auto-updating', starterPlus: true },
 ];
 
 export const PLATFORM_EMBED_GUIDES = [
@@ -62,130 +62,98 @@ export function defaultSampleValueForField(fld) {
   return 'Sample Value';
 }
 
-function renderEmbedVisualPreview({ mode, hubDisplay, form, workspace, forms, accent }) {
-  const brandName = workspace?.brand_name || 'Your Website';
-  const formName = form?.name || 'Contact Form';
-  const activeForms = (Array.isArray(forms) ? forms : []).filter((f) => !f.is_archived && f.is_active !== 0).slice(0, 4);
-
-  const mockSiteChrome = `
-    <div style="display:flex;align-items:center;gap:6px;padding:8px 12px;background:#f1f5f6;border-bottom:1px solid var(--border-subtle);">
-      <span style="width:8px;height:8px;border-radius:999px;background:#cbd5d8;"></span>
-      <span style="width:8px;height:8px;border-radius:999px;background:#cbd5d8;"></span>
-      <span style="width:8px;height:8px;border-radius:999px;background:#cbd5d8;"></span>
-      <div style="margin-left:8px;flex:1;max-width:240px;height:18px;border-radius:6px;background:#ffffff;border:1px solid var(--border-subtle);padding:0 8px;font-size:10.5px;color:var(--ink-muted);display:flex;align-items:center;overflow:hidden;white-space:nowrap;">
-        yourwebsite.com/contact
-      </div>
-    </div>
+function renderEmbedArtSvg(mode, accent = '#14383e') {
+  const safeAccent = escapeHtml(accent || '#14383e');
+  const frame = `
+    <rect x="0.5" y="0.5" width="159" height="95" rx="7.5" fill="#f7fafa" stroke="#d9e4e6"/>
+    <rect x="1" y="1" width="158" height="14" rx="7" fill="#edf3f4"/>
+    <rect x="1" y="9" width="158" height="6" fill="#edf3f4"/>
+    <circle cx="9" cy="8" r="2" fill="#c4d3d6"/>
+    <circle cx="15" cy="8" r="2" fill="#c4d3d6"/>
+    <circle cx="21" cy="8" r="2" fill="#c4d3d6"/>
+    <rect x="30" y="5.5" width="54" height="5" rx="2.5" fill="#ffffff"/>
   `;
 
-  const miniFormCard = `
-    <div style="background:#ffffff;border:1px solid rgba(20,56,62,0.14);border-radius:10px;overflow:hidden;box-shadow:0 8px 20px -10px rgba(14,42,47,0.22);">
-      <div style="padding:10px 12px;background:${escapeHtml(accent)};color:#ffffff;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;">
-        <span>${escapeHtml(formName)}</span>
-        <span style="opacity:0.75;font-size:10px;">Live Form</span>
-      </div>
-      <div style="padding:10px 12px;display:flex;flex-direction:column;gap:7px;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <div style="height:22px;border-radius:5px;border:1px solid #d7e2e4;background:#fbfcfd;"></div>
-          <div style="height:22px;border-radius:5px;border:1px solid #d7e2e4;background:#fbfcfd;"></div>
-        </div>
-        <div style="height:32px;border-radius:5px;border:1px solid #d7e2e4;background:#fbfcfd;"></div>
-        <div style="height:24px;width:92px;border-radius:6px;background:${escapeHtml(accent)};color:#ffffff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;">Send</div>
-      </div>
-    </div>
-  `;
-
-  const miniHubList = `
-    <div style="background:#ffffff;border:1px solid rgba(20,56,62,0.14);border-radius:10px;overflow:hidden;box-shadow:0 8px 20px -10px rgba(14,42,47,0.22);">
-      <div style="padding:10px 12px;background:${escapeHtml(accent)};color:#ffffff;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;">
-        <span>${escapeHtml(brandName)} Forms</span>
-        <span style="opacity:0.8;font-size:10px;">${activeForms.length || 1} live</span>
-      </div>
-      <div style="padding:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;background:#f7f9fa;">
-        ${(activeForms.length ? activeForms : [{ name: formName }])
-          .map(
-            (af) => `<div style="padding:8px 9px;background:#ffffff;border:1px solid #dbe5e7;border-radius:7px;">
-              <div style="font-size:10.5px;font-weight:700;color:#14383e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(af.name)}</div>
-              <div style="font-size:9.5px;font-weight:700;color:${escapeHtml(accent)};margin-top:3px;">Open &rarr;</div>
-            </div>`
-          )
-          .join('')}
-      </div>
-    </div>
-  `;
-
-  let stageHtml = '';
   if (mode === 'inline') {
-    stageHtml = `
-      <div style="padding:16px 20px;display:flex;flex-direction:column;gap:10px;background:#ffffff;min-height:210px;">
-        <div style="height:10px;width:38%;border-radius:4px;background:#dce6e8;"></div>
-        <div style="height:7px;width:62%;border-radius:4px;background:#ebf1f2;"></div>
-        <div style="max-width:340px;width:100%;margin-top:4px;">${miniFormCard}</div>
-      </div>
-    `;
-  } else if (mode === 'drawer') {
-    stageHtml = `
-      <div style="position:relative;padding:16px 20px;background:#f4f7f8;min-height:210px;overflow:hidden;">
-        <div style="display:flex;flex-direction:column;gap:8px;max-width:48%;">
-          <div style="height:10px;width:85%;border-radius:4px;background:#d6e1e3;"></div>
-          <div style="height:7px;width:100%;border-radius:4px;background:#e5edee;"></div>
-          <div style="height:7px;width:72%;border-radius:4px;background:#e5edee;"></div>
-          <div style="margin-top:6px;display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:6px;background:${escapeHtml(accent)};color:#ffffff;font-size:10px;font-weight:700;width:fit-content;">Open Form</div>
-        </div>
-        <div style="position:absolute;inset:0;background:rgba(14,42,47,0.18);"></div>
-        <div style="position:absolute;top:10px;right:10px;bottom:10px;width:min(240px,58%);">${miniFormCard}</div>
-      </div>
-    `;
-  } else if (mode === 'popover') {
-    stageHtml = `
-      <div style="position:relative;padding:16px 20px;background:#f8fafb;min-height:224px;overflow:hidden;">
-        <div style="display:flex;flex-direction:column;gap:8px;max-width:46%;">
-          <div style="height:10px;width:80%;border-radius:4px;background:#dce6e8;"></div>
-          <div style="height:7px;width:95%;border-radius:4px;background:#ebf1f2;"></div>
-          <div style="height:7px;width:70%;border-radius:4px;background:#ebf1f2;"></div>
-        </div>
-        <div style="position:absolute;right:14px;bottom:44px;width:min(230px,58%);">${miniFormCard}</div>
-        <div style="position:absolute;right:14px;bottom:10px;height:28px;padding:0 12px;border-radius:999px;background:${escapeHtml(accent)};color:#ffffff;font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;box-shadow:0 6px 16px -4px rgba(14,42,47,0.34);">Get a Quote</div>
-      </div>
-    `;
-  } else if (mode === 'lightbox') {
-    stageHtml = `
-      <div style="position:relative;padding:16px 20px;background:#eef3f4;min-height:216px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-        <div style="position:absolute;inset:0;background:rgba(14,42,47,0.32);"></div>
-        <div style="position:relative;z-index:1;width:min(280px,78%);">${miniFormCard}</div>
-      </div>
-    `;
-  } else {
-    // hub mode
-    if (hubDisplay === 'drawer') {
-      stageHtml = `
-        <div style="position:relative;padding:16px 20px;background:#f4f7f8;min-height:224px;overflow:hidden;">
-          <div style="display:flex;flex-direction:column;gap:8px;max-width:42%;">
-            <div style="height:10px;width:85%;border-radius:4px;background:#d6e1e3;"></div>
-            <div style="height:7px;width:100%;border-radius:4px;background:#e5edee;"></div>
-            <div style="height:7px;width:72%;border-radius:4px;background:#e5edee;"></div>
-          </div>
-          <div style="position:absolute;inset:0;background:rgba(14,42,47,0.16);"></div>
-          <div style="position:absolute;top:10px;right:10px;bottom:42px;width:min(270px,62%);">${miniHubList}</div>
-          <div style="position:absolute;right:12px;bottom:8px;height:26px;padding:0 12px;border-radius:999px;background:${escapeHtml(accent)};color:#ffffff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;">Forms &amp; Enquiries</div>
-        </div>
-      `;
-    } else {
-      stageHtml = `
-        <div style="padding:16px 20px;display:flex;flex-direction:column;gap:10px;background:#ffffff;min-height:216px;">
-          <div style="height:10px;width:40%;border-radius:4px;background:#dce6e8;"></div>
-          <div style="max-width:420px;width:100%;">${miniHubList}</div>
-        </div>
-      `;
-    }
+    return `<svg viewBox="0 0 160 96" width="100%" height="84" fill="none" aria-hidden="true" style="display:block;">
+      ${frame}
+      <rect x="14" y="22" width="46" height="4.5" rx="2" fill="#cbd8db"/>
+      <rect x="14" y="29" width="76" height="3" rx="1.5" fill="#dfe9eb"/>
+      <rect x="26" y="38" width="108" height="50" rx="5" fill="#ffffff" stroke="#c8d8dc"/>
+      <rect x="26" y="38" width="108" height="10" rx="5" fill="${safeAccent}"/>
+      <rect x="26" y="44" width="108" height="4" fill="${safeAccent}"/>
+      <rect x="34" y="54" width="42" height="7" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="82" y="54" width="44" height="7" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="34" y="65" width="92" height="8" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="34" y="77" width="38" height="7" rx="3.5" fill="${safeAccent}"/>
+    </svg>`;
   }
 
-  return `
-    <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:14px 0 16px;background:#ffffff;">
-      ${mockSiteChrome}
-      ${stageHtml}
-    </div>
-  `;
+  if (mode === 'drawer') {
+    return `<svg viewBox="0 0 160 96" width="100%" height="84" fill="none" aria-hidden="true" style="display:block;">
+      ${frame}
+      <rect x="12" y="24" width="42" height="4.5" rx="2" fill="#cbd8db"/>
+      <rect x="12" y="32" width="58" height="3" rx="1.5" fill="#dfe9eb"/>
+      <rect x="12" y="38" width="50" height="3" rx="1.5" fill="#dfe9eb"/>
+      <rect x="1" y="15" width="158" height="80" fill="#14383e" fill-opacity="0.14"/>
+      <rect x="86" y="18" width="70" height="74" rx="6" fill="#ffffff" stroke="#c2d4d8"/>
+      <rect x="86" y="18" width="70" height="12" rx="6" fill="${safeAccent}"/>
+      <rect x="86" y="25" width="70" height="5" fill="${safeAccent}"/>
+      <rect x="94" y="36" width="54" height="7" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="94" y="47" width="54" height="7" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="94" y="58" width="54" height="12" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="94" y="76" width="54" height="9" rx="4.5" fill="${safeAccent}"/>
+    </svg>`;
+  }
+
+  if (mode === 'popover') {
+    return `<svg viewBox="0 0 160 96" width="100%" height="84" fill="none" aria-hidden="true" style="display:block;">
+      ${frame}
+      <rect x="12" y="24" width="44" height="4.5" rx="2" fill="#cbd8db"/>
+      <rect x="12" y="32" width="60" height="3" rx="1.5" fill="#dfe9eb"/>
+      <rect x="12" y="38" width="48" height="3" rx="1.5" fill="#dfe9eb"/>
+      <rect x="84" y="24" width="66" height="50" rx="6" fill="#ffffff" stroke="#c2d4d8"/>
+      <rect x="84" y="24" width="66" height="10" rx="6" fill="${safeAccent}"/>
+      <rect x="84" y="30" width="66" height="4" fill="${safeAccent}"/>
+      <rect x="91" y="39" width="52" height="6.5" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="91" y="49" width="52" height="6.5" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="91" y="60" width="52" height="8" rx="4" fill="${safeAccent}"/>
+      <rect x="108" y="79" width="42" height="11" rx="5.5" fill="${safeAccent}"/>
+      <circle cx="116" cy="84.5" r="2.2" fill="#4FD1C5"/>
+      <rect x="122" y="83" width="22" height="3" rx="1.5" fill="#ffffff"/>
+    </svg>`;
+  }
+
+  if (mode === 'lightbox') {
+    return `<svg viewBox="0 0 160 96" width="100%" height="84" fill="none" aria-hidden="true" style="display:block;">
+      ${frame}
+      <rect x="1" y="15" width="158" height="80" fill="#14383e" fill-opacity="0.22"/>
+      <rect x="34" y="22" width="92" height="66" rx="7" fill="#ffffff" stroke="#c2d4d8"/>
+      <rect x="34" y="22" width="92" height="12" rx="7" fill="${safeAccent}"/>
+      <rect x="34" y="29" width="92" height="5" fill="${safeAccent}"/>
+      <rect x="43" y="40" width="35" height="7" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="82" y="40" width="35" height="7" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="43" y="51" width="74" height="14" rx="2.5" fill="#f1f5f6" stroke="#dce6e8"/>
+      <rect x="43" y="71" width="74" height="9" rx="4.5" fill="${safeAccent}"/>
+    </svg>`;
+  }
+
+  // Contact Hub (floating always-on button + multi-form directory)
+  return `<svg viewBox="0 0 160 96" width="100%" height="84" fill="none" aria-hidden="true" style="display:block;">
+    ${frame}
+    <rect x="12" y="24" width="38" height="4.5" rx="2" fill="#cbd8db"/>
+    <rect x="12" y="32" width="52" height="3" rx="1.5" fill="#dfe9eb"/>
+    <rect x="74" y="21" width="76" height="53" rx="6" fill="#ffffff" stroke="#c2d4d8"/>
+    <rect x="74" y="21" width="76" height="10" rx="6" fill="${safeAccent}"/>
+    <rect x="74" y="27" width="76" height="4" fill="${safeAccent}"/>
+    <rect x="80" y="36" width="30" height="15" rx="3" fill="#f3f8f8" stroke="#cfe0e2"/>
+    <rect x="114" y="36" width="30" height="15" rx="3" fill="#f3f8f8" stroke="#cfe0e2"/>
+    <rect x="80" y="54" width="30" height="15" rx="3" fill="#f3f8f8" stroke="#cfe0e2"/>
+    <rect x="114" y="54" width="30" height="15" rx="3" fill="#f3f8f8" stroke="#cfe0e2"/>
+    <rect x="102" y="79" width="48" height="11" rx="5.5" fill="${safeAccent}"/>
+    <circle cx="110" cy="84.5" r="2.2" fill="#4FD1C5"/>
+    <rect x="116" y="83" width="27" height="3" rx="1.5" fill="#ffffff"/>
+  </svg>`;
 }
 
 export function renderPublishTab(form, state) {
@@ -195,11 +163,14 @@ export function renderPublishTab(form, state) {
   const baseUrl = rawBase.replace(/^https:\/\/(workspace|demo)\.askforms\.app$/i, 'https://askforms.app');
   const directUrl = `${baseUrl}/f/${encodeURIComponent(slug)}`;
   const embedMode = state.publishEmbedMode || 'inline';
-  const hubDisplay = state.publishHubDisplay || 'inline';
+  const hubDisplay = state.publishHubDisplay || 'popover';
   const prefillOn = Boolean(state.publishPrefill);
   const subTab = state.publishSubTab || 'share';
   const accent = state.workspace?.accent_color || '#14383e';
   const workspaceId = state.workspace?.account_id || state.hostedAccount?.account?.id || 'default';
+  const demo = isDemoMode();
+  const isFreeHosted = Boolean(!demo && state.hostedAccount?.isHosted && state.hostedAccount?.policy?.plan === 'free');
+  const hubLocked = embedMode === 'hub' && isFreeHosted;
 
   const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
   const prefillCandidates = fields.filter((fld) =>
@@ -232,19 +203,21 @@ export function renderPublishTab(form, state) {
     snippetTitle = 'Centered Modal Code';
     snippet = `<button data-askforms-open="${escapeHtml(slug)}">Open ${escapeHtml(form.name)}</button>\n<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="lightbox" data-accent="${escapeHtml(accent)}" data-launcher="false" async></script>`;
   } else if (embedMode === 'hub') {
-    if (hubDisplay === 'drawer') {
-      snippetTitle = 'Auto-Updating Site-Wide Hub (Floating Drawer)';
-      snippet = `<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Forms & Enquiries" async></script>`;
-    } else {
-      snippetTitle = 'Auto-Updating Inline Form Hub';
+    if (hubDisplay === 'inline') {
+      snippetTitle = 'Contact Hub Code (Inline Directory)';
       snippet = `<div id="askforms-hub"></div>\n<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`;
+    } else if (hubDisplay === 'drawer') {
+      snippetTitle = 'Contact Hub Code (Floating Drawer)';
+      snippet = `<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
+    } else {
+      snippetTitle = 'Contact Hub Code (Always-Visible Floating Button)';
+      snippet = `<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="popover" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
     }
   } else {
-    snippetTitle = 'Floating Launcher Code';
+    snippetTitle = 'Floating Button Code';
     snippet = `<script src="${baseUrl}/widget.js" data-form="${escapeHtml(slug)}" data-mode="popover" data-accent="${escapeHtml(accent)}" data-label="Get a Quote" async></script>`;
   }
 
-  const demo = isDemoMode();
   const qrSvgUrl = demo
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(generateQrSvg(shareUrlWithPrefill, { size: 240 }))}`
     : `/api/forms/${encodeURIComponent(form.id)}/qr.svg?url=${encodeURIComponent(shareUrlWithPrefill)}`;
@@ -286,68 +259,65 @@ export function renderPublishTab(form, state) {
       </div>
     `;
   } else if (subTab === 'embed') {
-    const activeModeObj = EMBED_MODES.find((m) => m.id === embedMode) || EMBED_MODES[0];
-    const previewHtml = renderEmbedVisualPreview({
-      mode: embedMode,
-      hubDisplay,
-      form,
-      workspace: state.workspace,
-      forms: state.forms,
-      accent,
-    });
-
     mainPanelHtml = `
       <div style="display:flex;flex-direction:column;gap:18px;">
         <section class="card card-padded">
-          <div style="display:grid;grid-template-columns:minmax(0,1.05fr) minmax(280px,0.95fr);gap:24px;align-items:start;">
-            <div style="display:flex;flex-direction:column;gap:14px;min-width:0;">
-              <div>
-                <h3 class="section-title" style="margin:0 0 4px;">Embed on Your Website</h3>
-                <p style="margin:0;font-size:13px;color:var(--ink-muted);">Pick how this form should appear on your site and paste the snippet below.</p>
-              </div>
-
-              <div class="field-group" style="margin:0;">
-                <label class="field-label" for="publish-embed-style">Embed Style</label>
-                <select class="select" id="publish-embed-style" data-publish-mode-select="1">
-                  ${EMBED_MODES.map(
-                    (m) => `<option value="${m.id}" ${m.id === embedMode ? 'selected' : ''}>${escapeHtml(m.label)}: ${escapeHtml(m.desc)}</option>`
-                  ).join('')}
-                </select>
-                <div style="margin-top:6px;font-size:12px;color:var(--ink-muted);line-height:1.45;">
-                  ${
-                    embedMode === 'hub'
-                      ? 'Embed once. Any time you add, edit, or archive a form in AskForms, your website updates automatically.'
-                      : escapeHtml(activeModeObj.desc)
-                  }
-                </div>
-              </div>
-
-              ${
-                embedMode === 'hub'
-                  ? `<div class="field-group" style="margin:0;">
-                      <label class="field-label" for="publish-hub-display">Hub Layout</label>
-                      <select class="select" id="publish-hub-display" data-publish-hub-select="1">
-                        <option value="inline" ${hubDisplay === 'inline' ? 'selected' : ''}>Inline Directory (embed on a /contact or /forms page)</option>
-                        <option value="drawer" ${hubDisplay === 'drawer' ? 'selected' : ''}>Floating Site-Wide Drawer (button across your whole site)</option>
-                      </select>
-                    </div>`
-                  : ''
-              }
-
-              <div class="code-box" style="margin:0;">
-                <div class="code-box-head">
-                  <span>${escapeHtml(snippetTitle)}</span>
-                  <button type="button" class="btn btn-primary btn-sm" data-copy-text="${escapeHtml(snippet)}">${icons.copy} Copy Code</button>
-                </div>
-                <pre class="code-block" style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(snippet)}</pre>
-              </div>
-            </div>
-
-            <div style="min-width:0;">
-              <div style="font-size:12px;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Visual Preview</div>
-              ${previewHtml.replace('margin:14px 0 16px;', 'margin:0;')}
-            </div>
+          <div style="margin-bottom:14px;">
+            <h3 class="section-title" style="margin:0 0 4px;">Choose Embed Style</h3>
+            <p style="margin:0;font-size:13px;color:var(--ink-muted);">Select how this form should appear on your website, then copy the code snippet below.</p>
           </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px;">
+            ${EMBED_MODES.map((m) => {
+              const active = m.id === embedMode;
+              return `
+                <button
+                  type="button"
+                  data-publish-mode="${m.id}"
+                  style="text-align:left;padding:10px;border-radius:12px;border:2px solid ${active ? 'var(--brand-petrol)' : 'var(--border)'};background:${active ? '#f1faf9' : '#ffffff'};cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:border-color 0.14s ease,transform 0.12s ease;"
+                >
+                  <div style="width:100%;border-radius:7px;overflow:hidden;">${renderEmbedArtSvg(m.id, accent)}</div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span style="font-size:13px;font-weight:700;color:var(--ink-primary);">${escapeHtml(m.label)}</span>
+                    ${m.starterPlus && isFreeHosted ? `<span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;">Starter+</span>` : ''}
+                  </div>
+                  <div style="font-size:11.5px;color:var(--ink-muted);line-height:1.35;margin-top:-4px;">${escapeHtml(m.desc)}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          ${
+            hubLocked
+              ? `<div style="padding:18px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+                  <div>
+                    <div style="font-size:14px;font-weight:700;color:var(--ink-primary);margin-bottom:4px;">Website Contact Hub requires Starter or Unlimited</div>
+                    <div style="font-size:13px;color:var(--ink-muted);">Embed a floating Contact Hub once and every new form you create appears on your website automatically.</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter ($19/mo)</button>
+                </div>`
+              : `
+                ${
+                  embedMode === 'hub'
+                    ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                        <span style="font-size:12.5px;color:var(--ink-secondary);"><strong>Auto-updating Hub:</strong> Paste once and any new or edited form appears automatically.</span>
+                        <select class="select" data-publish-hub-select="1" style="width:auto;min-width:220px;height:34px;font-size:12.5px;">
+                          <option value="popover" ${hubDisplay === 'popover' ? 'selected' : ''}>Floating Contact Button (Always visible)</option>
+                          <option value="drawer" ${hubDisplay === 'drawer' ? 'selected' : ''}>Floating Button + Slide-Over Drawer</option>
+                          <option value="inline" ${hubDisplay === 'inline' ? 'selected' : ''}>Inline Form Directory (Inside a page)</option>
+                        </select>
+                      </div>`
+                    : ''
+                }
+                <div class="code-box" style="margin:0;">
+                  <div class="code-box-head">
+                    <span>${escapeHtml(snippetTitle)}</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-copy-text="${escapeHtml(snippet)}">${icons.copy} Copy Code</button>
+                  </div>
+                  <pre class="code-block" style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(snippet)}</pre>
+                </div>
+              `
+          }
         </section>
 
         <section class="card card-padded" style="padding:16px 20px;">

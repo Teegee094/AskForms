@@ -4,7 +4,7 @@ import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEF
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
-import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=6';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=7';
 import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=1';
 
 const SETTINGS_NAV_ITEMS = [
@@ -1556,9 +1556,9 @@ function renderWorkspaceView(shouldAnimate) {
         </section>
 
         <section class="card card-padded">
-          <h2 class="section-title">Hosted Form Appearance</h2>
+          <h2 class="section-title">Colours &amp; Canvas</h2>
           <div class="form-grid-2">
-            <div class="field-group">
+            <div class="field-group" style="margin-bottom:0;">
               <label class="field-label" for="ws-accent">Primary Accent Colour</label>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <input type="color" class="color-picker-native" id="ws-accent-picker" value="${escapeHtml(activeAccent)}" aria-label="Pick accent colour" />
@@ -1570,7 +1570,7 @@ function renderWorkspaceView(shouldAnimate) {
                 <input class="input mono" id="ws-accent" name="accent_color" value="${escapeHtml(activeAccent)}" style="width:96px;" pattern="^#[0-9a-fA-F]{6}$" />
               </div>
             </div>
-            <div class="field-group">
+            <div class="field-group" style="margin-bottom:0;">
               <label class="field-label" for="ws-bg">Page Canvas Colour</label>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <input type="color" class="color-picker-native" id="ws-bg-picker" value="${escapeHtml(activeBg)}" aria-label="Pick background colour" />
@@ -1583,22 +1583,95 @@ function renderWorkspaceView(shouldAnimate) {
               </div>
             </div>
           </div>
-          <div class="form-grid-2">
+        </section>
+
+        <section class="card card-padded">
+          <h2 class="section-title">Typography</h2>
+          <div class="form-grid-3" style="gap:12px;">
             <div class="field-group" style="margin-bottom:0;">
-              <label class="field-label" for="ws-font">Typography</label>
+              <label class="field-label" for="ws-font">Font Pairing</label>
               <select class="select" id="ws-font" name="font_preset">
-                <option value="minimal" ${ws.font_preset === 'minimal' ? 'selected' : ''}>Minimal (Inter)</option>
-                <option value="editorial" ${ws.font_preset === 'editorial' ? 'selected' : ''}>Editorial (Merriweather + Inter)</option>
-                <option value="modern" ${ws.font_preset === 'modern' ? 'selected' : ''}>Modern (Inter Clean)</option>
-                <option value="classic" ${ws.font_preset === 'classic' ? 'selected' : ''}>Classic (Merriweather Serif)</option>
+                <option value="minimal" ${(ws.font_preset || 'minimal') === 'minimal' ? 'selected' : ''}>Minimal (Inter)</option>
+                <option value="modern" ${ws.font_preset === 'modern' ? 'selected' : ''}>Modern (Plus Jakarta)</option>
+                <option value="geometric" ${ws.font_preset === 'geometric' ? 'selected' : ''}>Geometric (DM Sans)</option>
+                <option value="editorial" ${ws.font_preset === 'editorial' ? 'selected' : ''}>Editorial (Fraunces + Sans)</option>
+                <option value="classic" ${ws.font_preset === 'classic' ? 'selected' : ''}>Classic Serif (Newsreader)</option>
+                <option value="technical" ${ws.font_preset === 'technical' ? 'selected' : ''}>Technical (JetBrains Mono)</option>
               </select>
             </div>
             <div class="field-group" style="margin-bottom:0;">
-              <label class="field-label" for="ws-radius">Corners &amp; Buttons</label>
-              <select class="select" id="ws-radius" name="radius_preset">
-                <option value="balanced" ${ws.radius_preset === 'balanced' ? 'selected' : ''}>Balanced (Pill buttons)</option>
-                <option value="soft" ${ws.radius_preset === 'soft' ? 'selected' : ''}>Soft Studio (Rounded)</option>
-                <option value="sharp" ${ws.radius_preset === 'sharp' ? 'selected' : ''}>Architectural (Crisp)</option>
+              <label class="field-label" for="ws-heading-weight">Heading Weight</label>
+              <select class="select" id="ws-heading-weight" name="heading_weight">
+                <option value="600" ${String(ws.heading_weight || '700') === '600' ? 'selected' : ''}>Semibold (600)</option>
+                <option value="700" ${String(ws.heading_weight || '700') === '700' ? 'selected' : ''}>Bold (700)</option>
+                <option value="800" ${String(ws.heading_weight || '700') === '800' ? 'selected' : ''}>Extra Bold (800)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-type-scale">Type Scale</label>
+              <select class="select" id="ws-type-scale" name="type_scale">
+                <option value="compact" ${ws.type_scale === 'compact' ? 'selected' : ''}>Compact</option>
+                <option value="standard" ${(ws.type_scale || 'standard') === 'standard' ? 'selected' : ''}>Standard</option>
+                <option value="comfortable" ${ws.type_scale === 'comfortable' ? 'selected' : ''}>Comfortable</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-padded">
+          <h2 class="section-title">Input Fields</h2>
+          <div class="form-grid-3" style="gap:12px;">
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-input-style">Field Style</label>
+              <select class="select" id="ws-input-style" name="input_style">
+                <option value="outlined" ${(ws.input_style || 'outlined') === 'outlined' ? 'selected' : ''}>Outlined (Crisp border)</option>
+                <option value="filled" ${ws.input_style === 'filled' ? 'selected' : ''}>Filled (Soft tint)</option>
+                <option value="underline" ${ws.input_style === 'underline' ? 'selected' : ''}>Underline (Minimal)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-field-radius">Field Corners</label>
+              <select class="select" id="ws-field-radius" name="field_radius">
+                <option value="sharp" ${ws.field_radius === 'sharp' ? 'selected' : ''}>Sharp (4px)</option>
+                <option value="soft" ${(ws.field_radius || 'soft') === 'soft' ? 'selected' : ''}>Soft (8px)</option>
+                <option value="rounded" ${ws.field_radius === 'rounded' ? 'selected' : ''}>Rounded (12px)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-field-density">Field Density</label>
+              <select class="select" id="ws-field-density" name="field_density">
+                <option value="compact" ${ws.field_density === 'compact' ? 'selected' : ''}>Compact</option>
+                <option value="standard" ${(ws.field_density || 'standard') === 'standard' ? 'selected' : ''}>Standard</option>
+                <option value="spacious" ${ws.field_density === 'spacious' ? 'selected' : ''}>Spacious</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-padded">
+          <h2 class="section-title">Buttons</h2>
+          <div class="form-grid-3" style="gap:12px;">
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-button-shape">Button Shape</label>
+              <select class="select" id="ws-button-shape" name="button_shape">
+                <option value="pill" ${(ws.button_shape || 'pill') === 'pill' ? 'selected' : ''}>Pill (Full round)</option>
+                <option value="rounded" ${ws.button_shape === 'rounded' ? 'selected' : ''}>Rounded (10px)</option>
+                <option value="sharp" ${ws.button_shape === 'sharp' ? 'selected' : ''}>Crisp (4px)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-button-style">Button Style</label>
+              <select class="select" id="ws-button-style" name="button_style">
+                <option value="solid" ${(ws.button_style || 'solid') === 'solid' ? 'selected' : ''}>Solid Filled</option>
+                <option value="outline" ${ws.button_style === 'outline' ? 'selected' : ''}>Outline</option>
+                <option value="soft" ${ws.button_style === 'soft' ? 'selected' : ''}>Soft Tinted</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="ws-button-width">Button Width</label>
+              <select class="select" id="ws-button-width" name="button_width">
+                <option value="full" ${(ws.button_width || 'full') === 'full' ? 'selected' : ''}>Full Width</option>
+                <option value="auto" ${ws.button_width === 'auto' ? 'selected' : ''}>Auto / Compact</option>
               </select>
             </div>
           </div>
@@ -1648,38 +1721,60 @@ function renderWorkspaceView(shouldAnimate) {
 
       ${(() => {
         const fp = ws.font_preset || 'minimal';
-        const rp = ws.radius_preset || 'balanced';
+        const hw = String(ws.heading_weight || '700');
+        const ts = ws.type_scale || 'standard';
+        const iStyle = ws.input_style || 'outlined';
+        const fRad = ws.field_radius || 'soft';
+        const fDen = ws.field_density || 'standard';
+        const bShape = ws.button_shape || 'pill';
+        const bStyle = ws.button_style || 'solid';
+        const bWidth = ws.button_width || 'full';
+
         const headFont =
           fp === 'editorial' || fp === 'classic'
             ? 'Georgia, "Times New Roman", serif'
-            : fp === 'modern'
-              ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
-              : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+            : fp === 'technical'
+              ? '"JetBrains Mono", ui-monospace, monospace'
+              : fp === 'geometric'
+                ? '"DM Sans", Inter, -apple-system, sans-serif'
+                : fp === 'modern'
+                  ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+                  : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
         const bodyFont =
           fp === 'classic'
             ? 'Georgia, "Times New Roman", serif'
-            : fp === 'modern'
-              ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
-              : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
-        const cardR = rp === 'sharp' ? '4px' : '14px';
-        const inputR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '8px';
-        const btnR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '999px';
+            : fp === 'geometric'
+              ? '"DM Sans", Inter, -apple-system, sans-serif'
+              : fp === 'modern'
+                ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+                : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        const headingSize = ts === 'compact' ? '15px' : ts === 'comfortable' ? '19px' : '17px';
+        const inputHeight = fDen === 'compact' ? '30px' : fDen === 'spacious' ? '40px' : '34px';
+        const inputR = iStyle === 'underline' ? '0px' : fRad === 'sharp' ? '4px' : fRad === 'rounded' ? '12px' : '8px';
+        const inputBg = iStyle === 'filled' ? '#f1f5f7' : iStyle === 'underline' ? 'transparent' : '#ffffff';
+        const inputBorder = iStyle === 'underline' ? '0;border-bottom:1.5px solid var(--border)' : '1px solid var(--border)';
+        const btnR = bShape === 'sharp' ? '4px' : bShape === 'rounded' ? '10px' : '999px';
+        const btnBg = bStyle === 'outline' ? 'transparent' : bStyle === 'soft' ? `${activeAccent}1f` : activeAccent;
+        const btnColor = bStyle === 'solid' ? (ws.accent_text_color || '#ffffff') : activeAccent;
+        const btnBorder = bStyle === 'outline' ? `1.5px solid ${activeAccent}` : '0';
+        const btnWidthCss = bWidth === 'auto' ? 'width:fit-content;padding:0 22px;' : 'width:100%;';
+
         return `<div style="position:sticky;top:84px;">
           <div class="card" id="brand-preview-shell" style="overflow:hidden;font-family:${bodyFont};">
             <div id="brand-preview-head" style="padding:16px 20px;background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:700;font-family:${headFont};">
+              <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:${hw};font-family:${headFont};">
                 ${ws.logo_url ? `<img src="${escapeHtml(ws.logo_url)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />` : escapeHtml(ws.brand_name || 'AskForms')}
               </div>
               <span style="font-size:11px;opacity:0.8;">Hosted Preview</span>
             </div>
             <div id="brand-preview-stage" style="padding:20px;background:${escapeHtml(activeBg)};">
-              <div id="brand-preview-card" style="background:#ffffff;border:1px solid var(--border);border-radius:${cardR};padding:18px;">
-                <div id="brand-preview-heading" style="font-size:17px;font-weight:700;color:var(--ink-primary);margin-bottom:12px;font-family:${headFont};">Get a Quote</div>
+              <div id="brand-preview-card" style="background:#ffffff;border:1px solid var(--border);border-radius:14px;padding:18px;">
+                <div id="brand-preview-heading" style="font-size:${headingSize};font-weight:${hw};color:var(--ink-primary);margin-bottom:12px;font-family:${headFont};">Get a Quote</div>
                 <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
-                  <div class="brand-preview-input" style="height:34px;border:1px solid var(--border);border-radius:${inputR};background:var(--bg-canvas);padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">Alex Taylor</div>
-                  <div class="brand-preview-input" style="height:34px;border:1px solid var(--border);border-radius:${inputR};background:var(--bg-canvas);padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">alex@example.com.au</div>
+                  <div class="brand-preview-input" style="height:${inputHeight};border:${inputBorder};border-radius:${inputR};background:${inputBg};padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">Alex Taylor</div>
+                  <div class="brand-preview-input" style="height:${inputHeight};border:${inputBorder};border-radius:${inputR};background:${inputBg};padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">alex@example.com.au</div>
                 </div>
-                <div id="brand-preview-btn" style="height:38px;border-radius:${btnR};background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">
+                <div id="brand-preview-btn" style="height:38px;border-radius:${btnR};background:${escapeHtml(btnBg)};color:${escapeHtml(btnColor)};border:${btnBorder};${btnWidthCss}display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">
                   Send Enquiry
                 </div>
               </div>
@@ -1700,190 +1795,300 @@ function renderAddonsView(shouldAnimate) {
   const demo = isDemoMode();
   const pt = getPlanTierState();
   const doms = Array.isArray(state.hostedAccount?.domains) ? state.hostedAccount.domains : [];
-  const workspaceId = ws.account_id || state.hostedAccount?.account?.id || 'default';
-  const rawBase = state.baseUrl || window.location.origin;
-  const publicBase = rawBase.replace(/^https:\/\/(workspace|demo)\.askforms\.app$/i, 'https://askforms.app');
-  const hubMode = state.addonsHubMode || 'inline';
-  const hubSnippet =
-    hubMode === 'drawer'
-      ? `<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Forms & Enquiries" async></script>`
-      : `<div id="askforms-hub"></div>\n<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`;
+  const hubLocked = !demo && pt.isHosted && pt.isFree;
+
+  const tiles = [
+    {
+      id: 'hub',
+      icon: icons.popout,
+      title: 'Website Contact Hub',
+      badge: hubLocked ? '<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>' : '<span class="tag tag-success">Active</span>',
+      desc: 'Add an always-visible floating Contact button or inline form directory to your website. New forms appear automatically without touching code.',
+      meta: hubLocked ? 'Included on Starter ($19/mo) & Unlimited ($39/mo)' : 'Floating button, slide-over drawer, or inline directory',
+      cta: hubLocked
+        ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Unlock</button>`
+        : `<button type="button" class="btn btn-primary btn-sm" data-open-addon-drawer="hub">Configure Hub Embed</button>`,
+    },
+    {
+      id: 'domains',
+      icon: icons.link,
+      title: 'Plan, Domains & Access',
+      badge: `<span class="tag tag-accent">${escapeHtml(demo ? 'Demo Sandbox' : `${pt.planLabel} Plan`)}</span>`,
+      desc: 'Publish forms on your own custom subdomain with automatic SSL, review monthly usage, and manage your account login password.',
+      meta: `${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded · ${doms.length} custom domain${doms.length === 1 ? '' : 's'}`,
+      cta: `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" data-open-addon-drawer="domains">Manage Domains &amp; Access</button>
+        ${!demo && !pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">Upgrade</button>` : ''}
+      </div>`,
+    },
+    {
+      id: 'mcp',
+      icon: icons.code,
+      title: 'AI & MCP Form Architect',
+      badge: `<span class="tag tag-accent">MCP JSON-RPC</span>`,
+      desc: 'Connect Claude Desktop, Cursor, or Antigravity to your workspace so AI can design and publish multi-step forms with conditional logic for you.',
+      meta: state.mcpToken ? 'Personal MCP token generated' : 'Endpoint ready at workspace.askforms.app/api/mcp',
+      cta: `<button type="button" class="btn btn-secondary btn-sm" data-open-addon-drawer="mcp">Configure MCP Connection</button>`,
+    },
+    {
+      id: 'email',
+      icon: icons.mail,
+      title: 'Email Provider & Backup',
+      badge: `<span class="tag">${escapeHtml((ws.email_provider || 'local').toUpperCase())}</span>`,
+      desc: 'Set a workspace-wide transactional email provider (Resend, Postmark, or SMTP relay) and export your full form configuration backup.',
+      meta: ws.mail_from ? `Sender: ${ws.mail_from}` : 'Using default AskForms / per-form routing',
+      cta: `<button type="button" class="btn btn-secondary btn-sm" data-open-addon-drawer="email">Configure Email &amp; Backup</button>`,
+    },
+  ];
 
   const html = `
-    <div style="display:flex;flex-direction:column;gap:20px;max-width:980px;">
-      ${
-        state.hostedAccount?.isHosted
-          ? `<section class="card card-padded">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <h2 class="section-title" style="margin:0;">Plan &amp; Custom Domains</h2>
-                  <span class="tag tag-accent">${escapeHtml(demo ? 'Demo Sandbox' : `${pt.planLabel} Plan`)}</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span class="tag tabular-nums">${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded (${escapeHtml(pt.usageMonth || '')})</span>
-                  ${!demo && !pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">${pt.isFree ? 'Upgrade Plan' : 'Upgrade to Unlimited'}</button>` : ''}
-                </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px;align-items:stretch;">
+      ${tiles
+        .map(
+          (t) => `
+          <section class="card card-padded" style="display:flex;flex-direction:column;gap:12px;height:100%;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <span style="width:36px;height:36px;border-radius:10px;background:var(--bg-canvas);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;color:var(--brand-petrol);flex-shrink:0;">${t.icon}</span>
+                <h2 class="section-title" style="margin:0;font-size:15.5px;">${escapeHtml(t.title)}</h2>
               </div>
-              <div style="margin-top:8px;">
-                <div class="field-label" style="display:flex;align-items:center;gap:8px;">
-                  <span>Custom Domains</span>
-                  ${!demo && pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains || 5}</span>`}
-                </div>
-                ${
-                  !demo && pt.isFree
-                    ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                        <div style="font-size:13px;color:var(--ink-muted);">Publish forms on <code class="mono">forms.yourcompany.com</code> with automatic SSL. Included on Starter (1 domain) and Unlimited (5 domains).</div>
-                        <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter</button>
-                      </div>`
-                    : `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
-                        ${
-                          doms.length === 0
-                            ? '<div style="font-size:13px;color:var(--ink-muted);">No custom domains configured yet. Point a CNAME to askforms.app and add your hostname below.</div>'
-                            : doms
-                                .map(
-                                  (d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                                    <span class="mono" style="font-size:13px;">${escapeHtml(d.hostname)}</span>
-                                    <div style="display:flex;align-items:center;gap:8px;">
-                                      <span class="tag tag-success">${d.verified ? 'Active' : 'Pending'}</span>
-                                      <button type="button" class="btn btn-ghost btn-sm" data-delete-domain="${escapeHtml(d.id)}">${icons.trash}</button>
-                                    </div>
-                                  </div>`
-                                )
-                                .join('')
-                        }
-                      </div>
-                      ${
-                        demo || pt.canAddDomain
-                          ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
-                              <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
-                              <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
-                            </div>`
-                          : `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                              <span style="font-size:13px;color:var(--ink-muted);">Domain limit reached (${doms.length}/${pt.maxDomains}). Upgrade to Unlimited for up to 5 custom domains.</span>
-                              <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="unlimited">Upgrade to Unlimited</button>
-                            </div>`
-                      }`
-                }
-              </div>
-              <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
-                <div class="field-label">${state.hostedAccount.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
-                <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;">
-                  ${demo ? 'In Demo Studio, settings stay isolated in your browser only.' : state.hostedAccount.account?.hasPassword ? 'You can sign in with either your password or a magic link.' : 'Signed in via magic link. Set a password anytime to enable direct email + password login.'}
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <input class="input" id="hosted-password-input" type="password" minlength="8" placeholder="New password (8+ characters)" style="flex:1;min-width:200px;" autocomplete="new-password" />
-                  <button type="button" class="btn btn-secondary btn-sm" data-save-hosted-password="1">${state.hostedAccount.account?.hasPassword ? 'Update Password' : 'Set Password'}</button>
-                </div>
-              </div>
-            </section>`
-          : ''
-      }
-
-      <section class="card card-padded">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-          <h2 class="section-title" style="margin:0;">Auto-Updating Website Hub</h2>
-          <span class="tag tag-accent">Embed Once</span>
-        </div>
-        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
-          Embed your entire AskForms workspace once on your website. Whenever you create, edit, or archive forms in AskForms, your site updates automatically without touching code again.
-        </p>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-          <label class="field-label" for="addons-hub-mode" style="margin:0;">Display Style</label>
-          <select class="select" id="addons-hub-mode" data-addons-hub-mode="1" style="max-width:260px;">
-            <option value="inline" ${hubMode === 'inline' ? 'selected' : ''}>Inline Form Directory (on a page)</option>
-            <option value="drawer" ${hubMode === 'drawer' ? 'selected' : ''}>Floating Site-Wide Drawer</option>
-          </select>
-        </div>
-        <div class="code-box" style="margin:0;">
-          <div class="code-box-head">
-            <span>Workspace Hub Embed Snippet</span>
-            <button type="button" class="btn btn-primary btn-sm" data-copy="${escapeHtml(hubSnippet)}">${icons.copy} Copy Code</button>
-          </div>
-          <pre class="code-block">${escapeHtml(hubSnippet)}</pre>
-        </div>
-      </section>
-
-      <section class="card card-padded">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-          <h2 class="section-title" style="margin:0;">AI &amp; MCP Form Architect</h2>
-          <span class="tag tag-accent">MCP JSON-RPC</span>
-        </div>
-        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
-          Connect Claude Desktop, Cursor, or Antigravity to your AskForms workspace. Describe your business and your AI will ask follow-up questions and build live forms with fields and conditional logic directly in your account.
-        </p>
-        <div class="field-group">
-          <label class="field-label">MCP Server Endpoint</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input class="input mono" value="https://workspace.askforms.app/api/mcp" readonly style="flex:1;min-width:220px;" />
-            <button type="button" class="btn btn-secondary btn-sm" data-copy="https://workspace.askforms.app/api/mcp">${icons.copy} Copy URL</button>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
-          <button type="button" class="btn btn-primary btn-sm" data-generate-mcp-token="1">
-            ${state.mcpToken ? 'Rotate MCP Token' : 'Generate MCP Token'}
-          </button>
-          ${demo ? `<span style="font-size:12px;color:var(--ink-muted);">Demo preview &middot; sign in at workspace.askforms.app for a live token.</span>` : ''}
-        </div>
-        ${
-          state.mcpToken
-            ? (() => {
-                const cfgJson = JSON.stringify(
-                  {
-                    mcpServers: {
-                      askforms: {
-                        url: state.mcpToken.endpoint || 'https://workspace.askforms.app/api/mcp',
-                        headers: { Authorization: `Bearer ${state.mcpToken.token}` },
-                      },
-                    },
-                  },
-                  null,
-                  2
-                );
-                return `<div style="margin-top:14px;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-                    <span class="field-label" style="margin:0;">Personal MCP Config (copy now, shown once)</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-copy="${escapeHtml(cfgJson)}">${icons.copy} Copy JSON</button>
-                  </div>
-                  <pre class="mono" style="margin:0;font-size:11.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:var(--brand-petrol);">${escapeHtml(cfgJson)}</pre>
-                </div>`;
-              })()
-            : ''
-        }
-      </section>
-
-      <form id="addons-email-form" class="card card-padded">
-        <h2 class="section-title">Default Email Provider &amp; Backup</h2>
-        <div class="form-grid-2">
-          <div class="field-group">
-            <label class="field-label" for="ws-provider">Default Provider</label>
-            <select class="select" id="ws-provider" name="email_provider">
-              <option value="local" ${ws.email_provider === 'local' ? 'selected' : ''}>Local / Per-Form Override</option>
-              <option value="resend" ${ws.email_provider === 'resend' ? 'selected' : ''}>Resend API</option>
-              <option value="postmark" ${ws.email_provider === 'postmark' ? 'selected' : ''}>Postmark API</option>
-              <option value="smtp_relay" ${ws.email_provider === 'smtp_relay' ? 'selected' : ''}>HTTP / SMTP Relay</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="ws-from">From Email Address</label>
-            <input class="input" id="ws-from" name="mail_from" value="${escapeHtml(ws.mail_from || '')}" placeholder="forms@yourdomain.com.au" />
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="ws-resend">Workspace Email API Key</label>
-          <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'}) : paste new key to replace` : 'Enter API key'}" autocomplete="new-password" />
-        </div>
-        <div style="padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          ${
-            demo
-              ? `<button type="button" class="btn btn-secondary btn-sm" data-reset-demo="1">Reset Local Demo Sandbox</button>`
-              : `<a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Backup</a>`
-          }
-          <button type="submit" class="btn btn-primary btn-sm">${icons.check} Save Email Settings</button>
-        </div>
-      </form>
+              ${t.badge}
+            </div>
+            <p style="margin:0;font-size:13px;color:var(--ink-secondary);line-height:1.55;">${escapeHtml(t.desc)}</p>
+            <div style="font-size:12px;color:var(--ink-muted);padding-top:4px;">${escapeHtml(t.meta)}</div>
+            <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:flex-start;">
+              ${t.cta}
+            </div>
+          </section>`
+        )
+        .join('')}
     </div>
   `;
   wrapContent(html, shouldAnimate);
+}
+
+function renderAddonDrawer(kind) {
+  const ws = state.workspace || {};
+  const demo = isDemoMode();
+  const pt = getPlanTierState();
+  const doms = Array.isArray(state.hostedAccount?.domains) ? state.hostedAccount.domains : [];
+  const workspaceId = ws.account_id || state.hostedAccount?.account?.id || 'default';
+  const rawBase = state.baseUrl || window.location.origin;
+  const publicBase = rawBase.replace(/^https:\/\/(workspace|demo)\.askforms\.app$/i, 'https://askforms.app');
+
+  if (kind === 'hub') {
+    const hubMode = state.addonsHubMode || 'popover';
+    const hubLabel = state.addonsHubLabel || 'Contact Us';
+    const hubPos = state.addonsHubPos || 'right';
+    const accent = ws.accent_color || '#14383e';
+    const snippet =
+      hubMode === 'inline'
+        ? `<div id="askforms-hub"></div>\n<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`
+        : `<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="${escapeHtml(hubMode)}" data-label="${escapeHtml(hubLabel)}" data-position="${escapeHtml(hubPos)}" data-accent="${escapeHtml(accent)}" async></script>`;
+
+    return `
+      <div class="drawer-header">
+        <div>
+          <h2 class="drawer-title">Website Contact Hub</h2>
+          <p class="drawer-subtitle">Embed once. New forms appear on your website automatically.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
+      </div>
+      <div class="drawer-body" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="addons-hub-mode">Display Mode</label>
+          <select class="select" id="addons-hub-mode" data-addons-hub-mode="1">
+            <option value="popover" ${hubMode === 'popover' ? 'selected' : ''}>Floating Contact Button (Always visible corner popup)</option>
+            <option value="drawer" ${hubMode === 'drawer' ? 'selected' : ''}>Floating Button + Slide-Over Drawer</option>
+            <option value="inline" ${hubMode === 'inline' ? 'selected' : ''}>Inline Form Directory (embedded in a page)</option>
+          </select>
+        </div>
+        ${
+          hubMode !== 'inline'
+            ? `<div class="form-grid-2">
+                <div class="field-group" style="margin:0;">
+                  <label class="field-label" for="addons-hub-label">Floating Button Text</label>
+                  <input class="input" id="addons-hub-label" data-addons-hub-label="1" value="${escapeHtml(hubLabel)}" placeholder="Contact Us" />
+                </div>
+                <div class="field-group" style="margin:0;">
+                  <label class="field-label" for="addons-hub-pos">Screen Corner</label>
+                  <select class="select" id="addons-hub-pos" data-addons-hub-pos="1">
+                    <option value="right" ${hubPos === 'right' ? 'selected' : ''}>Bottom Right</option>
+                    <option value="left" ${hubPos === 'left' ? 'selected' : ''}>Bottom Left</option>
+                  </select>
+                </div>
+              </div>`
+            : ''
+        }
+        <div class="code-box" style="margin:0;">
+          <div class="code-box-head">
+            <span>Contact Hub Embed Code</span>
+            <button type="button" class="btn btn-primary btn-sm" data-copy="${escapeHtml(snippet)}">${icons.copy} Copy Code</button>
+          </div>
+          <pre class="code-block" style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(snippet)}</pre>
+        </div>
+        <div style="font-size:12.5px;color:var(--ink-muted);line-height:1.5;">
+          Paste this snippet before your website's closing <code class="mono">&lt;/body&gt;</code> tag (or inside a Custom HTML block). It automatically inherits your Brand Kit colours, logo, and active forms.
+        </div>
+      </div>
+    `;
+  }
+
+  if (kind === 'domains') {
+    return `
+      <div class="drawer-header">
+        <div>
+          <h2 class="drawer-title">Plan, Domains &amp; Access</h2>
+          <p class="drawer-subtitle">${escapeHtml(demo ? 'Demo Sandbox' : `${pt.planLabel} Plan`)} &middot; ${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
+      </div>
+      <div class="drawer-body" style="display:flex;flex-direction:column;gap:18px;">
+        <div>
+          <div class="field-label" style="display:flex;align-items:center;gap:8px;">
+            <span>Custom Domains</span>
+            ${!demo && pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains || 5}</span>`}
+          </div>
+          ${
+            !demo && pt.isFree
+              ? `<div style="padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;display:flex;flex-direction:column;gap:10px;">
+                  <div style="font-size:13px;color:var(--ink-muted);">Publish forms on <code class="mono">forms.yourcompany.com</code> with automatic SSL. Included on Starter (1 domain) and Unlimited (5 domains).</div>
+                  <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter" style="width:fit-content;">Upgrade to Starter</button>
+                </div>`
+              : `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+                  ${
+                    doms.length === 0
+                      ? '<div style="font-size:13px;color:var(--ink-muted);">No custom domains added yet. Point a CNAME to askforms.app and add your hostname below.</div>'
+                      : doms
+                          .map(
+                            (d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                              <span class="mono" style="font-size:13px;">${escapeHtml(d.hostname)}</span>
+                              <div style="display:flex;align-items:center;gap:8px;">
+                                <span class="tag tag-success">${d.verified ? 'Active' : 'Pending'}</span>
+                                <button type="button" class="btn btn-ghost btn-sm" data-delete-domain="${escapeHtml(d.id)}">${icons.trash}</button>
+                              </div>
+                            </div>`
+                          )
+                          .join('')
+                  }
+                </div>
+                ${
+                  demo || pt.canAddDomain
+                    ? `<div style="display:flex;gap:8px;">
+                        <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;" />
+                        <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add</button>
+                      </div>`
+                    : `<div style="font-size:12.5px;color:var(--ink-muted);">Domain limit reached (${doms.length}/${pt.maxDomains}).</div>`
+                }`
+          }
+        </div>
+        <div style="padding-top:16px;border-top:1px solid var(--border-subtle);">
+          <div class="field-label">${state.hostedAccount?.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
+          <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;">
+            ${demo ? 'Settings stay isolated in your browser only.' : 'Enable direct email + password login alongside magic links.'}
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input class="input" id="hosted-password-input" type="password" minlength="8" placeholder="New password (8+ characters)" style="flex:1;" autocomplete="new-password" />
+            <button type="button" class="btn btn-secondary btn-sm" data-save-hosted-password="1">Save</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (kind === 'mcp') {
+    const cfgJson = state.mcpToken
+      ? JSON.stringify(
+          {
+            mcpServers: {
+              askforms: {
+                url: state.mcpToken.endpoint || 'https://workspace.askforms.app/api/mcp',
+                headers: { Authorization: `Bearer ${state.mcpToken.token}` },
+              },
+            },
+          },
+          null,
+          2
+        )
+      : '';
+    return `
+      <div class="drawer-header">
+        <div>
+          <h2 class="drawer-title">AI &amp; MCP Form Architect</h2>
+          <p class="drawer-subtitle">Connect Claude Desktop, Cursor, or Antigravity to AskForms.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
+      </div>
+      <div class="drawer-body" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label">MCP Server Endpoint</label>
+          <div style="display:flex;gap:8px;">
+            <input class="input mono" value="https://workspace.askforms.app/api/mcp" readonly style="flex:1;" />
+            <button type="button" class="btn btn-secondary btn-sm" data-copy="https://workspace.askforms.app/api/mcp">${icons.copy} Copy</button>
+          </div>
+        </div>
+        <div>
+          <button type="button" class="btn btn-primary btn-sm" data-generate-mcp-token="1">
+            ${state.mcpToken ? 'Rotate MCP Token' : 'Generate MCP Token'}
+          </button>
+          ${demo ? `<div style="margin-top:6px;font-size:12px;color:var(--ink-muted);">Demo preview. Sign in at workspace.askforms.app for a live token.</div>` : ''}
+        </div>
+        ${
+          cfgJson
+            ? `<div class="code-box" style="margin:0;">
+                <div class="code-box-head">
+                  <span>Personal MCP Config (shown once)</span>
+                  <button type="button" class="btn btn-secondary btn-sm" data-copy="${escapeHtml(cfgJson)}">${icons.copy} Copy JSON</button>
+                </div>
+                <pre class="code-block" style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(cfgJson)}</pre>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  return `
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Email Provider &amp; Backup</h2>
+        <p class="drawer-subtitle">Configure workspace mail defaults or export a config backup.</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
+    </div>
+    <form id="addons-email-form" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="drawer-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="ws-provider">Default Provider</label>
+          <select class="select" id="ws-provider" name="email_provider">
+            <option value="local" ${ws.email_provider === 'local' ? 'selected' : ''}>Local / Per-Form Override</option>
+            <option value="resend" ${ws.email_provider === 'resend' ? 'selected' : ''}>Resend API</option>
+            <option value="postmark" ${ws.email_provider === 'postmark' ? 'selected' : ''}>Postmark API</option>
+            <option value="smtp_relay" ${ws.email_provider === 'smtp_relay' ? 'selected' : ''}>HTTP / SMTP Relay</option>
+          </select>
+        </div>
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="ws-from">From Email Address</label>
+          <input class="input" id="ws-from" name="mail_from" value="${escapeHtml(ws.mail_from || '')}" placeholder="forms@yourdomain.com.au" />
+        </div>
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="ws-resend">Workspace Email API Key</label>
+          <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'})` : 'Enter API key'}" autocomplete="new-password" />
+        </div>
+        <div style="padding-top:14px;border-top:1px solid var(--border-subtle);">
+          ${
+            demo
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-reset-demo="1">Reset Local Demo Sandbox</button>`
+              : `<a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Config Backup</a>`
+          }
+        </div>
+      </div>
+      <div class="drawer-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="close-drawer">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">${icons.check} Save Email Settings</button>
+      </div>
+    </form>
+  `;
 }
 
 function renderPartnerClientsView(shouldAnimate) {
@@ -2273,6 +2478,8 @@ function renderDrawer() {
     html = renderUpgradeDrawer(d);
   } else if (d.kind === 'superadmin-account') {
     html = renderSuperAdminAccountDrawer(d.account);
+  } else if (d.kind === 'addon') {
+    html = renderAddonDrawer(d.addonId);
   }
 
   if (!html) {
@@ -3060,6 +3267,12 @@ document.addEventListener('click', async (e) => {
     const accId = saAcctBtn.getAttribute('data-open-superadmin-account');
     const acc = (state.superAdminData?.accounts || []).find((a) => a.id === accId);
     if (acc) openDrawer({ kind: 'superadmin-account', account: acc });
+    return;
+  }
+
+  const addonDrawerBtn = e.target.closest('[data-open-addon-drawer]');
+  if (addonDrawerBtn) {
+    openDrawer({ kind: 'addon', addonId: addonDrawerBtn.getAttribute('data-open-addon-drawer') });
     return;
   }
 
@@ -3943,52 +4156,32 @@ document.addEventListener('change', async (e) => {
     return;
   }
 
-  if (e.target.id === 'ws-font') {
-    const fp = e.target.value;
-    const headFont =
-      fp === 'editorial' || fp === 'classic'
-        ? 'Georgia, "Times New Roman", serif'
-        : fp === 'modern'
-          ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
-          : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
-    const bodyFont =
-      fp === 'classic'
-        ? 'Georgia, "Times New Roman", serif'
-        : fp === 'modern'
-          ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
-          : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
-    const shell = document.getElementById('brand-preview-shell');
-    const logo = document.getElementById('brand-preview-logo');
-    const heading = document.getElementById('brand-preview-heading');
-    if (shell) shell.style.fontFamily = bodyFont;
-    if (logo) logo.style.fontFamily = headFont;
-    if (heading) heading.style.fontFamily = headFont;
-    return;
-  }
-
-  if (e.target.id === 'ws-radius') {
-    const rp = e.target.value;
-    const cardR = rp === 'sharp' ? '4px' : '14px';
-    const inputR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '8px';
-    const btnR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '999px';
-    const card = document.getElementById('brand-preview-card');
-    const btn = document.getElementById('brand-preview-btn');
-    if (card) card.style.borderRadius = cardR;
-    if (btn) btn.style.borderRadius = btnR;
-    document.querySelectorAll('.brand-preview-input').forEach((el) => {
-      el.style.borderRadius = inputR;
-    });
-    return;
-  }
-
-  if (e.target.id === 'ws-remove-branding') {
-    const foot = document.getElementById('brand-preview-footer');
-    if (foot) foot.style.display = e.target.checked ? 'none' : 'block';
+  if (
+    [
+      'ws-font',
+      'ws-heading-weight',
+      'ws-type-scale',
+      'ws-input-style',
+      'ws-field-radius',
+      'ws-field-density',
+      'ws-button-shape',
+      'ws-button-style',
+      'ws-button-width',
+      'ws-remove-branding',
+    ].includes(e.target.id)
+  ) {
+    syncBrandPreviewFromDom();
     return;
   }
 
   if (e.target.matches('[data-addons-hub-mode]')) {
     state.addonsHubMode = e.target.value;
+    render();
+    return;
+  }
+
+  if (e.target.matches('[data-addons-hub-pos]')) {
+    state.addonsHubPos = e.target.value;
     render();
     return;
   }
@@ -4106,18 +4299,27 @@ document.addEventListener('input', (e) => {
     return;
   }
 
+  if (e.target.id === 'addons-hub-label') {
+    state.addonsHubLabel = e.target.value;
+    const pos = e.target.selectionStart || e.target.value.length;
+    renderDrawer();
+    const nextEl = document.getElementById('addons-hub-label');
+    if (nextEl) {
+      nextEl.focus();
+      try {
+        nextEl.setSelectionRange(pos, pos);
+      } catch {}
+    }
+    return;
+  }
+
   if (e.target.id === 'ws-accent' && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
-    const hex = e.target.value.trim();
-    const head = document.getElementById('brand-preview-head');
-    const btn = document.getElementById('brand-preview-btn');
-    if (head) head.style.background = hex;
-    if (btn) btn.style.background = hex;
+    syncBrandPreviewFromDom();
     return;
   }
 
   if (e.target.id === 'ws-bg' && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
-    const stage = document.getElementById('brand-preview-stage');
-    if (stage) stage.style.background = e.target.value.trim();
+    syncBrandPreviewFromDom();
     return;
   }
 
@@ -4136,17 +4338,94 @@ document.addEventListener('input', (e) => {
   }
 
   if (e.target.id === 'ws-brand' || e.target.id === 'ws-logo-url') {
-    const slot = document.getElementById('brand-preview-logo');
-    if (!slot) return;
-    const logoUrl = String(document.getElementById('ws-logo-url')?.value || '').trim();
-    const brandName = String(document.getElementById('ws-brand')?.value || 'AskForms').trim() || 'AskForms';
-    if (logoUrl) {
-      slot.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />`;
-    } else {
-      slot.textContent = brandName;
-    }
+    syncBrandPreviewFromDom();
   }
 });
+
+function syncBrandPreviewFromDom() {
+  const accent = String(document.getElementById('ws-accent')?.value || state.workspace?.accent_color || '#14383e').trim();
+  const bg = String(document.getElementById('ws-bg')?.value || state.workspace?.bg_color || '#eef4f6').trim();
+  const fp = document.getElementById('ws-font')?.value || 'minimal';
+  const hw = document.getElementById('ws-heading-weight')?.value || '700';
+  const ts = document.getElementById('ws-type-scale')?.value || 'standard';
+  const iStyle = document.getElementById('ws-input-style')?.value || 'outlined';
+  const fRad = document.getElementById('ws-field-radius')?.value || 'soft';
+  const fDen = document.getElementById('ws-field-density')?.value || 'standard';
+  const bShape = document.getElementById('ws-button-shape')?.value || 'pill';
+  const bStyle = document.getElementById('ws-button-style')?.value || 'solid';
+  const bWidth = document.getElementById('ws-button-width')?.value || 'full';
+  const removeBranding = Boolean(document.getElementById('ws-remove-branding')?.checked);
+  const logoUrl = String(document.getElementById('ws-logo-url')?.value || '').trim();
+  const brandName = String(document.getElementById('ws-brand')?.value || 'AskForms').trim() || 'AskForms';
+
+  const headFont =
+    fp === 'editorial' || fp === 'classic'
+      ? 'Georgia, "Times New Roman", serif'
+      : fp === 'technical'
+        ? '"JetBrains Mono", ui-monospace, monospace'
+        : fp === 'geometric'
+          ? '"DM Sans", Inter, -apple-system, sans-serif'
+          : fp === 'modern'
+            ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+            : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+  const bodyFont =
+    fp === 'classic'
+      ? 'Georgia, "Times New Roman", serif'
+      : fp === 'geometric'
+        ? '"DM Sans", Inter, -apple-system, sans-serif'
+        : fp === 'modern'
+          ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+          : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+
+  const shell = document.getElementById('brand-preview-shell');
+  const head = document.getElementById('brand-preview-head');
+  const stage = document.getElementById('brand-preview-stage');
+  const logo = document.getElementById('brand-preview-logo');
+  const heading = document.getElementById('brand-preview-heading');
+  const btn = document.getElementById('brand-preview-btn');
+  const foot = document.getElementById('brand-preview-footer');
+
+  if (shell) shell.style.fontFamily = bodyFont;
+  if (head) head.style.background = accent;
+  if (stage) stage.style.background = bg;
+  if (logo) {
+    logo.style.fontFamily = headFont;
+    logo.style.fontWeight = hw;
+    if (logoUrl) {
+      logo.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />`;
+    } else {
+      logo.textContent = brandName;
+    }
+  }
+  if (heading) {
+    heading.style.fontFamily = headFont;
+    heading.style.fontWeight = hw;
+    heading.style.fontSize = ts === 'compact' ? '15px' : ts === 'comfortable' ? '19px' : '17px';
+  }
+  const inputHeight = fDen === 'compact' ? '30px' : fDen === 'spacious' ? '40px' : '34px';
+  const inputR = iStyle === 'underline' ? '0px' : fRad === 'sharp' ? '4px' : fRad === 'rounded' ? '12px' : '8px';
+  const inputBg = iStyle === 'filled' ? '#f1f5f7' : iStyle === 'underline' ? 'transparent' : '#ffffff';
+  document.querySelectorAll('.brand-preview-input').forEach((el) => {
+    el.style.height = inputHeight;
+    el.style.borderRadius = inputR;
+    el.style.background = inputBg;
+    if (iStyle === 'underline') {
+      el.style.border = '0';
+      el.style.borderBottom = '1.5px solid var(--border)';
+    } else {
+      el.style.border = '1px solid var(--border)';
+    }
+  });
+  if (btn) {
+    btn.style.borderRadius = bShape === 'sharp' ? '4px' : bShape === 'rounded' ? '10px' : '999px';
+    btn.style.background = bStyle === 'outline' ? 'transparent' : bStyle === 'soft' ? `${accent}1f` : accent;
+    btn.style.color = bStyle === 'solid' ? '#ffffff' : accent;
+    btn.style.border = bStyle === 'outline' ? `1.5px solid ${accent}` : '0';
+    btn.style.width = bWidth === 'auto' ? 'fit-content' : '100%';
+    btn.style.padding = bWidth === 'auto' ? '0 22px' : '0';
+  }
+  if (foot) foot.style.display = removeBranding ? 'none' : 'block';
+}
 
 document.addEventListener('focusin', (e) => {
   if (e.target.id === 'global-search-input') {
@@ -4521,7 +4800,15 @@ document.addEventListener('submit', async (e) => {
       accent_color: String(fd.get('accent_color') || '#14383e').trim(),
       bg_color: String(fd.get('bg_color') || '#eef4f6').trim(),
       font_preset: String(fd.get('font_preset') || 'minimal'),
-      radius_preset: String(fd.get('radius_preset') || 'balanced'),
+      heading_weight: String(fd.get('heading_weight') || '700'),
+      type_scale: String(fd.get('type_scale') || 'standard'),
+      input_style: String(fd.get('input_style') || 'outlined'),
+      field_radius: String(fd.get('field_radius') || 'soft'),
+      field_density: String(fd.get('field_density') || 'standard'),
+      button_shape: String(fd.get('button_shape') || 'pill'),
+      button_style: String(fd.get('button_style') || 'solid'),
+      button_width: String(fd.get('button_width') || 'full'),
+      radius_preset: String(fd.get('button_shape') || 'pill') === 'sharp' ? 'sharp' : String(fd.get('button_shape') || 'pill') === 'rounded' ? 'soft' : 'balanced',
       thanks_heading: String(fd.get('thanks_heading') || 'Submission received').trim(),
       email_footer: String(fd.get('email_footer') || '').trim(),
       thanks_body: String(fd.get('thanks_body') || '').trim(),
