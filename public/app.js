@@ -2700,7 +2700,7 @@ function renderDrawer() {
   }
 
   els.drawer.innerHTML = html;
-  els.drawer.classList.toggle('drawer-upgrade', d.kind === 'upgrade');
+  els.drawer.classList.toggle('drawer-upgrade', d.kind === 'upgrade' || d.kind === 'profile');
   els.drawer.classList.toggle('drawer-upgrade-checkout', d.kind === 'upgrade' && d.step === 'checkout');
   els.drawerBackdrop.classList.remove('hidden');
   els.drawer.classList.remove('hidden');

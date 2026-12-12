@@ -2567,13 +2567,47 @@ export async function onRequest(context) {
     if (!stripeKey) {
       return jsonResp(400, { error: 'Stripe billing portal is not configured yet.' });
     }
-    const sub = await db
-      .prepare('SELECT stripe_customer_id FROM subscriptions WHERE account_id = ? LIMIT 1')
-      .bind(edgeSession.accountId)
-      .first();
-    const customerId = String(sub?.stripe_customer_id || '').trim();
+    const [sub, acc] = await Promise.all([
+      db.prepare('SELECT stripe_customer_id FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first(),
+      db.prepare('SELECT email, org_name FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first(),
+    ]);
+    let customerId = String(sub?.stripe_customer_id || '').trim();
     if (!customerId) {
-      return jsonResp(400, { error: 'No Stripe billing profile is linked to this account yet.' });
+      const email = String(acc?.email || edgeSession.email || '').trim().toLowerCase();
+      if (!email) {
+        return jsonResp(400, { error: 'Account email is required to link Stripe billing.' });
+      }
+      // Look up existing Stripe customer by email first, otherwise create one
+      const searchRes = await fetch(`https://api.stripe.com/v1/customers?email=${encodeURIComponent(email)}&limit=1`, {
+        headers: { Authorization: `Bearer ${stripeKey}` },
+      });
+      const searchJson = await searchRes.json().catch(() => ({}));
+      if (searchRes.ok && Array.isArray(searchJson?.data) && searchJson.data[0]?.id) {
+        customerId = String(searchJson.data[0].id);
+      } else {
+        const custParams = new URLSearchParams();
+        custParams.set('email', email);
+        if (acc?.org_name) custParams.set('name', String(acc.org_name).slice(0, 120));
+        custParams.set('metadata[account_id]', edgeSession.accountId);
+        const createRes = await fetch('https://api.stripe.com/v1/customers', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeKey}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: custParams.toString(),
+        });
+        const created = await createRes.json().catch(() => ({}));
+        if (!createRes.ok || !created?.id) {
+          return jsonResp(502, { error: created?.error?.message || 'Unable to create Stripe billing profile.' });
+        }
+        customerId = String(created.id);
+      }
+      await db
+        .prepare(`UPDATE subscriptions SET stripe_customer_id = ?, updated_at = datetime('now') WHERE account_id = ?`)
+        .bind(customerId, edgeSession.accountId)
+        .run()
+        .catch(() => {});
     }
     const params = new URLSearchParams();
     params.set('customer', customerId);
