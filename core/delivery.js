@@ -109,7 +109,7 @@ export async function createStripeCheckoutSession({
 
     params.set('mode', 'subscription');
     if (useEmbedded) {
-      params.set('ui_mode', 'embedded');
+      params.set('ui_mode', 'embedded_page');
       params.set('return_url', `${baseUrl}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
     } else {
       params.set('success_url', `${baseUrl}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
