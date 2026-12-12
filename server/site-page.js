@@ -18,22 +18,13 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   const unlimitedAnnual = Number(workspace.unlimited_annual_aud || envObj.HOSTED_UNLIMITED_ANNUAL_AUD || 399);
   const templates = Object.values(SHOWCASE_TEMPLATES);
 
-  const templateCardsHtml = templates
+  const templateRowsHtml = templates
     .map(
-      (tpl, idx) => `
-        <button type="button" class="tpl-card sheen-card" data-launch-tpl="${escapeHtml(tpl.id)}" data-launch-title="${escapeHtml(tpl.name)}">
-          <div class="tpl-card-top">
-            <span class="tpl-idx">0${idx + 1}</span>
-            <span class="tpl-cat">${escapeHtml(tpl.category)}</span>
-          </div>
-          <div class="tpl-card-mid">
-            <h3 class="tpl-title">${escapeHtml(tpl.name)}</h3>
-            <p class="tpl-desc">${escapeHtml(tpl.tagline)}</p>
-          </div>
-          <div class="tpl-card-foot">
-            <span>Launch live preview</span>
-            <span class="tpl-arrow" aria-hidden="true">&#8594;</span>
-          </div>
+      (tpl) => `
+        <button type="button" class="tpl-index-row" data-launch-tpl="${escapeHtml(tpl.id)}" data-launch-title="${escapeHtml(tpl.name)}">
+          <span class="tpl-index-name">${escapeHtml(tpl.name)}</span>
+          <span class="tpl-index-desc">${escapeHtml(tpl.tagline)}</span>
+          <span class="tpl-index-cta">Open preview <span class="tpl-arrow" aria-hidden="true">&#8594;</span></span>
         </button>
       `
     )
@@ -90,7 +81,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       FLOATING SCROLL HEADER
+       FLOATING SCROLL HEADER (SUBTLE FROSTED TRANSPARENCY ON SCROLL)
        ============================================================ */
     .float-nav-wrap {
       position: fixed;
@@ -114,20 +105,22 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      background: rgba(255, 255, 255, 0.9);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(20, 56, 62, 0.12);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(20, 56, 62, 0.1);
       border-radius: 14px;
-      box-shadow: 0 10px 30px -16px rgba(12, 38, 43, 0.22);
+      box-shadow: 0 8px 24px -16px rgba(12, 38, 43, 0.16);
       overflow: hidden;
-      transition: max-width 240ms var(--spring), background-color 180ms ease, box-shadow 200ms ease, border-color 180ms ease;
+      transition: max-width 260ms var(--spring), background-color 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
     }
     .float-nav.is-scrolled {
       max-width: 960px;
-      background: rgba(255, 255, 255, 0.96);
-      border-color: rgba(20, 56, 62, 0.18);
-      box-shadow: 0 18px 40px -18px rgba(12, 38, 43, 0.32);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-color: rgba(20, 56, 62, 0.14);
+      box-shadow: 0 18px 40px -20px rgba(12, 38, 43, 0.28);
     }
     .scroll-progress-line {
       position: absolute;
@@ -239,27 +232,29 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .af-btn-outline:hover { background: #edf4f6; border-color: var(--petrol); }
 
     /* ============================================================
-       HERO: EDITORIAL DISPLAY + INTERACTIVE EDGE PIPELINE + STUDIO STAGE
+       HERO: BREATHING EDITORIAL CANVAS + COMPACT INTERACTIVE PREVIEW
        ============================================================ */
     .hero-sec {
-      padding: 116px 0 48px;
+      padding: 132px 0 84px;
       position: relative;
       background:
-        radial-gradient(circle at 1px 1px, rgba(20, 56, 62, 0.08) 1px, transparent 0);
+        radial-gradient(circle at 1px 1px, rgba(20, 56, 62, 0.075) 1px, transparent 0);
       background-size: 28px 28px;
     }
-    .hero-top {
+    .hero-layout {
       display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
-      gap: 36px;
-      align-items: end;
-      margin-bottom: 36px;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 460px);
+      gap: 56px;
+      align-items: center;
+    }
+    .hero-copy-col {
+      min-width: 0;
     }
     .hero-h1 {
-      margin: 0;
-      font-size: clamp(44px, 6.2vw, 82px);
+      margin: 0 0 22px;
+      font-size: clamp(44px, 5.8vw, 76px);
       font-weight: 700;
-      line-height: 0.96;
+      line-height: 0.98;
       color: var(--petrol);
     }
     .hero-line {
@@ -270,7 +265,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       display: inline-block;
       animation: heroUnmask 360ms var(--spring) both;
     }
-    .hero-line:nth-child(2) > span { animation-delay: 70ms; }
+    .hero-line:nth-child(2) > span { animation-delay: 75ms; }
     .hero-serif {
       font-family: var(--font-serif);
       font-style: italic;
@@ -283,187 +278,137 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       from { transform: translate3d(0, 105%, 0); opacity: 0; }
       to { transform: translate3d(0, 0, 0); opacity: 1; }
     }
-
-    .hero-right-copy {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-      padding-bottom: 6px;
-    }
     .hero-lead {
-      margin: 0;
-      font-size: 16px;
+      margin: 0 0 30px;
+      font-size: 16.5px;
       line-height: 1.6;
       color: var(--ink-muted);
-      max-width: 40ch;
+      max-width: 44ch;
     }
     .hero-ctas {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
+      margin-bottom: 30px;
     }
-
-    /* Interactive Zero-Trace Edge Pipeline */
-    .pipeline-bar {
-      background: #ffffff;
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 18px 20px;
-      margin-bottom: 24px;
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 18px;
-      box-shadow: 0 12px 28px -22px rgba(20, 56, 62, 0.25);
-    }
-    .pipe-nodes {
-      display: grid;
-      grid-template-columns: auto 1fr auto 1fr auto;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-    .pipe-node {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 13px;
-      border-radius: 10px;
-      background: var(--bg);
-      border: 1px solid var(--line);
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--petrol);
-      white-space: nowrap;
-      transition: border-color 150ms ease, background-color 150ms ease;
-    }
-    .pipe-node.is-edge {
-      background: var(--petrol);
-      color: #ffffff;
-      border-color: var(--petrol);
-    }
-    .pipe-node.is-lit {
-      border-color: var(--teal);
-      background: var(--teal-wash);
-      color: var(--petrol);
-    }
-    .pipe-node.is-edge.is-lit {
-      background: var(--teal-ink);
-      color: #ffffff;
-    }
-    .pipe-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--teal);
-    }
-    .pipe-node.is-edge .pipe-dot { background: var(--mint); }
-    .pipe-wire {
-      position: relative;
-      height: 2px;
-      background: var(--line);
-      border-radius: 2px;
-      overflow: hidden;
-      min-width: 28px;
-    }
-    .pipe-packet {
-      position: absolute;
-      top: -2px;
-      left: -24px;
-      width: 24px;
-      height: 6px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, transparent, var(--teal), var(--mint));
-      opacity: 0;
-    }
-    .pipe-wire.is-firing .pipe-packet {
-      animation: packetZip 520ms var(--spring) forwards;
-    }
-    @keyframes packetZip {
-      0% { transform: translate3d(0, 0, 0); opacity: 1; }
-      100% { transform: translate3d(260px, 0, 0); opacity: 0; }
-    }
-    .pipe-status {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--teal-ink);
-      white-space: nowrap;
-    }
-    .pipe-fire-btn {
-      height: 36px;
-      padding: 0 13px;
-      border-radius: 8px;
-      border: 1px solid var(--line-strong);
-      background: #ffffff;
-      color: var(--petrol);
-      font-family: var(--font-mono);
-      font-size: 12px;
+    .hero-modes-label {
+      font-size: 12.5px;
       font-weight: 500;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: border-color 140ms ease, background-color 140ms ease;
-    }
-    .pipe-fire-btn:hover {
-      border-color: var(--teal);
-      background: var(--teal-wash);
+      color: var(--ink-muted);
+      margin-bottom: 10px;
     }
 
-    /* Dramatic Deep Petrol Live Studio Stage */
-    .stage-shell {
+    /* Compact Realistic Interactive Form Preview Card */
+    .preview-dock {
+      width: 100%;
+      max-width: 460px;
+      margin-left: auto;
       background: var(--petrol-deep);
-      border-radius: 22px;
-      padding: 18px;
+      border-radius: 20px;
+      padding: 12px;
       border: 1px solid rgba(79, 209, 197, 0.22);
-      box-shadow: 0 34px 70px -32px rgba(12, 38, 43, 0.55);
-      position: relative;
-      overflow: hidden;
+      box-shadow: 0 30px 60px -30px rgba(12, 38, 43, 0.52);
     }
-    .stage-chrome {
+    .preview-dock-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding: 4px 6px 16px;
-      color: #ffffff;
-    }
-    .stage-dots-url {
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
+      gap: 10px;
+      padding: 2px 6px 10px;
     }
     .win-dots {
       display: inline-flex;
-      gap: 6px;
+      gap: 5px;
     }
     .win-dots span {
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.24);
     }
-    .stage-domain-pill {
+    .dock-url {
       font-family: var(--font-mono);
-      font-size: 12px;
-      color: rgba(240, 253, 250, 0.85);
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      padding: 5px 12px;
-      border-radius: 8px;
-    }
-    .stage-frame-box {
-      background: #ffffff;
-      border-radius: 14px;
+      font-size: 11.5px;
+      color: rgba(240, 253, 250, 0.8);
+      white-space: nowrap;
       overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dock-frame-wrap {
+      background: #ffffff;
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      min-height: 410px;
+      display: flex;
+      flex-direction: column;
+    }
+    .dock-poster {
+      flex: 1;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      background: #ffffff;
+    }
+    .dock-poster.is-hidden { display: none; }
+    .poster-skel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .poster-head {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--petrol);
+      margin: 0;
+    }
+    .poster-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin: 4px 0 0;
+    }
+    .poster-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .poster-lbl {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--petrol);
+    }
+    .poster-inp {
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .poster-foot {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
     .hero-iframe {
       width: 100%;
-      height: 450px;
+      height: 430px;
       border: 0;
-      display: block;
+      display: none;
       background: #ffffff;
     }
+    .hero-iframe.is-live { display: block; }
 
     /* 60fps Sliding Segmented Controls (Spring Thumb) */
     .slide-seg {
@@ -475,10 +420,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       background: #e7f0f3;
       border: 1px solid var(--line);
     }
-    .slide-seg.is-dark {
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.14);
-    }
     .slide-seg-thumb {
       position: absolute;
       top: 4px;
@@ -489,9 +430,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       transition: transform 220ms var(--spring), width 220ms var(--spring);
       pointer-events: none;
       z-index: 1;
-    }
-    .slide-seg.is-dark .slide-seg-thumb {
-      background: var(--mint);
     }
     .slide-seg-btn {
       position: relative;
@@ -509,11 +447,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       transition: color 160ms ease;
     }
     .slide-seg-btn.active { color: #ffffff; }
-    .slide-seg.is-dark .slide-seg-btn { color: rgba(240, 253, 250, 0.78); }
-    .slide-seg.is-dark .slide-seg-btn.active { color: var(--petrol-deep); }
 
     /* ============================================================
-       KINETIC CAPABILITY TICKER
+       KINETIC CAPABILITY TICKER (SLOWS SMOOTHLY ON HOVER)
        ============================================================ */
     .ticker-band {
       background: var(--petrol);
@@ -521,7 +457,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-top: 1px solid rgba(79, 209, 197, 0.18);
       border-bottom: 1px solid rgba(79, 209, 197, 0.18);
       overflow: hidden;
-      padding: 14px 0;
+      padding: 15px 0;
     }
     .ticker-track {
       display: flex;
@@ -529,10 +465,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       gap: 32px;
       animation: tickerSlide 28s linear infinite;
       will-change: transform;
-    }
-    .ticker-band:hover .ticker-track,
-    .ticker-band:focus-within .ticker-track {
-      animation-play-state: paused;
     }
     .ticker-item {
       display: inline-flex;
@@ -554,7 +486,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       ASYMMETRIC 12-COL INTERACTIVE BENTO ARCHITECTURE
+       CLEANED-UP ASYMMETRIC BENTO (CONCISE, ZERO NOISE)
        ============================================================ */
     .sec-band {
       padding: 76px 0;
@@ -581,12 +513,11 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
     .sec-sub {
       margin: 8px 0 0;
-      font-size: 15.5px;
+      font-size: 15px;
       color: var(--ink-muted);
-      max-width: 50ch;
+      max-width: 48ch;
     }
 
-    /* Pointer-Follow Subtle Sheen */
     .sheen-card {
       position: relative;
       overflow: hidden;
@@ -597,7 +528,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       inset: 0;
       pointer-events: none;
       opacity: 0;
-      background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(13, 148, 136, 0.11), transparent 65%);
+      background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 50%), rgba(13, 148, 136, 0.1), transparent 65%);
       transition: opacity 180ms ease;
     }
     .sheen-card:hover::after { opacity: 1; }
@@ -615,12 +546,12 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 22px;
+      gap: 20px;
       transition: border-color 150ms ease, box-shadow 150ms ease;
     }
     .bento-card:hover {
       border-color: var(--line-strong);
-      box-shadow: 0 18px 36px -28px rgba(20, 56, 62, 0.25);
+      box-shadow: 0 18px 36px -28px rgba(20, 56, 62, 0.22);
     }
     .bento-7 { grid-column: span 7; }
     .bento-5 { grid-column: span 5; }
@@ -635,76 +566,50 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-color: #c5e6e1;
     }
     .bento-title {
-      margin: 0 0 8px;
-      font-size: 22px;
+      margin: 0 0 6px;
+      font-size: 21px;
       font-weight: 700;
       color: var(--petrol);
     }
     .bento-dark .bento-title { color: #ffffff; }
     .bento-copy {
       margin: 0;
-      font-size: 14.5px;
+      font-size: 14px;
       line-height: 1.55;
       color: var(--ink-muted);
-      max-width: 46ch;
+      max-width: 42ch;
     }
     .bento-dark .bento-copy { color: rgba(240, 253, 250, 0.8); }
 
-    /* Bento 1: Live Pass-Through Edge Log */
-    .edge-log {
-      background: rgba(8, 26, 30, 0.72);
-      border: 1px solid rgba(79, 209, 197, 0.2);
-      border-radius: 12px;
-      padding: 14px 16px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      line-height: 1.75;
-      color: rgba(240, 253, 250, 0.86);
-    }
-    .edge-log-row {
+    .edge-stat-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 2px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      gap: 14px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: rgba(8, 26, 30, 0.65);
+      border: 1px solid rgba(79, 209, 197, 0.2);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: rgba(240, 253, 250, 0.9);
     }
-    .edge-log-row:last-child { border-bottom: 0; }
-    .log-ok { color: var(--mint); font-weight: 600; }
-    .log-zero { color: #99f6e4; }
+    .edge-stat-ok { color: var(--mint); font-weight: 600; }
 
-    /* Bento 2: Interactive Domain/Badge Switcher */
     .domain-demo-box {
       background: var(--bg);
       border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .domain-demo-bar {
+      padding: 14px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
+    }
+    .domain-demo-url {
       font-family: var(--font-mono);
       font-size: 12.5px;
       color: var(--petrol);
-    }
-    .domain-lock {
-      color: var(--teal-ink);
-      font-weight: 600;
-    }
-    .domain-toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--line);
-      font-size: 12.5px;
-      color: var(--ink-muted);
     }
     .mini-switch {
       height: 30px;
@@ -717,6 +622,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
     .mini-switch.is-on {
       background: var(--petrol);
@@ -724,7 +630,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: #ffffff;
     }
 
-    /* Bento 3: Field Chips */
     .field-chip-cloud {
       display: flex;
       flex-wrap: wrap;
@@ -740,28 +645,19 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
     }
 
-    /* Bento 4: Destinations Strip */
-    .dest-pills {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+    .dest-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
-    .dest-pill {
-      padding: 12px 14px;
-      border-radius: 10px;
+    .dest-tag {
+      padding: 8px 13px;
+      border-radius: 9px;
       background: var(--bg);
       border: 1px solid var(--line);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       font-size: 13px;
       font-weight: 600;
       color: var(--petrol);
-    }
-    .dest-pill span:last-child {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--teal-ink);
     }
 
     /* ============================================================
@@ -787,9 +683,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-size: 13.5px;
       color: var(--ink);
     }
-    .compare-table tbody {
-      transition: opacity 140ms ease;
-    }
+    .compare-table tbody { transition: opacity 140ms ease; }
     .compare-table tbody.is-swapping { opacity: 0.35; }
     .compare-table tbody tr:last-child td { border-bottom: 0; }
     .compare-table th {
@@ -811,8 +705,55 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       3-TIER PRICING (DEEP PETROL CENTERPIECE + MAGIC LINK FREE)
+       ELEVATED EDITORIAL MONTHLY / YEARLY TOGGLE + 3-TIER PRICING
        ============================================================ */
+    .billing-switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .billing-lbl {
+      border: 0;
+      background: transparent;
+      padding: 4px 0;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: color 160ms ease;
+    }
+    .billing-lbl.active {
+      color: var(--petrol);
+    }
+    .billing-track {
+      position: relative;
+      width: 56px;
+      height: 30px;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid rgba(20, 56, 62, 0.22);
+      background: var(--petrol);
+      cursor: pointer;
+      transition: background-color 200ms ease, border-color 200ms ease;
+    }
+    .billing-track:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .billing-knob {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 2px 6px rgba(12, 38, 43, 0.28);
+      transition: transform 240ms var(--spring);
+    }
+    .billing-track[aria-checked="true"] .billing-knob {
+      transform: translate3d(26px, 0, 0);
+    }
+
     .pricing-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -939,11 +880,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-color: var(--teal);
       box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
     }
-    .tier-hint {
-      font-size: 12px;
-      color: var(--ink-muted);
-      line-height: 1.45;
-    }
     .tier-err {
       display: none;
       font-size: 12.5px;
@@ -961,80 +897,66 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
       line-height: 1.45;
     }
-
-    /* ============================================================
-       TEMPLATES DECK
-       ============================================================ */
-    .tpl-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-    }
-    .tpl-card {
-      text-align: left;
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 18px;
-      cursor: pointer;
-      font-family: inherit;
-      transition: border-color 150ms ease, box-shadow 150ms ease;
-    }
-    .tpl-card:hover {
-      border-color: var(--petrol);
-      box-shadow: 0 16px 32px -24px rgba(20, 56, 62, 0.28);
-    }
-    .tpl-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-    }
-    .tpl-idx {
-      font-family: var(--font-mono);
-      font-size: 12px;
+    .pricing-footnote {
+      margin: 18px 0 0;
+      font-size: 13px;
       color: var(--ink-muted);
     }
-    .tpl-cat {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--teal-ink);
-      background: var(--teal-wash);
-      padding: 3px 8px;
-      border-radius: 6px;
+
+    /* ============================================================
+       UNIQUE EDITORIAL TEMPLATE INDEX (ZERO NUMBERS, ZERO EYEBROWS)
+       ============================================================ */
+    .tpl-index {
+      border-top: 1px solid var(--line);
     }
-    .tpl-title {
-      margin: 0 0 6px;
-      font-size: 18px;
+    .tpl-index-row {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      padding: 22px 14px;
+      display: grid;
+      grid-template-columns: minmax(180px, 0.9fr) minmax(0, 1.5fr) auto;
+      align-items: center;
+      gap: 20px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 150ms ease, padding-left 180ms var(--spring);
+    }
+    .tpl-index-row:hover {
+      background: var(--teal-wash);
+      padding-left: 22px;
+    }
+    .tpl-index-row:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: -2px;
+    }
+    .tpl-index-name {
+      font-family: var(--font-display);
+      font-size: 20px;
       font-weight: 700;
+      letter-spacing: -0.025em;
       color: var(--petrol);
     }
-    .tpl-desc {
-      margin: 0;
-      font-size: 13.5px;
+    .tpl-index-desc {
+      font-size: 14px;
       color: var(--ink-muted);
       line-height: 1.5;
     }
-    .tpl-card-foot {
-      display: flex;
+    .tpl-index-cta {
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      padding-top: 12px;
-      border-top: 1px solid var(--line);
-      font-size: 13px;
+      gap: 6px;
+      font-size: 13.5px;
       font-weight: 600;
-      color: var(--petrol);
+      color: var(--teal-ink);
+      white-space: nowrap;
     }
     .tpl-arrow {
       transition: transform 150ms var(--spring);
     }
-    .tpl-card:hover .tpl-arrow {
+    .tpl-index-row:hover .tpl-arrow {
       transform: translate3d(4px, 0, 0);
     }
 
@@ -1061,21 +983,19 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     @media (max-width: 1040px) {
-      .hero-top { grid-template-columns: 1fr; gap: 22px; }
-      .pipeline-bar { grid-template-columns: 1fr; }
+      .hero-layout { grid-template-columns: 1fr; gap: 36px; }
+      .preview-dock { margin-left: 0; max-width: 520px; }
       .bento-7, .bento-5 { grid-column: span 12; }
-      .pricing-grid, .tpl-grid { grid-template-columns: 1fr; }
+      .pricing-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 820px) {
       .fn-links { display: none; }
-      .pipe-nodes { grid-template-columns: 1fr; gap: 8px; }
-      .pipe-wire { display: none; }
-      .dest-pills { grid-template-columns: 1fr; }
+      .tpl-index-row { grid-template-columns: 1fr; gap: 8px; padding: 18px 8px; }
+      .tpl-index-row:hover { padding-left: 12px; }
     }
     @media (max-width: 560px) {
       .fn-ghost { display: none; }
-      .hero-sec { padding-top: 96px; }
-      .stage-shell { padding: 12px; border-radius: 16px; }
+      .hero-sec { padding: 102px 0 56px; }
       .sec-band { padding: 52px 0; }
     }
   </style>
@@ -1106,15 +1026,15 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   </div>
 
   <main>
-    <!-- Hero -->
+    <!-- Editorial Hero + Compact Interactive Form Dock -->
     <section class="hero-sec">
       <div class="af-wrap">
-        <div class="hero-top">
-          <h1 class="hero-h1">
-            <span class="hero-line"><span>Forms that <em class="hero-serif">never</em></span></span>
-            <span class="hero-line"><span>keep your data.</span></span>
-          </h1>
-          <div class="hero-right-copy">
+        <div class="hero-layout">
+          <div class="hero-copy-col">
+            <h1 class="hero-h1">
+              <span class="hero-line"><span>Forms that <em class="hero-serif">never</em></span></span>
+              <span class="hero-line"><span>keep your data.</span></span>
+            </h1>
             <p class="hero-lead">
               Zero-retention edge forms on your own domain. Validate at Cloudflare speed and dispatch straight to email PDFs, Sheets, or signed webhooks.
             </p>
@@ -1122,46 +1042,56 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
               <a class="af-btn af-btn-primary" href="#pricing">Start free</a>
               <a class="af-btn af-btn-outline" href="/app?demo=1">Open demo studio</a>
             </div>
-          </div>
-        </div>
-
-        <!-- Interactive Zero-Trace Edge Pipeline -->
-        <div class="pipeline-bar" aria-label="Zero-trace edge pipeline">
-          <div class="pipe-nodes">
-            <span class="pipe-node" id="pn-1"><span class="pipe-dot"></span>Your Form</span>
-            <span class="pipe-wire" id="pw-1"><span class="pipe-packet"></span></span>
-            <span class="pipe-node is-edge" id="pn-2"><span class="pipe-dot"></span>Edge Validate</span>
-            <span class="pipe-wire" id="pw-2"><span class="pipe-packet"></span></span>
-            <span class="pipe-node" id="pn-3"><span class="pipe-dot"></span>Email · Webhook · Sheets</span>
-          </div>
-          <span class="pipe-status" id="pipe-status">0 bytes stored · ready</span>
-          <button type="button" class="pipe-fire-btn" id="pipe-fire-btn">Fire test packet</button>
-        </div>
-
-        <!-- Full-Width Deep Petrol Live Studio Stage -->
-        <div class="stage-shell" aria-label="Interactive Live Form Stage">
-          <div class="stage-chrome">
-            <div class="stage-dots-url">
-              <div class="win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <span class="stage-domain-pill" id="stage-domain-pill">https://forms.yourcompany.com/quote</span>
-            </div>
-            <div class="slide-seg is-dark" data-slide-seg="hero" role="group" aria-label="Switch live form mode">
+            <div class="hero-modes-label">Preview a live form format</div>
+            <div class="slide-seg" data-slide-seg="hero" role="group" aria-label="Preview form format">
               <div class="slide-seg-thumb" aria-hidden="true"></div>
               <button type="button" class="slide-seg-btn active" data-hero-form="template-quote" data-hero-path="/quote">Classic</button>
               <button type="button" class="slide-seg-btn" data-hero-form="template-appointment" data-hero-path="/booking">Appointment</button>
               <button type="button" class="slide-seg-btn" data-hero-drawer="template-quote">Slide-Over</button>
             </div>
           </div>
-          <div class="stage-frame-box">
-            <iframe id="hero-preview-frame" class="hero-iframe" src="/embed/${escapeHtml(defaultFormId)}" title="AskForms live preview"></iframe>
+
+          <!-- Compact Realistic Embedded Form Card (Loads on demand or via switcher) -->
+          <div class="preview-dock" aria-label="Compact Live Form Preview">
+            <div class="preview-dock-bar">
+              <div class="win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="dock-url" id="stage-domain-pill">forms.yourcompany.com/quote</span>
+            </div>
+            <div class="dock-frame-wrap">
+              <div class="dock-poster" id="dock-poster">
+                <div class="poster-skel">
+                  <div>
+                    <h2 class="poster-head">Request a Quote</h2>
+                    <p class="poster-sub">Live zero-storage form on your own domain.</p>
+                  </div>
+                  <div class="poster-field">
+                    <span class="poster-lbl">Full name</span>
+                    <div class="poster-inp">Alex Taylor</div>
+                  </div>
+                  <div class="poster-field">
+                    <span class="poster-lbl">Work email</span>
+                    <div class="poster-inp">alex@yourcompany.com</div>
+                  </div>
+                  <div class="poster-field">
+                    <span class="poster-lbl">Project details</span>
+                    <div class="poster-inp" style="height:64px;align-items:flex-start;padding-top:10px;">Forward directly to email PDF + webhook...</div>
+                  </div>
+                </div>
+                <div class="poster-foot">
+                  <button type="button" class="af-btn af-btn-primary" id="activate-live-preview" style="height:38px;padding:0 16px;font-size:13px;">Try interactive form</button>
+                  <button type="button" class="af-btn af-btn-outline" data-hero-drawer="template-quote" style="height:38px;padding:0 14px;font-size:13px;">Pop-in drawer</button>
+                </div>
+              </div>
+              <iframe id="hero-preview-frame" class="hero-iframe" data-src="/embed/${escapeHtml(defaultFormId)}" title="AskForms live preview"></iframe>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Kinetic Capability Ticker -->
-    <div class="ticker-band" aria-label="Platform capabilities">
-      <div class="ticker-track">
+    <!-- Kinetic Capability Ticker (Slows smoothly on hover) -->
+    <div class="ticker-band" id="ticker-band" aria-label="Platform capabilities">
+      <div class="ticker-track" id="ticker-track">
         <span class="ticker-item">Zero Submission Storage <span class="ticker-sep"></span></span>
         <span class="ticker-item">Custom Domain SSL <span class="ticker-sep"></span></span>
         <span class="ticker-item">Pure-JS PDF Summaries <span class="ticker-sep"></span></span>
@@ -1181,75 +1111,62 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
     </div>
 
-    <!-- Asymmetric 12-Col Interactive Bento -->
+    <!-- Cleaned-up Asymmetric Bento -->
     <section id="features" class="sec-band reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
             <h2 class="sec-title">Engineered to leave zero trace.</h2>
-            <p class="sec-sub">Every feature you expect from a modern form builder, stripped of database liability and suite bloat.</p>
+            <p class="sec-sub">Modern form workflows without storing your customers' data.</p>
           </div>
         </div>
 
         <div class="bento-grid">
-          <!-- Bento 1: Pass-Through Edge Log -->
           <article class="bento-card bento-7 bento-dark">
             <div>
               <h3 class="bento-title">Pass-through edge execution</h3>
-              <p class="bento-copy">Submissions validate in memory, attach a generated PDF, sign your webhook payload, and purge immediately.</p>
+              <p class="bento-copy">Validate in memory, dispatch your PDF email and signed webhook, then purge immediately.</p>
             </div>
-            <div class="edge-log" id="edge-log-feed" aria-live="off">
-              <div class="edge-log-row"><span>POST /f/client-intake</span><span class="log-ok">200 · 18ms</span><span class="log-zero">0 KB stored</span></div>
-              <div class="edge-log-row"><span>EMAIL + PDF -> intake@clinic.com.au</span><span class="log-ok">DISPATCHED</span><span class="log-zero">purged</span></div>
-              <div class="edge-log-row"><span>WEBHOOK -> X-AskForms-Signature</span><span class="log-ok">HMAC OK</span><span class="log-zero">purged</span></div>
+            <div class="edge-stat-row">
+              <span>POST /f/intake</span>
+              <span class="edge-stat-ok">200 OK · 0 KB stored</span>
             </div>
           </article>
 
-          <!-- Bento 2: Interactive Domain & White-Label Toggle -->
           <article class="bento-card bento-5 sheen-card">
             <div>
               <h3 class="bento-title">Your domain. Zero badge.</h3>
-              <p class="bento-copy">White-label hosting and automatic SSL included on Starter, not gated behind Enterprise.</p>
+              <p class="bento-copy">White-label hosting and SSL included from Starter.</p>
             </div>
             <div class="domain-demo-box">
-              <div class="domain-demo-bar">
-                <span id="demo-domain-url">forms.yourcompany.com</span>
-                <span class="domain-lock">TLS 1.3</span>
-              </div>
-              <div class="domain-toggle-row">
-                <span id="demo-badge-preview">Footer: Clean (no branding)</span>
-                <button type="button" class="mini-switch is-on" id="demo-whitelabel-toggle">White-label</button>
-              </div>
+              <span class="domain-demo-url" id="demo-domain-url">forms.yourcompany.com</span>
+              <button type="button" class="mini-switch is-on" id="demo-whitelabel-toggle">White-label</button>
             </div>
           </article>
 
-          <!-- Bento 3: 21 Fields & Live Logic -->
           <article class="bento-card bento-5 bento-wash">
             <div>
               <h3 class="bento-title">21 fields &amp; live logic</h3>
-              <p class="bento-copy">Classic multi-page or one-question Card flow with real-time show, hide, require, and routing rules.</p>
+              <p class="bento-copy">Classic or Card layouts with show, hide, require, and routing rules.</p>
             </div>
             <div class="field-chip-cloud">
-              <span class="field-chip">Signature Pad</span>
-              <span class="field-chip">File Uploads</span>
+              <span class="field-chip">Signature</span>
+              <span class="field-chip">File Upload</span>
               <span class="field-chip">Input Masks</span>
-              <span class="field-chip">Card Flow</span>
-              <span class="field-chip">Conditional Logic</span>
               <span class="field-chip">URL Prefill</span>
             </div>
           </article>
 
-          <!-- Bento 4: Direct Destinations -->
           <article class="bento-card bento-7 sheen-card">
             <div>
               <h3 class="bento-title">Direct to your existing stack</h3>
-              <p class="bento-copy">Route every submission straight into the tools your team already runs, with 3-attempt retry reliability.</p>
+              <p class="bento-copy">Forward responses with automatic retries straight into your tools.</p>
             </div>
-            <div class="dest-pills">
-              <div class="dest-pill"><span>Resend / Postmark / SMTP</span><span>PDF + Files</span></div>
-              <div class="dest-pill"><span>Custom HMAC Webhooks</span><span>SHA-256</span></div>
-              <div class="dest-pill"><span>Google Sheets</span><span>Apps Script</span></div>
-              <div class="dest-pill"><span>Make · Zapier · n8n · Slack</span><span>JSON</span></div>
+            <div class="dest-inline">
+              <span class="dest-tag">Resend / SMTP</span>
+              <span class="dest-tag">HMAC Webhooks</span>
+              <span class="dest-tag">Google Sheets</span>
+              <span class="dest-tag">Make · Zapier · n8n</span>
             </div>
           </article>
         </div>
@@ -1348,23 +1265,25 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
     </section>
 
-    <!-- 3-Tier Pricing -->
+    <!-- 3-Tier Pricing (Unified Signup Forms + Editorial Switch) -->
     <section id="pricing" class="sec-band reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
             <h2 class="sec-title">Pricing</h2>
-            <p class="sec-sub">Start with a magic-link workspace, or upgrade when you need your own domain.</p>
+            <p class="sec-sub">Start free on askforms.app, or upgrade when you need your own domain.</p>
           </div>
-          <div class="slide-seg" data-slide-seg="billing" role="group" aria-label="Select billing cycle">
-            <div class="slide-seg-thumb" aria-hidden="true"></div>
-            <button type="button" class="slide-seg-btn active" data-billing-interval="month">Monthly</button>
-            <button type="button" class="slide-seg-btn" data-billing-interval="year">Yearly</button>
+          <div class="billing-switch-wrap" role="group" aria-label="Billing frequency">
+            <button type="button" class="billing-lbl active" data-billing-interval="month">Monthly</button>
+            <button type="button" class="billing-track" id="billing-toggle-track" role="switch" aria-checked="false" aria-label="Toggle yearly billing">
+              <span class="billing-knob" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="billing-lbl" data-billing-interval="year">Yearly</button>
           </div>
         </div>
 
         <div class="pricing-grid">
-          <!-- T0: Free (Magic Link Only) -->
+          <!-- T0: Free -->
           <article class="price-card sheen-card">
             <div>
               <div class="price-head">
@@ -1380,16 +1299,15 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
               </ul>
             </div>
             <form id="signup-free-form" class="tier-form">
-              <label for="free-email" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Work email</label>
-              <input id="free-email" name="email" type="email" placeholder="Work email address" required autocomplete="email" />
-              <button type="submit" class="af-btn af-btn-outline" style="width:100%;">Send magic link</button>
-              <div class="tier-hint">1 free account per domain. Set a password anytime inside the app.</div>
+              <input name="holder" type="text" placeholder="Organization name" required />
+              <input name="email" type="email" placeholder="Work email address" required autocomplete="email" />
+              <button type="submit" class="af-btn af-btn-outline" style="width:100%;">Start Free</button>
               <div class="tier-ok" id="free-signup-ok"></div>
               <div class="tier-err" id="free-signup-err"></div>
             </form>
           </article>
 
-          <!-- T1: Starter (Deep Petrol Centerpiece) -->
+          <!-- T1: Starter -->
           <article class="price-card is-featured">
             <div>
               <div class="price-head">
@@ -1442,19 +1360,20 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             </form>
           </article>
         </div>
+        <p class="pricing-footnote">All accounts sign in via email magic link (set a password anytime inside the app). Free tier is limited to 1 workspace per domain.</p>
       </div>
     </section>
 
-    <!-- Starter Templates -->
+    <!-- Unique Editorial Templates Directory -->
     <section id="templates" class="sec-band is-white reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
             <h2 class="sec-title">Starter templates</h2>
-            <p class="sec-sub">Click any card to open the live slide-over form drawer.</p>
+            <p class="sec-sub">Select any form to test it live in a slide-over drawer.</p>
           </div>
         </div>
-        <div class="tpl-grid">${templateCardsHtml}</div>
+        <div class="tpl-index">${templateRowsHtml}</div>
       </div>
     </section>
   </main>
@@ -1473,7 +1392,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       function updateScrollChrome() {
         ticking = false;
         var y = window.scrollY || window.pageYOffset || 0;
-        if (navEl) navEl.classList.toggle('is-scrolled', y > 32);
+        if (navEl) navEl.classList.toggle('is-scrolled', y > 28);
         if (progEl) {
           var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
           progEl.style.transform = 'scaleX(' + Math.min(1, Math.max(0, y / max)) + ')';
@@ -1487,7 +1406,21 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       }, { passive: true });
       updateScrollChrome();
 
-      // 2. Single-fire Scroll Reveals
+      // 2. Smooth Ticker Slowdown on Hover (Web Animations API playbackRate)
+      var tickerBand = document.getElementById('ticker-band');
+      var tickerTrack = document.getElementById('ticker-track');
+      if (tickerBand && tickerTrack && !prefersReduced && tickerTrack.getAnimations) {
+        function setTickerRate(rate) {
+          tickerTrack.getAnimations().forEach(function (anim) {
+            if (typeof anim.updatePlaybackRate === 'function') anim.updatePlaybackRate(rate);
+            else anim.playbackRate = rate;
+          });
+        }
+        tickerBand.addEventListener('mouseenter', function () { setTickerRate(0.22); });
+        tickerBand.addEventListener('mouseleave', function () { setTickerRate(1); });
+      }
+
+      // 3. Single-fire Scroll Reveals
       if (!prefersReduced && 'IntersectionObserver' in window) {
         document.documentElement.classList.add('js-ready');
         var io = new IntersectionObserver(function (entries) {
@@ -1501,7 +1434,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
       }
 
-      // 3. Pointer-follow Sheen on Bento & Pricing Cards (60fps)
+      // 4. Pointer-follow Sheen on Cards (60fps)
       if (!prefersReduced && window.matchMedia('(hover: hover)').matches) {
         document.querySelectorAll('.sheen-card').forEach(function (card) {
           card.addEventListener('pointermove', function (e) {
@@ -1512,7 +1445,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       }
 
-      // 4. 60fps Sliding Spring Thumb for All Segmented Controls
+      // 5. 60fps Sliding Spring Thumb for Segmented Controls
       function positionSlideSeg(seg) {
         var active = seg.querySelector('.slide-seg-btn.active');
         var thumb = seg.querySelector('.slide-seg-thumb');
@@ -1526,74 +1459,43 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       window.addEventListener('resize', syncAllSlideSegs);
       requestAnimationFrame(syncAllSlideSegs);
 
-      // 5. Interactive Zero-Trace Edge Pipeline Pulse
-      var fireBtn = document.getElementById('pipe-fire-btn');
-      var pipeStatus = document.getElementById('pipe-status');
-      var pw1 = document.getElementById('pw-1');
-      var pw2 = document.getElementById('pw-2');
-      var pn1 = document.getElementById('pn-1');
-      var pn2 = document.getElementById('pn-2');
-      var pn3 = document.getElementById('pn-3');
-      var pulseCount = 0;
+      // 6. Compact Hero Interactive Form Activation & Switcher
+      var frame = document.getElementById('hero-preview-frame');
+      var poster = document.getElementById('dock-poster');
+      var activateBtn = document.getElementById('activate-live-preview');
+      var domainPill = document.getElementById('stage-domain-pill');
+      var heroSeg = document.querySelector('[data-slide-seg="hero"]');
 
-      function firePipelinePacket() {
-        pulseCount += 1;
-        [pw1, pw2].forEach(function (w) { if (w) { w.classList.remove('is-firing'); void w.offsetWidth; } });
-        [pn1, pn2, pn3].forEach(function (n) { if (n) n.classList.remove('is-lit'); });
-        if (pn1) pn1.classList.add('is-lit');
-        if (pw1) pw1.classList.add('is-firing');
-        if (pipeStatus) pipeStatus.textContent = 'validating at edge...';
-        setTimeout(function () {
-          if (pn1) pn1.classList.remove('is-lit');
-          if (pn2) pn2.classList.add('is-lit');
-          if (pw2) pw2.classList.add('is-firing');
-        }, 220);
-        setTimeout(function () {
-          if (pn2) pn2.classList.remove('is-lit');
-          if (pn3) pn3.classList.add('is-lit');
-          var ms = 14 + (pulseCount % 7);
-          if (pipeStatus) pipeStatus.textContent = ms + 'ms · dispatched · 0 bytes stored';
-        }, 480);
-        setTimeout(function () {
-          if (pn3) pn3.classList.remove('is-lit');
-        }, 1200);
+      function loadHeroForm(formId, pathText) {
+        if (poster) poster.classList.add('is-hidden');
+        if (frame) {
+          frame.classList.add('is-live');
+          frame.src = '/embed/' + encodeURIComponent(formId);
+        }
+        if (domainPill && pathText) domainPill.textContent = 'forms.yourcompany.com' + pathText;
       }
-      if (fireBtn) fireBtn.addEventListener('click', firePipelinePacket);
-      if (!prefersReduced) setTimeout(firePipelinePacket, 900);
 
-      // 6. Interactive White-Label Toggle inside Bento 2
-      var wlBtn = document.getElementById('demo-whitelabel-toggle');
-      var wlDomain = document.getElementById('demo-domain-url');
-      var wlFoot = document.getElementById('demo-badge-preview');
-      if (wlBtn) {
-        wlBtn.addEventListener('click', function () {
-          var on = wlBtn.classList.toggle('is-on');
-          wlBtn.textContent = on ? 'White-label' : 'Free badge';
-          if (wlDomain) wlDomain.textContent = on ? 'forms.yourcompany.com' : 'askforms.app/f/intake';
-          if (wlFoot) wlFoot.textContent = on ? 'Footer: Clean (no branding)' : 'Footer: Powered by AskForms';
+      if (activateBtn) {
+        activateBtn.addEventListener('click', function () {
+          loadHeroForm('${escapeHtml(defaultFormId)}', '/quote');
         });
       }
 
-      // 7. Hero Live Form Switcher
-      var frame = document.getElementById('hero-preview-frame');
-      var domainPill = document.getElementById('stage-domain-pill');
-      var heroSeg = document.querySelector('[data-slide-seg="hero"]');
       document.querySelectorAll('[data-hero-form]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           heroSeg.querySelectorAll('.slide-seg-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
           positionSlideSeg(heroSeg);
-          if (frame) frame.src = '/embed/' + encodeURIComponent(btn.getAttribute('data-hero-form'));
-          if (domainPill) domainPill.textContent = 'https://forms.yourcompany.com' + (btn.getAttribute('data-hero-path') || '/quote');
+          loadHeroForm(btn.getAttribute('data-hero-form'), btn.getAttribute('data-hero-path') || '/quote');
         });
       });
-      var heroDrawerBtn = document.querySelector('[data-hero-drawer]');
-      if (heroDrawerBtn) {
-        heroDrawerBtn.addEventListener('click', function () {
+
+      document.querySelectorAll('[data-hero-drawer]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
           if (window.AskForms && window.AskForms.open) {
-            window.AskForms.open({ formId: heroDrawerBtn.getAttribute('data-hero-drawer'), mode: 'drawer', title: 'Live Slide-Over Form' });
+            window.AskForms.open({ formId: btn.getAttribute('data-hero-drawer'), mode: 'drawer', title: 'Live Slide-Over Form' });
           }
         });
-      }
+      });
 
       document.querySelectorAll('[data-launch-tpl]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -1606,6 +1508,17 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           }
         });
       });
+
+      // 7. Interactive White-Label Toggle inside Bento 2
+      var wlBtn = document.getElementById('demo-whitelabel-toggle');
+      var wlDomain = document.getElementById('demo-domain-url');
+      if (wlBtn) {
+        wlBtn.addEventListener('click', function () {
+          var on = wlBtn.classList.toggle('is-on');
+          wlBtn.textContent = on ? 'White-label' : 'Free badge';
+          if (wlDomain) wlDomain.textContent = on ? 'forms.yourcompany.com' : 'askforms.app/f/intake';
+        });
+      }
 
       // 8. Interactive Competitor Comparison Matrix by Tier
       var COMPARE_DATA = {
@@ -1686,16 +1599,21 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // 9. Clean Monthly / Yearly Billing Toggle (no % badges or monthly-equivalent math)
+      // 9. Editorial Tactile Monthly / Yearly Switch
       var billingInterval = 'month';
       var starterMonthly = ${starterMonthly};
       var starterAnnual = ${starterAnnual};
       var unlimitedMonthly = ${unlimitedMonthly};
       var unlimitedAnnual = ${unlimitedAnnual};
-      var billingSeg = document.querySelector('[data-slide-seg="billing"]');
+      var billingTrack = document.getElementById('billing-toggle-track');
 
-      function syncBillingUi() {
+      function setBillingInterval(next) {
+        billingInterval = next === 'year' ? 'year' : 'month';
         var isYear = billingInterval === 'year';
+        if (billingTrack) billingTrack.setAttribute('aria-checked', String(isYear));
+        document.querySelectorAll('[data-billing-interval]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-billing-interval') === billingInterval);
+        });
         var sNum = document.getElementById('starter-price-num');
         var sPer = document.getElementById('starter-price-period');
         var uNum = document.getElementById('unlimited-price-num');
@@ -1706,16 +1624,18 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         if (uPer) uPer.textContent = isYear ? '/ year' : '/ month';
       }
 
+      if (billingTrack) {
+        billingTrack.addEventListener('click', function () {
+          setBillingInterval(billingInterval === 'year' ? 'month' : 'year');
+        });
+      }
       document.querySelectorAll('[data-billing-interval]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          billingInterval = btn.getAttribute('data-billing-interval') === 'year' ? 'year' : 'month';
-          billingSeg.querySelectorAll('.slide-seg-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
-          positionSlideSeg(billingSeg);
-          syncBillingUi();
+          setBillingInterval(btn.getAttribute('data-billing-interval'));
         });
       });
 
-      // 10. Free Tier Magic Link Login (1 free account per domain)
+      // 10. Free Tier Signup (Magic Link, 1 per domain)
       var freeForm = document.getElementById('signup-free-form');
       if (freeForm) {
         freeForm.addEventListener('submit', async function (e) {
@@ -1726,28 +1646,31 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           if (errEl) errEl.style.display = 'none';
           if (okEl) okEl.style.display = 'none';
           btn.disabled = true;
-          btn.textContent = 'Sending link...';
+          btn.textContent = 'Starting...';
           try {
             var fd = new FormData(freeForm);
             var res = await fetch('/api/hosted/magic-link', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email: fd.get('email') || '' })
+              body: JSON.stringify({
+                orgName: fd.get('holder') || '',
+                email: fd.get('email') || ''
+              })
             });
             var data = await res.json().catch(function () { return {}; });
-            if (!res.ok || !data.ok) throw new Error(data.error || 'Could not send sign-in link.');
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Could not start free workspace.');
             if (okEl) {
               okEl.textContent = data.message || 'Check your inbox for your sign-in link.';
               okEl.style.display = 'block';
             }
-            btn.textContent = 'Link sent';
+            btn.textContent = 'Check your email';
           } catch (err) {
             if (errEl) {
               errEl.textContent = err.message;
               errEl.style.display = 'block';
             }
             btn.disabled = false;
-            btn.textContent = 'Send magic link';
+            btn.textContent = 'Start Free';
           }
         });
       }

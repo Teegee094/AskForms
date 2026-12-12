@@ -563,12 +563,12 @@ export function renderPublicFormPage({
     }
     .af-hidden, .af-field-hidden { display: none !important; }
     .af-shell {
-      min-height: ${embedded ? 'auto' : '100vh'};
-      padding: ${embedded ? '4px' : '36px 18px 56px'};
+      min-height: 100vh;
+      padding: ${embedded ? '8px 8px 0' : '36px 18px 0'};
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: ${embedded ? 'flex-start' : 'center'};
+      justify-content: flex-start;
     }
     .af-card {
       width: 100%;
@@ -576,7 +576,9 @@ export function renderPublicFormPage({
       background: ${theme.surface};
       border: 1px solid ${theme.border};
       border-radius: ${theme.cardRadius};
-      padding: ${embedded ? '24px' : '34px 36px'};
+      padding: ${embedded ? '22px' : '34px 36px'};
+      margin-top: ${embedded ? '0' : 'auto'};
+      margin-bottom: ${embedded ? '16px' : '28px'};
       box-shadow: ${embedded ? 'none' : '0 10px 30px -10px rgba(20, 56, 62, 0.08)'};
     }
     .af-form-head { margin-bottom: 22px; }
@@ -765,7 +767,23 @@ export function renderPublicFormPage({
     .af-star-row { display: flex; gap: 8px; }
     .af-star-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid ${theme.border}; background: ${theme.surface}; color: #94a3b0; font-size: 20px; cursor: pointer; }
     .af-star-btn:hover, .af-star-btn.lit { border-color: ${theme.accent}; color: ${theme.accent}; }
-    .af-powered { margin-top: 14px; font-size: 12px; color: ${theme.muted}; text-align: center; }
+    .af-powered {
+      margin-top: auto;
+      position: sticky;
+      bottom: 0;
+      width: ${embedded ? 'calc(100% + 16px)' : 'calc(100% + 36px)'};
+      margin-left: ${embedded ? '-8px' : '-18px'};
+      margin-right: ${embedded ? '-8px' : '-18px'};
+      padding: 10px 14px;
+      text-align: center;
+      font-size: 12px;
+      color: ${theme.muted};
+      background: ${embedded ? 'rgba(255, 255, 255, 0.92)' : 'rgba(238, 244, 246, 0.92)'};
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-top: 1px solid ${theme.border};
+      z-index: 10;
+    }
     .af-powered a { color: ${theme.ink}; font-weight: 600; text-decoration: none; }
     .af-powered a:hover { text-decoration: underline; }
     ${theme.customCss}
