@@ -318,7 +318,7 @@ async function getWorkspace(db, reqOrigin = '', env = {}) {
     email_footer: map.email_footer || '',
     remove_branding: removeBrandingRaw === 'true',
     email_provider: map.email_provider || 'local',
-    mail_from: map.mail_from || 'forms@askforms.app',
+    mail_from: map.mail_from || env.MAIL_FROM || 'noreply@askforms.app',
     smtp_relay_url: map.smtp_relay_url || '',
     default_webhook_url: map.default_webhook_url || '',
     admin_email: map.admin_email || '',

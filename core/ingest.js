@@ -458,13 +458,14 @@ async function sendViaSmtps({ host, port = 465, user, pass, from, toList, ccList
   if (!host || !user || !pass) {
     return { ok: false, status: 0, provider: 'smtp', error: 'Missing SMTP host, username, or password.' };
   }
-  const fromAddr = extractBareEmail(from) || user;
+  const fromAddr = user.includes('@') ? user : (extractBareEmail(from) || user);
+  const headerFrom = extractBareEmail(from) === fromAddr ? from : `${from.replace(/<[^>]+>/, '').trim() || 'AskForms'} <${fromAddr}>`;
   const rcpts = [...toList, ...ccList].map(extractBareEmail).filter(Boolean);
   if (rcpts.length === 0) {
     return { ok: false, status: 0, provider: 'smtp', error: 'No valid SMTP recipients.' };
   }
   const mime = buildMimeMessage({
-    from,
+    from: headerFrom,
     toList,
     ccList,
     replyTo: payload.replyTo,
