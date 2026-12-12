@@ -1,4 +1,4 @@
-import { escapeHtml, isDemoMode } from '../api.js?v=15';
+import { escapeHtml, isDemoMode } from '../api.js?v=16';
 import { icons } from '../icons.js?v=7';
 import {
   DESIGN_THEME_PRESETS,

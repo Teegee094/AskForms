@@ -1,10 +1,11 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=15';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=16';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=6';
+import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=1';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -247,6 +248,7 @@ function renderTopbar() {
   else if (state.view === 'channels') screenTitle = 'Alert Channels';
   else if (state.view === 'workspace') screenTitle = 'Brand Kit';
   else if (state.view === 'addons') screenTitle = 'Add-ons & Integrations';
+  else if (state.view === 'superadmin') screenTitle = 'Platform Admin';
   else if (state.view === 'partner') screenTitle = 'Partner Clients';
 
   const ws = state.workspace || {};
@@ -714,8 +716,10 @@ function renderSidebar() {
   const isChannels = state.view === 'channels';
   const isWorkspace = state.view === 'workspace';
   const isAddons = state.view === 'addons';
+  const isSuperAdminView = state.view === 'superadmin';
   const isPartner = state.view === 'partner';
   const showPartner = isPartnerUser();
+  const showSuperAdmin = Boolean(state.hostedAccount?.isSuperAdmin === true && !isDemoMode());
 
   const activeForms = state.forms.filter((f) => !f.is_archived);
   const groupsMap = new Map();
@@ -773,6 +777,7 @@ function renderSidebar() {
         <button type="button" class="sidebar-nav-btn ${isChannels ? 'active' : ''}" data-nav="channels" title="Alert Channels">${icons.bell} <span>Alert Channels</span></button>
         <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace" title="Brand Kit">${icons.palette} <span>Brand Kit</span></button>
         <button type="button" class="sidebar-nav-btn ${isAddons ? 'active' : ''}" data-nav="addons" title="Add-ons &amp; Integrations">${icons.sliders} <span>Add-ons &amp; Integrations</span></button>
+        ${showSuperAdmin ? `<button type="button" class="sidebar-nav-btn ${isSuperAdminView ? 'active' : ''}" data-nav="superadmin" title="Platform Admin">${icons.shield} <span>Platform Admin</span></button>` : ''}
         ${showPartner ? `<button type="button" class="sidebar-nav-btn ${isPartner ? 'active' : ''}" data-nav="partner" title="Partner Clients">${icons.shield} <span>Partner Clients</span></button>` : ''}
       </div>
 
@@ -2266,6 +2271,8 @@ function renderDrawer() {
     html = renderChannelDrawer(d.channelId);
   } else if (d.kind === 'upgrade') {
     html = renderUpgradeDrawer(d);
+  } else if (d.kind === 'superadmin-account') {
+    html = renderSuperAdminAccountDrawer(d.account);
   }
 
   if (!html) {
@@ -2596,6 +2603,15 @@ function updatePrefillUrlInPlace() {
 
 function renderEmergencyBanner() {
   if (!els.emergencyResetBanner) return;
+  const imp = state.hostedAccount?.supportImpersonation;
+  if (imp && state.authenticated) {
+    els.emergencyResetBanner.classList.remove('hidden');
+    els.emergencyResetBanner.innerHTML = `
+      <span>Support Mode: Viewing <strong>${escapeHtml(imp.targetOrg)}</strong> (<code class="mono" style="background:rgba(0,0,0,0.2);padding:2px 6px;border-radius:6px;">${escapeHtml(imp.targetEmail)}</code>) as ${escapeHtml(imp.adminEmail)}</span>
+      <button type="button" class="btn btn-secondary btn-sm" data-exit-support-impersonation="1" style="background:#ffffff;color:#14383e;border:0;">Exit back to Admin</button>
+    `;
+    return;
+  }
   if (!state.emergencyResetActive || !state.authenticated) {
     els.emergencyResetBanner.classList.add('hidden');
     els.emergencyResetBanner.innerHTML = '';
@@ -2632,7 +2648,14 @@ function render() {
   else if (state.view === 'channels') renderChannelsView(shouldAnimate);
   else if (state.view === 'workspace') renderWorkspaceView(shouldAnimate);
   else if (state.view === 'addons') renderAddonsView(shouldAnimate);
-  else if (state.view === 'partner') renderPartnerClientsView(shouldAnimate);
+  else if (state.view === 'superadmin') {
+    if (state.hostedAccount?.isSuperAdmin === true && !isDemoMode()) {
+      wrapContent(renderSuperAdminView(state.superAdminData, state.superAdminUi || {}), shouldAnimate);
+    } else {
+      state.view = 'forms';
+      renderFormsOverview(shouldAnimate);
+    }
+  } else if (state.view === 'partner') renderPartnerClientsView(shouldAnimate);
 
   if (state.drawer) renderDrawer();
 }
@@ -3005,6 +3028,12 @@ document.addEventListener('click', async (e) => {
         state.channelsDefs = res.definitions || [];
         state.channelsConfig = res.config || {};
       } catch {}
+    } else if (destView === 'superadmin') {
+      try {
+        state.superAdminData = await api.getSuperAdminOverview();
+      } catch (err) {
+        showToast(err.message || 'Unable to load platform overview');
+      }
     } else if (destView === 'partner') {
       try {
         const res = await api.listPartnerClients();
@@ -3012,6 +3041,71 @@ document.addEventListener('click', async (e) => {
       } catch {}
     }
     render();
+    return;
+  }
+
+  if (e.target.closest('[data-refresh-superadmin]')) {
+    try {
+      state.superAdminData = await api.getSuperAdminOverview();
+      render();
+      showToast('Platform analytics refreshed');
+    } catch (err) {
+      showToast(err.message || 'Unable to refresh');
+    }
+    return;
+  }
+
+  const saAcctBtn = e.target.closest('[data-open-superadmin-account]');
+  if (saAcctBtn) {
+    const accId = saAcctBtn.getAttribute('data-open-superadmin-account');
+    const acc = (state.superAdminData?.accounts || []).find((a) => a.id === accId);
+    if (acc) openDrawer({ kind: 'superadmin-account', account: acc });
+    return;
+  }
+
+  const saImpBtn = e.target.closest('[data-sa-impersonate]');
+  if (saImpBtn) {
+    const accId = saImpBtn.getAttribute('data-sa-impersonate');
+    try {
+      await api.superAdminImpersonate(accId);
+      window.location.reload();
+    } catch (err) {
+      showToast(err.message || 'Unable to start support session');
+    }
+    return;
+  }
+
+  if (e.target.closest('[data-exit-support-impersonation]')) {
+    try {
+      await api.superAdminExitImpersonation();
+      window.location.reload();
+    } catch (err) {
+      showToast(err.message || 'Unable to exit support session');
+    }
+    return;
+  }
+
+  const saLinkBtn = e.target.closest('[data-sa-send-link]');
+  if (saLinkBtn) {
+    const accId = saLinkBtn.getAttribute('data-sa-send-link');
+    try {
+      const res = await api.superAdminSendLoginLink(accId);
+      showToast(`Magic sign-in link sent to ${res.sentTo}`);
+    } catch (err) {
+      showToast(err.message || 'Unable to send login link');
+    }
+    return;
+  }
+
+  const saRevokeBtn = e.target.closest('[data-sa-revoke-sessions]');
+  if (saRevokeBtn) {
+    const accId = saRevokeBtn.getAttribute('data-sa-revoke-sessions');
+    try {
+      await api.superAdminRevokeSessions(accId);
+      showToast('All active sessions revoked for this user');
+    } catch (err) {
+      showToast(err.message || 'Unable to revoke sessions');
+    }
     return;
   }
 
@@ -3911,6 +4005,12 @@ document.addEventListener('change', async (e) => {
     return;
   }
 
+  if (e.target.id === 'superadmin-plan-filter') {
+    state.superAdminUi = { ...(state.superAdminUi || {}), planFilter: e.target.value };
+    render();
+    return;
+  }
+
   if (e.target.id === 'ws-logo-file' && e.target.files?.[0]) {
     const file = e.target.files[0];
     if (file.size > 512 * 1024) {
@@ -4018,6 +4118,20 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'ws-bg' && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
     const stage = document.getElementById('brand-preview-stage');
     if (stage) stage.style.background = e.target.value.trim();
+    return;
+  }
+
+  if (e.target.id === 'superadmin-search') {
+    state.superAdminUi = { ...(state.superAdminUi || {}), search: e.target.value };
+    const pos = e.target.selectionStart || e.target.value.length;
+    render();
+    const nextEl = document.getElementById('superadmin-search');
+    if (nextEl) {
+      nextEl.focus();
+      try {
+        nextEl.setSelectionRange(pos, pos);
+      } catch {}
+    }
     return;
   }
 
@@ -4420,6 +4534,28 @@ document.addEventListener('submit', async (e) => {
       showToast('Brand Kit saved');
     } catch (err) {
       showToast(err.message);
+    }
+    return;
+  }
+
+  if (formEl.id === 'superadmin-plan-form') {
+    e.preventDefault();
+    const accId = formEl.getAttribute('data-account-id');
+    const fd = new FormData(formEl);
+    try {
+      await api.superAdminUpdatePlan(accId, {
+        plan: String(fd.get('plan') || 'free'),
+        monthly_limit: Number(fd.get('monthly_limit') || 250),
+        remove_branding: fd.get('remove_branding') === 'on',
+        resetQuota: fd.get('reset_quota') === 'on',
+      });
+      state.superAdminData = await api.getSuperAdminOverview();
+      const updatedAcc = (state.superAdminData?.accounts || []).find((a) => a.id === accId);
+      if (updatedAcc) state.drawer = { kind: 'superadmin-account', account: updatedAcc };
+      render();
+      showToast('Account plan & quota updated');
+    } catch (err) {
+      showToast(err.message || 'Unable to update plan');
     }
     return;
   }

@@ -446,6 +446,27 @@ export const api = {
     }
     return request('/api/workspace/analyze-brand', { method: 'POST', body: JSON.stringify({ url }) });
   },
+  getSuperAdminOverview: () => (IS_DEMO_MODE ? Promise.reject(new Error('Not available')) : request('/api/superadmin/overview')),
+  superAdminUpdatePlan: (accountId, payload) =>
+    IS_DEMO_MODE
+      ? Promise.reject(new Error('Not available'))
+      : request(`/api/superadmin/accounts/${encodeURIComponent(accountId)}/update-plan`, { method: 'POST', body: JSON.stringify(payload) }),
+  superAdminRevokeSessions: (accountId) =>
+    IS_DEMO_MODE
+      ? Promise.reject(new Error('Not available'))
+      : request(`/api/superadmin/accounts/${encodeURIComponent(accountId)}/revoke-sessions`, { method: 'POST' }),
+  superAdminSendLoginLink: (accountId) =>
+    IS_DEMO_MODE
+      ? Promise.reject(new Error('Not available'))
+      : request(`/api/superadmin/accounts/${encodeURIComponent(accountId)}/send-login-link`, { method: 'POST' }),
+  superAdminImpersonate: (accountId) =>
+    IS_DEMO_MODE
+      ? Promise.reject(new Error('Not available'))
+      : request('/api/superadmin/impersonate', { method: 'POST', body: JSON.stringify({ accountId }) }),
+  superAdminExitImpersonation: () =>
+    IS_DEMO_MODE
+      ? Promise.reject(new Error('Not available'))
+      : request('/api/superadmin/exit-impersonation', { method: 'POST' }),
   listPartnerClients: () => (IS_DEMO_MODE ? Promise.resolve({ clients: [] }) : request('/api/partner/clients')),
   createPartnerClient: (domain, holder) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/clients', { method: 'POST', body: JSON.stringify({ domain, holder }) })),
   impersonateClient: (domain, holder) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/impersonate', { method: 'POST', body: JSON.stringify({ domain, holder }) })),

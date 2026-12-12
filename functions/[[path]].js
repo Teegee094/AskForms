@@ -44,6 +44,7 @@ import {
   evaluateHostedPolicy,
   extractEmailDomain,
   getHostedPlanConfig,
+  isAdminUnlimitedEmail,
   isDisposableEmailDomain,
   validateCustomHostname,
   verifyMagicLinkToken,
@@ -351,22 +352,35 @@ async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = 
   } catch {}
   const acct = await db.prepare('SELECT org_name, email FROM accounts WHERE id = ? LIMIT 1').bind(accountId).first().catch(() => null);
   return {
-    ...base,
     brand_name: tenantBrand.brand_name || acct?.org_name || 'AskForms',
     website_url: tenantBrand.website_url || '',
     support_email: tenantBrand.support_email || '',
     license_holder: tenantBrand.license_holder || acct?.org_name || 'Hosted Workspace',
+    license_key_preview: '',
+    has_license_key: false,
+    license: { status: 'hosted', isLicensed: false, licensedDomain: null, holder: acct?.org_name || null },
     logo_url: tenantBrand.logo_url || '',
-    accent_color: tenantBrand.accent_color || base.accent_color || '#14383e',
-    accent_text_color: tenantBrand.accent_text_color || base.accent_text_color || '#ffffff',
-    bg_color: tenantBrand.bg_color || base.bg_color || '#eef4f6',
-    font_preset: tenantBrand.font_preset || base.font_preset || 'minimal',
-    radius_preset: tenantBrand.radius_preset || base.radius_preset || 'balanced',
-    thanks_heading: tenantBrand.thanks_heading || base.thanks_heading || 'Submission received',
-    thanks_body: tenantBrand.thanks_body || base.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
+    accent_color: tenantBrand.accent_color || '#14383e',
+    accent_text_color: tenantBrand.accent_text_color || '#ffffff',
+    bg_color: tenantBrand.bg_color || '#eef4f6',
+    surface_color: '#ffffff',
+    font_preset: tenantBrand.font_preset || 'minimal',
+    radius_preset: tenantBrand.radius_preset || 'balanced',
+    thanks_heading: tenantBrand.thanks_heading || 'Submission received',
+    thanks_body: tenantBrand.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
     email_footer: tenantBrand.email_footer || '',
     remove_branding: Boolean(tenantBrand.remove_branding),
-    license: { status: 'hosted', isLicensed: false, licensedDomain: null, holder: acct?.org_name || null },
+    email_provider: tenantBrand.email_provider || 'local',
+    mail_from: tenantBrand.mail_from || '',
+    smtp_relay_url: '',
+    default_webhook_url: '',
+    admin_email: '',
+    has_resend_key: Boolean(tenantBrand.resend_api_key),
+    resend_api_key: tenantBrand.resend_api_key || '',
+    resend_api_key_preview: tenantBrand.resend_api_key ? `${String(tenantBrand.resend_api_key).slice(0, 7)}••••` : '',
+    auth_enabled: true,
+    auth_from_env: false,
+    setup_completed: true,
   };
 }
 
@@ -617,7 +631,38 @@ export async function onRequest(context) {
           .bind(tokenPayload.accountId)
           .first()
           .catch(() => null);
-        if (acc && Number(tokenPayload.sv || 1) === Number(acc.session_version || 1)) {
+        if (!acc) return null;
+
+        // If this is a Super-Admin support impersonation session, verify the admin account is STILL a valid super-admin
+        if (tokenPayload.impersonatedBy?.adminAccountId) {
+          const adminAcc = await db
+            .prepare('SELECT id, email, session_version FROM accounts WHERE id = ? LIMIT 1')
+            .bind(tokenPayload.impersonatedBy.adminAccountId)
+            .first()
+            .catch(() => null);
+          if (
+            !adminAcc ||
+            Number(tokenPayload.impersonatedBy.adminSv || 0) !== Number(adminAcc.session_version || 1) ||
+            !isAdminUnlimitedEmail(adminAcc.email, env.ADMIN_UNLIMITED_EMAILS || '')
+          ) {
+            return null;
+          }
+          return {
+            role: 'tenant',
+            accountId: acc.id,
+            email: acc.email,
+            holder: acc.org_name || acc.email,
+            domain: '',
+            sv: Number(acc.session_version || 1),
+            impersonatedBy: {
+              adminAccountId: adminAcc.id,
+              adminEmail: adminAcc.email,
+              adminSv: Number(adminAcc.session_version || 1),
+            },
+          };
+        }
+
+        if (Number(tokenPayload.sv || 1) === Number(acc.session_version || 1)) {
           return {
             role: 'tenant',
             accountId: acc.id,
@@ -660,18 +705,16 @@ export async function onRequest(context) {
       };
     }
 
-    const legacyMatch = cookieHeader.match(/(?:^|;\s*)askforms_auth_v2=([^;]+)/);
-    if (legacyMatch) {
-      try {
-        const parsed = parseB64UrlJson(decodeURIComponent(legacyMatch[1]));
-        if (parsed && (parsed.role === 'partner' || parsed.role === 'client') && parsed.domain) return parsed;
-      } catch {}
-    }
     return null;
   }
 
   const edgeSession = await resolveAdminSession();
   const isEdgeAuthed = Boolean(edgeSession);
+  const isSuperAdmin = Boolean(
+    edgeSession?.role === 'tenant' &&
+      !edgeSession.impersonatedBy &&
+      isAdminUnlimitedEmail(edgeSession.email, env.ADMIN_UNLIMITED_EMAILS || '')
+  );
 
   // Phase 2 Admin UI Pages: /admin, /app, /partner, /admin/setup, /admin/login, /admin/forgot, /admin/reset
   if (pathname === '/admin/setup' && method === 'GET') {
@@ -970,7 +1013,8 @@ export async function onRequest(context) {
         );
       }
 
-      const chRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'notification_channels_json'").first();
+      const channelsKey = form.account_id ? `notification_channels_json:${form.account_id}` : 'notification_channels_json';
+      const chRow = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(channelsKey).first();
       const unlockSecret = await getUnlockSecret(db, env);
 
       const result = await processStatelessSubmission({
@@ -2384,7 +2428,16 @@ export async function onRequest(context) {
     const { results: doms } = await db.prepare('SELECT * FROM domains WHERE account_id = ? ORDER BY created_at DESC').bind(acc.id).all();
     const tenantWs = await getWorkspaceForAccount(db, acc.id, '', env);
     const policy = await evaluateAccountPolicy(db, acc.id, env, tenantWs);
-    return jsonResp(200, { isHosted: true, account: acc, subscription: sub, domains: doms || [], policy });
+    const hostedResp = { isHosted: true, account: acc, subscription: sub, domains: doms || [], policy };
+    if (isSuperAdmin) hostedResp.isSuperAdmin = true;
+    if (edgeSession.impersonatedBy) {
+      hostedResp.supportImpersonation = {
+        adminEmail: edgeSession.impersonatedBy.adminEmail,
+        targetEmail: acc.email,
+        targetOrg: acc.org_name || acc.email,
+      };
+    }
+    return jsonResp(200, hostedResp);
   }
 
   if (pathname === '/api/hosted/password' && method === 'POST') {
@@ -2473,6 +2526,294 @@ export async function onRequest(context) {
     return jsonResp(200, { ok: true, subscription: sub });
   }
 
+  // Super-Admin Platform Analytics & Customer Support Routes
+  // Strictly fail-closed: returns 404 Not Found to every non-admin account.
+  if (pathname.startsWith('/api/superadmin/')) {
+    if (pathname === '/api/superadmin/exit-impersonation' && method === 'POST') {
+      if (!edgeSession?.impersonatedBy?.adminAccountId) {
+        return jsonResp(404, { error: 'Not found' });
+      }
+      const adminAcc = await db
+        .prepare('SELECT id, email, org_name, session_version FROM accounts WHERE id = ? LIMIT 1')
+        .bind(edgeSession.impersonatedBy.adminAccountId)
+        .first()
+        .catch(() => null);
+      if (!adminAcc || !isAdminUnlimitedEmail(adminAcc.email, env.ADMIN_UNLIMITED_EMAILS || '')) {
+        return jsonResp(404, { error: 'Not found' });
+      }
+      const adminSession = {
+        role: 'tenant',
+        accountId: adminAcc.id,
+        email: adminAcc.email,
+        holder: adminAcc.org_name || adminAcc.email,
+        domain: '',
+        sv: Number(adminAcc.session_version || 1),
+      };
+      const tok = await createAdminSessionToken(adminSession, sessionSecret);
+      return jsonResp(200, { ok: true }, { 'Set-Cookie': buildAdminSessionCookie(tok, baseUrl) });
+    }
+
+    if (!isSuperAdmin) {
+      return jsonResp(404, { error: 'Not found' });
+    }
+
+    if (pathname === '/api/superadmin/overview' && method === 'GET') {
+      const usageMonth = currentUsageMonth();
+      const [acctsRes, subsRes, formsRes, domsRes] = await Promise.all([
+        db.prepare('SELECT id, email, org_name, password_hash, created_at FROM accounts ORDER BY created_at DESC').all(),
+        db.prepare('SELECT account_id, plan, status, remove_branding, monthly_limit, usage_month, submissions_count, updated_at FROM subscriptions').all(),
+        db.prepare('SELECT id, slug, account_id, name, is_active, is_archived, forwarded_count, spam_blocked_count, created_at FROM forms ORDER BY forwarded_count DESC').all(),
+        db.prepare('SELECT id, account_id, hostname, verified, created_at FROM domains ORDER BY created_at DESC').all(),
+      ]);
+
+      const accounts = acctsRes?.results || [];
+      const subByAcct = new Map();
+      for (const s of subsRes?.results || []) subByAcct.set(s.account_id, s);
+      const formsByAcct = new Map();
+      for (const f of formsRes?.results || []) {
+        const key = f.account_id || '';
+        if (!formsByAcct.has(key)) formsByAcct.set(key, []);
+        formsByAcct.get(key).push(f);
+      }
+      const domsByAcct = new Map();
+      for (const d of domsRes?.results || []) {
+        if (!domsByAcct.has(d.account_id)) domsByAcct.set(d.account_id, []);
+        domsByAcct.get(d.account_id).push(d);
+      }
+
+      const nowMs = Date.now();
+      const day7Ms = 7 * 86400 * 1000;
+      const day30Ms = 30 * 86400 * 1000;
+      let newLast7d = 0;
+      let newLast30d = 0;
+      let freeCount = 0;
+      let starterCount = 0;
+      let unlimitedCount = 0;
+      let adminCount = 0;
+      let monthlyForwardedTotal = 0;
+      let allTimeForwardedTotal = 0;
+      let allTimeSpamBlocked = 0;
+      let totalActiveForms = 0;
+      let totalArchivedForms = 0;
+      const acctEmailById = new Map();
+
+      const enrichedAccounts = accounts.map((a) => {
+        acctEmailById.set(a.id, a.email);
+        const createdMs = Date.parse(String(a.created_at || '').replace(' ', 'T') + 'Z');
+        if (!Number.isNaN(createdMs)) {
+          if (nowMs - createdMs <= day7Ms) newLast7d++;
+          if (nowMs - createdMs <= day30Ms) newLast30d++;
+        }
+        const sub = subByAcct.get(a.id) || null;
+        const policy = evaluateHostedPolicy({
+          formAccountId: a.id,
+          accountEmail: a.email,
+          subscription: sub,
+          adminEmails: env.ADMIN_UNLIMITED_EMAILS || '',
+        });
+        const aForms = formsByAcct.get(a.id) || [];
+        const aDoms = domsByAcct.get(a.id) || [];
+        const activeForms = aForms.filter((f) => !f.is_archived && f.is_active !== 0);
+        const archivedForms = aForms.filter((f) => f.is_archived);
+        const acctAllTimeFwd = aForms.reduce((sum, f) => sum + Number(f.forwarded_count || 0), 0);
+
+        if (policy.isAdminTier) adminCount++;
+        else if (policy.plan === 'unlimited' && policy.active) unlimitedCount++;
+        else if (policy.plan === 'starter' && policy.active) starterCount++;
+        else freeCount++;
+
+        monthlyForwardedTotal += Number(policy.used || 0);
+        totalActiveForms += activeForms.length;
+        totalArchivedForms += archivedForms.length;
+
+        return {
+          id: a.id,
+          email: a.email,
+          org_name: a.org_name || '',
+          created_at: a.created_at,
+          hasPassword: Boolean(a.password_hash),
+          plan: policy.plan,
+          planLabel: policy.planLabel,
+          isAdminTier: Boolean(policy.isAdminTier),
+          status: policy.status || 'active',
+          monthly_limit: policy.limit,
+          monthly_used: policy.used,
+          remove_branding: Boolean(policy.removeBranding),
+          form_count: aForms.length,
+          active_form_count: activeForms.length,
+          all_time_forwarded: acctAllTimeFwd,
+          domains: aDoms.map((d) => ({ id: d.id, hostname: d.hostname, verified: Boolean(d.verified) })),
+          forms: aForms.slice(0, 12).map((f) => ({
+            id: f.id,
+            slug: f.slug,
+            name: f.name,
+            is_active: f.is_active !== 0,
+            is_archived: Boolean(f.is_archived),
+            forwarded_count: Number(f.forwarded_count || 0),
+          })),
+        };
+      });
+
+      for (const f of formsRes?.results || []) {
+        allTimeForwardedTotal += Number(f.forwarded_count || 0);
+        allTimeSpamBlocked += Number(f.spam_blocked_count || 0);
+      }
+
+      const paidCount = starterCount + unlimitedCount;
+      const nonAdminCount = Math.max(0, accounts.length - adminCount);
+      const conversionRatePct = nonAdminCount > 0 ? Math.round((paidCount / nonAdminCount) * 1000) / 10 : 0;
+      const estimatedMrrAud = starterCount * 19 + unlimitedCount * 39;
+      const estimatedArrAud = estimatedMrrAud * 12;
+
+      const topForms = (formsRes?.results || [])
+        .filter((f) => !f.is_archived && f.account_id)
+        .slice(0, 10)
+        .map((f) => ({
+          id: f.id,
+          slug: f.slug,
+          name: f.name,
+          account_email: acctEmailById.get(f.account_id) || 'Unknown',
+          forwarded_count: Number(f.forwarded_count || 0),
+          spam_blocked_count: Number(f.spam_blocked_count || 0),
+        }));
+
+      return jsonResp(200, {
+        ok: true,
+        usageMonth,
+        kpis: {
+          totalAccounts: accounts.length,
+          newLast7d,
+          newLast30d,
+          freeCount,
+          starterCount,
+          unlimitedCount,
+          adminCount,
+          paidCount,
+          conversionRatePct,
+          estimatedMrrAud,
+          estimatedArrAud,
+          totalActiveForms,
+          totalArchivedForms,
+          totalCustomDomains: (domsRes?.results || []).length,
+          monthlyForwardedTotal,
+          allTimeForwardedTotal,
+          allTimeSpamBlocked,
+        },
+        accounts: enrichedAccounts,
+        topForms,
+      });
+    }
+
+    const updatePlanMatch = pathname.match(/^\/api\/superadmin\/accounts\/([a-zA-Z0-9_-]+)\/update-plan$/);
+    if (updatePlanMatch && method === 'POST') {
+      const targetId = updatePlanMatch[1];
+      const targetAcc = await db.prepare('SELECT id, email FROM accounts WHERE id = ? LIMIT 1').bind(targetId).first();
+      if (!targetAcc) return jsonResp(404, { error: 'Account not found.' });
+      const body = await request.json().catch(() => ({}));
+      const cleanPlan = ['free', 'starter', 'unlimited'].includes(String(body.plan || '').toLowerCase())
+        ? String(body.plan).toLowerCase()
+        : null;
+      const existingSub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(targetId).first();
+      const planCfg = getHostedPlanConfig(cleanPlan || existingSub?.plan || 'free');
+      const nextLimit =
+        body.monthly_limit !== undefined && Number(body.monthly_limit) > 0
+          ? Math.min(5000000, Math.round(Number(body.monthly_limit)))
+          : cleanPlan
+            ? planCfg.monthlyLimit
+            : Number(existingSub?.monthly_limit || planCfg.monthlyLimit);
+      const nextRemoveBranding =
+        body.remove_branding !== undefined
+          ? body.remove_branding ? 1 : 0
+          : existingSub
+            ? Number(existingSub.remove_branding || 0)
+            : planCfg.removeBranding ? 1 : 0;
+      const nextStatus = body.status === 'canceled' ? 'canceled' : 'active';
+      const usageMonth = currentUsageMonth();
+
+      if (existingSub) {
+        if (body.resetQuota) {
+          await db
+            .prepare(`UPDATE subscriptions SET plan = ?, status = ?, monthly_limit = ?, remove_branding = ?, usage_month = ?, submissions_count = 0, updated_at = datetime('now') WHERE account_id = ?`)
+            .bind(planCfg.id, nextStatus, nextLimit, nextRemoveBranding, usageMonth, targetId)
+            .run();
+        } else {
+          await db
+            .prepare(`UPDATE subscriptions SET plan = ?, status = ?, monthly_limit = ?, remove_branding = ?, updated_at = datetime('now') WHERE account_id = ?`)
+            .bind(planCfg.id, nextStatus, nextLimit, nextRemoveBranding, targetId)
+            .run();
+        }
+      } else {
+        await db
+          .prepare(`INSERT INTO subscriptions (id, account_id, plan, status, remove_branding, monthly_limit, usage_month, submissions_count) VALUES (?, ?, ?, ?, ?, ?, ?, 0)`)
+          .bind(randomId('sub', 6), targetId, planCfg.id, nextStatus, nextRemoveBranding, nextLimit, usageMonth)
+          .run();
+      }
+      return jsonResp(200, { ok: true, accountId: targetId, plan: planCfg.id, monthly_limit: nextLimit });
+    }
+
+    const revokeMatch = pathname.match(/^\/api\/superadmin\/accounts\/([a-zA-Z0-9_-]+)\/revoke-sessions$/);
+    if (revokeMatch && method === 'POST') {
+      const targetId = revokeMatch[1];
+      await db.prepare(`UPDATE accounts SET session_version = session_version + 1, reset_nonce = '' WHERE id = ?`).bind(targetId).run();
+      return jsonResp(200, { ok: true });
+    }
+
+    const loginLinkMatch = pathname.match(/^\/api\/superadmin\/accounts\/([a-zA-Z0-9_-]+)\/send-login-link$/);
+    if (loginLinkMatch && method === 'POST') {
+      const targetId = loginLinkMatch[1];
+      const acc = await db.prepare('SELECT id, email, org_name, session_version FROM accounts WHERE id = ? LIMIT 1').bind(targetId).first();
+      if (!acc) return jsonResp(404, { error: 'Account not found.' });
+      const nonce = randomId('ml', 10);
+      await db.prepare('UPDATE accounts SET reset_nonce = ? WHERE id = ?').bind(nonce, acc.id).run();
+      const magicToken = await createMagicLinkToken({ email: acc.email, accountId: acc.id, nonce, sv: Number(acc.session_version || 1) }, sessionSecret);
+      const workspaceOrigin = baseUrl.replace(/^https:\/\/(askforms\.app|www\.askforms\.app)$/i, 'https://workspace.askforms.app');
+      const magicUrl = `${workspaceOrigin}/api/hosted/magic-verify?token=${encodeURIComponent(magicToken)}`;
+      const ws = await getWorkspace(db, '', env);
+      const sent = await sendAuthEmail({
+        to: acc.email,
+        subject: 'Your AskForms sign-in link',
+        text: `Hi ${acc.org_name || 'there'},\n\nUse this single-use link to sign in to your AskForms workspace (expires in 15 minutes):\n${magicUrl}\n`,
+        html: renderBrandedAuthEmailHtml({
+          eyebrow: 'Workspace Sign-In',
+          title: 'Sign in to AskForms',
+          intro: `Hi ${acc.org_name || 'there'}, click below to sign straight into your AskForms workspace. This single-use link expires in 15 minutes.`,
+          ctaLabel: 'Sign In to Workspace',
+          ctaUrl: magicUrl,
+          footnote: 'Sent by AskForms Support.',
+        }),
+        workspace: ws,
+        env,
+      });
+      if (!sent.ok) return jsonResp(500, { error: sent.error || 'Could not send email.' });
+      return jsonResp(200, { ok: true, sentTo: acc.email });
+    }
+
+    if (pathname === '/api/superadmin/impersonate' && method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const targetId = String(body.accountId || '').trim();
+      if (!targetId) return jsonResp(400, { error: 'Missing accountId.' });
+      const targetAcc = await db.prepare('SELECT id, email, org_name, session_version FROM accounts WHERE id = ? LIMIT 1').bind(targetId).first();
+      if (!targetAcc) return jsonResp(404, { error: 'Account not found.' });
+      const impSession = {
+        role: 'tenant',
+        accountId: targetAcc.id,
+        email: targetAcc.email,
+        holder: targetAcc.org_name || targetAcc.email,
+        domain: '',
+        sv: Number(targetAcc.session_version || 1),
+        impersonatedBy: {
+          adminAccountId: edgeSession.accountId,
+          adminEmail: edgeSession.email,
+          adminSv: Number(edgeSession.sv || 1),
+        },
+      };
+      const tok = await createAdminSessionToken(impSession, sessionSecret);
+      return jsonResp(200, { ok: true, targetEmail: targetAcc.email }, { 'Set-Cookie': buildAdminSessionCookie(tok, baseUrl) });
+    }
+
+    return jsonResp(404, { error: 'Not found' });
+  }
+
   // Partner Client Account Routes
   async function loadPartnerClients() {
     const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'partner_clients_json'").first();
@@ -2552,14 +2893,16 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/channels' && method === 'GET') {
-    const chRow = await db.prepare("SELECT value FROM app_settings WHERE key = 'notification_channels_json'").first();
+    const chKey = tenantAccountId ? `notification_channels_json:${tenantAccountId}` : 'notification_channels_json';
+    const chRow = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(chKey).first();
     return jsonResp(200, { definitions: NOTIFICATION_CHANNEL_DEFS, config: parseChannelsConfig(chRow?.value) });
   }
 
   if (pathname === '/api/channels' && method === 'PUT') {
+    const chKey = tenantAccountId ? `notification_channels_json:${tenantAccountId}` : 'notification_channels_json';
     const body = await request.json().catch(() => ({}));
     const nextCfg = body.config && typeof body.config === 'object' ? body.config : {};
-    await setSetting(db, 'notification_channels_json', JSON.stringify(nextCfg));
+    await setSetting(db, chKey, JSON.stringify(nextCfg));
     return jsonResp(200, { saved: true, config: nextCfg });
   }
 
@@ -2709,6 +3052,7 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/license/activate' && method === 'POST') {
+    if (tenantAccountId !== null) return jsonResp(403, { error: 'Forbidden.' });
     const body = await request.json().catch(() => ({}));
     const verified = parseKeyPayload(body.license_key);
     if (!verified) return jsonResp(400, { error: 'Invalid ASK1 license key.' });
@@ -2719,6 +3063,7 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/license/remove' && method === 'POST') {
+    if (tenantAccountId !== null) return jsonResp(403, { error: 'Forbidden.' });
     await db.prepare("DELETE FROM app_settings WHERE key = 'license_key'").run();
     return jsonResp(200, { removed: true, workspace: sanitizeWorkspaceForClient(await getWorkspace(db, '', env)) });
   }
