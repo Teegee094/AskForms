@@ -415,6 +415,37 @@ export const api = {
     } catch {}
     return Promise.resolve({ ok: true });
   },
+  analyzeWebsiteBrand: (url) => {
+    if (IS_DEMO_MODE) {
+      let clean = String(url || '').trim();
+      if (!clean) return Promise.reject(new Error('Enter a website URL to analyze.'));
+      if (!/^https?:\/\//i.test(clean)) clean = 'https://' + clean;
+      let parsed;
+      try {
+        parsed = new URL(clean);
+      } catch {
+        return Promise.reject(new Error('Enter a valid website URL (e.g. https://yourbusiness.com).'));
+      }
+      const host = parsed.hostname.replace(/^www\./i, '');
+      const title = host.split('.')[0].replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      return Promise.resolve({
+        ok: true,
+        brand: {
+          website_url: parsed.href,
+          brand_name: title || 'Demo Studio Brand',
+          logo_url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`,
+          logo_candidates: [{ url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`, source: 'Site icon' }],
+          accent_color: '#1b6b63',
+          bg_color: '#f5f8f8',
+          palette: ['#1b6b63', '#0f2f34', '#2a9d8f', '#e76f51', '#264653'],
+          font_preset: 'modern',
+          detected_fonts: ['Inter', 'Plus Jakarta Sans'],
+          radius_preset: 'soft',
+        },
+      });
+    }
+    return request('/api/workspace/analyze-brand', { method: 'POST', body: JSON.stringify({ url }) });
+  },
   listPartnerClients: () => (IS_DEMO_MODE ? Promise.resolve({ clients: [] }) : request('/api/partner/clients')),
   createPartnerClient: (domain, holder) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/clients', { method: 'POST', body: JSON.stringify({ domain, holder }) })),
   impersonateClient: (domain, holder) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/impersonate', { method: 'POST', body: JSON.stringify({ domain, holder }) })),

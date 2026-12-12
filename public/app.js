@@ -1,10 +1,10 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=14';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=15';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
-import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=4';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=5';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -1423,6 +1423,84 @@ function renderWorkspaceView(shouldAnimate) {
     ${toolbarHtml}
     <form id="workspace-settings-form" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(290px,0.8fr);gap:24px;align-items:start;">
       <div style="display:flex;flex-direction:column;gap:20px;">
+        ${(() => {
+          const pt = getPlanTierState();
+          const locked = !demo && pt.isHosted && pt.isFree;
+          const analyzed = state.brandAnalysisResult || null;
+          return `<section class="card card-padded">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+              <h2 class="section-title" style="margin:0;">Pull Branding from Your Website</h2>
+              ${locked ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tag-accent">Instant Scan</span>`}
+            </div>
+            <p style="margin:0 0 12px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
+              Enter your website URL to automatically extract your logo, brand colours, font style, and button shape into your Brand Kit.
+            </p>
+            ${
+              locked
+                ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                    <span style="font-size:13px;color:var(--ink-secondary);">Website Brand Analysis is included on Starter ($19/mo) and Unlimited ($39/mo).</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter</button>
+                  </div>`
+                : `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input class="input" id="brand-analyze-url" type="url" value="${escapeHtml(state.brandAnalyzeInput ?? ws.website_url ?? '')}" placeholder="https://yourbusiness.com.au" style="flex:1;min-width:200px;" />
+                    <button type="button" class="btn btn-primary btn-sm" data-analyze-brand="1" ${state.brandAnalyzing ? 'disabled' : ''}>
+                      ${state.brandAnalyzing ? 'Scanning...' : 'Scan Website'}
+                    </button>
+                  </div>
+                  ${
+                    analyzed
+                      ? `<div style="margin-top:14px;padding:14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;gap:12px;">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                              ${analyzed.logo_url ? `<img src="${escapeHtml(analyzed.logo_url)}" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:8px;background:#ffffff;border:1px solid var(--border);padding:4px;" />` : ''}
+                              <div style="min-width:0;">
+                                <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(analyzed.brand_name)}</div>
+                                <div style="font-size:12px;color:var(--ink-muted);">
+                                  ${analyzed.detected_fonts?.length ? `Fonts: ${escapeHtml(analyzed.detected_fonts.join(', '))} · ` : ''}Preset: ${escapeHtml(analyzed.font_preset)} / ${escapeHtml(analyzed.radius_preset)}
+                                </div>
+                              </div>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" data-apply-analyzed-brand="1">${icons.check} Apply to Brand Kit</button>
+                          </div>
+                          ${
+                            analyzed.palette?.length
+                              ? `<div>
+                                  <div style="font-size:11.5px;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Extracted Colours (click to pick primary accent)</div>
+                                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    ${analyzed.palette
+                                      .map(
+                                        (hex) => `<button type="button" data-pick-analyzed-swatch="${escapeHtml(hex)}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:8px;border:1.5px solid ${analyzed.accent_color === hex ? 'var(--brand-petrol)' : 'var(--border)'};background:#ffffff;cursor:pointer;font-size:11.5px;font-family:var(--font-mono);color:var(--ink-primary);">
+                                          <span style="width:14px;height:14px;border-radius:4px;background:${escapeHtml(hex)};border:1px solid rgba(0,0,0,0.12);"></span>
+                                          ${escapeHtml(hex)}
+                                        </button>`
+                                      )
+                                      .join('')}
+                                  </div>
+                                </div>`
+                              : ''
+                          }
+                          ${
+                            analyzed.logo_candidates?.length > 1
+                              ? `<div>
+                                  <div style="font-size:11.5px;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Detected Logos</div>
+                                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    ${analyzed.logo_candidates
+                                      .map(
+                                        (c) => `<button type="button" data-pick-analyzed-logo="${escapeHtml(c.url)}" title="${escapeHtml(c.source || 'Logo')}" style="padding:5px 8px;border-radius:8px;border:1.5px solid ${analyzed.logo_url === c.url ? 'var(--brand-petrol)' : 'var(--border)'};background:#ffffff;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                                          <img src="${escapeHtml(c.url)}" alt="" style="height:20px;max-width:64px;object-fit:contain;display:block;" />
+                                        </button>`
+                                      )
+                                      .join('')}
+                                  </div>
+                                </div>`
+                              : ''
+                          }
+                        </div>`
+                      : ''
+                  }`
+            }
+          </section>`;
+        })()}
         <section class="card card-padded">
           <h2 class="section-title">Brand Identity</h2>
           <div class="form-grid-2">
@@ -2612,9 +2690,78 @@ document.addEventListener('click', async (e) => {
       const res = await api.generateMcpToken();
       state.mcpToken = res;
       render();
-      showToast(res.demo ? 'Demo MCP config preview generated' : 'MCP token generated — copy and save it now');
+      showToast(res.demo ? 'Demo MCP config preview generated' : 'MCP token generated, copy and save it now');
     } catch (err) {
       showToast(err.message || 'Unable to generate MCP token');
+    }
+    return;
+  }
+
+  if (e.target.closest('[data-analyze-brand]')) {
+    const inputEl = document.getElementById('brand-analyze-url');
+    const urlVal = String(inputEl?.value || '').trim();
+    if (!urlVal) {
+      showToast('Enter your website URL first');
+      inputEl?.focus();
+      return;
+    }
+    state.brandAnalyzeInput = urlVal;
+    state.brandAnalyzing = true;
+    render();
+    try {
+      const res = await api.analyzeWebsiteBrand(urlVal);
+      state.brandAnalysisResult = res.brand || null;
+      state.brandAnalyzing = false;
+      render();
+      showToast('Website brand kit extracted! Review and click Apply to Brand Kit.');
+    } catch (err) {
+      state.brandAnalyzing = false;
+      render();
+      showToast(err.message || 'Could not analyze that website');
+    }
+    return;
+  }
+
+  const pickSwatchBtn = e.target.closest('[data-pick-analyzed-swatch]');
+  if (pickSwatchBtn && state.brandAnalysisResult) {
+    state.brandAnalysisResult = {
+      ...state.brandAnalysisResult,
+      accent_color: pickSwatchBtn.getAttribute('data-pick-analyzed-swatch'),
+    };
+    render();
+    return;
+  }
+
+  const pickLogoBtn = e.target.closest('[data-pick-analyzed-logo]');
+  if (pickLogoBtn && state.brandAnalysisResult) {
+    state.brandAnalysisResult = {
+      ...state.brandAnalysisResult,
+      logo_url: pickLogoBtn.getAttribute('data-pick-analyzed-logo'),
+    };
+    render();
+    return;
+  }
+
+  if (e.target.closest('[data-apply-analyzed-brand]') && state.brandAnalysisResult) {
+    const b = state.brandAnalysisResult;
+    const patch = {
+      brand_name: b.brand_name || state.workspace?.brand_name || 'AskForms',
+      website_url: b.website_url || state.workspace?.website_url || '',
+      logo_url: b.logo_url || '',
+      accent_color: b.accent_color || '#14383e',
+      bg_color: b.bg_color || '#f7f9fa',
+      font_preset: b.font_preset || 'minimal',
+      radius_preset: b.radius_preset || 'soft',
+    };
+    try {
+      const res = await api.updateWorkspace(patch);
+      state.workspace = res.workspace || { ...state.workspace, ...patch };
+      render();
+      showToast('Brand Kit updated from your website!');
+    } catch (err) {
+      state.workspace = { ...state.workspace, ...patch };
+      render();
+      showToast(err.message || 'Applied to preview');
     }
     return;
   }
@@ -3326,6 +3473,13 @@ document.addEventListener('click', async (e) => {
   const pubModeBtn = e.target.closest('[data-publish-mode]');
   if (pubModeBtn) {
     state.publishEmbedMode = pubModeBtn.dataset.publishMode;
+    render();
+    return;
+  }
+
+  const pubHubBtn = e.target.closest('[data-publish-hub-display]');
+  if (pubHubBtn) {
+    state.publishHubDisplay = pubHubBtn.dataset.publishHubDisplay;
     render();
     return;
   }

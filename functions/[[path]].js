@@ -67,6 +67,7 @@ import {
 } from '../core/ingest.js';
 import { generateSubmissionPdf, pdfBytesToBase64 } from '../core/pdf.js';
 import { ASKFORMS_LOGO_PNG_BASE64 } from '../core/brand-logo-b64.js';
+import { analyzeWebsiteBrand } from '../core/brand-analyzer.js';
 import { generateQrSvg } from '../core/qr.js';
 import { renderPasswordGatePage, renderPublicFormPage, renderThanksPage } from '../core/renderer.js';
 import {
@@ -787,6 +788,93 @@ export async function onRequest(context) {
     });
   }
 
+  // Public Live Form Hub Manifest: GET/OPTIONS /api/public/hub/:workspaceId
+  const hubApiMatch = pathname.match(/^\/api\/public\/hub\/([a-zA-Z0-9_-]+)\/?$/);
+  if (hubApiMatch) {
+    const origin = request.headers.get('Origin') || '*';
+    if (method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+    if (method === 'GET') {
+      const requestedId = hubApiMatch[1];
+      const isDefault = requestedId === 'default' || requestedId === 'self';
+      const targetAccountId = isDefault ? '' : requestedId;
+
+      let wsBrand = sanitizeWorkspaceForClient(await getWorkspace(db, '', env));
+      let removeBranding = Boolean(wsBrand.remove_branding);
+
+      if (!isDefault) {
+        const acct = await db.prepare('SELECT id, name FROM accounts WHERE id = ? LIMIT 1').bind(targetAccountId).first().catch(() => null);
+        if (!acct) {
+          return jsonResp(404, { error: 'Workspace hub not found.' }, corsHeaders(origin));
+        }
+        const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(targetAccountId).first().catch(() => null);
+        const policy = evaluateHostedPolicy({ formAccountId: targetAccountId, subscription: subRow });
+        removeBranding = Boolean(policy.removeBranding);
+
+        let tenantBrand = {};
+        const tbRow = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${targetAccountId}`).first().catch(() => null);
+        if (tbRow?.value) {
+          try {
+            tenantBrand = JSON.parse(tbRow.value) || {};
+          } catch {}
+        }
+        wsBrand = {
+          ...wsBrand,
+          brand_name: tenantBrand.brand_name || acct.name || 'AskForms',
+          logo_url: tenantBrand.logo_url || '',
+          accent_color: tenantBrand.accent_color || wsBrand.accent_color || '#14383e',
+          bg_color: tenantBrand.bg_color || wsBrand.bg_color || '#f7f9fa',
+          font_preset: tenantBrand.font_preset || wsBrand.font_preset || 'minimal',
+          radius_preset: tenantBrand.radius_preset || wsBrand.radius_preset || 'soft',
+          remove_branding: removeBranding,
+        };
+      }
+
+      const rawForms = await listFormsWithCounts(db, targetAccountId);
+      const publicOrigin = baseUrl.replace(/^https:\/\/(workspace|demo)\.askforms\.app$/i, 'https://askforms.app');
+      const activeForms = rawForms
+        .filter((f) => !f.is_archived && f.is_active !== 0 && f.config?.hubVisible !== false)
+        .map((f) => {
+          const cfg = f.config || {};
+          const slug = cfg.slug || f.slug || f.id;
+          const visibleFields = Array.isArray(cfg.fields)
+            ? cfg.fields.filter((fld) => !['heading', 'paragraph', 'page_break'].includes(fld.type)).length
+            : 0;
+          return {
+            id: f.id,
+            slug,
+            name: f.name || cfg.name || 'Form',
+            description: cfg.description || f.client_name || '',
+            layout: cfg.layout || 'classic',
+            submit_label: cfg.submitLabel || f.submit_label || 'Submit',
+            field_count: visibleFields,
+            url: `${publicOrigin}/f/${encodeURIComponent(slug)}`,
+            embed_url: `${publicOrigin}/embed/${encodeURIComponent(slug)}`,
+          };
+        });
+
+      return jsonResp(
+        200,
+        {
+          ok: true,
+          workspace: {
+            id: isDefault ? 'default' : targetAccountId,
+            brand_name: wsBrand.brand_name || 'AskForms',
+            logo_url: wsBrand.logo_url || '',
+            accent_color: wsBrand.accent_color || '#14383e',
+            bg_color: wsBrand.bg_color || '#f7f9fa',
+            font_preset: wsBrand.font_preset || 'minimal',
+            radius_preset: wsBrand.radius_preset || 'soft',
+            remove_branding: removeBranding,
+          },
+          forms: activeForms,
+        },
+        { ...corsHeaders(origin), 'Cache-Control': 'public, max-age=30' }
+      );
+    }
+  }
+
   // Public Form Page & Stateless Ingestion: GET/POST/OPTIONS /f/:slug
   const formRouteMatch = pathname.match(/^\/f\/([a-zA-Z0-9_-]+)\/?$/);
   if (formRouteMatch) {
@@ -959,10 +1047,16 @@ export async function onRequest(context) {
       return { ...base, brand_name: 'AskForms', logo_url: '', auth_enabled: true };
     }
     if (edgeSession.role === 'tenant') {
+      let tenantBrand = {};
+      try {
+        const tbRow = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${edgeSession.accountId}`).first();
+        if (tbRow?.value) tenantBrand = JSON.parse(tbRow.value) || {};
+      } catch {}
       return {
         ...base,
-        brand_name: edgeSession.holder || 'AskForms',
-        license_holder: edgeSession.holder || 'Hosted Workspace',
+        ...tenantBrand,
+        brand_name: tenantBrand.brand_name || edgeSession.holder || 'AskForms',
+        license_holder: tenantBrand.license_holder || edgeSession.holder || 'Hosted Workspace',
         auth_enabled: true,
         session_role: 'tenant',
         account_id: edgeSession.accountId,
@@ -2490,10 +2584,37 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/workspace' && method === 'PATCH') {
-    if (tenantAccountId !== null) {
-      return jsonResp(403, { error: 'Workspace settings are managed by the instance owner.' });
-    }
     const body = await request.json().catch(() => ({}));
+    if (tenantAccountId !== null) {
+      const tenantKeys = [
+        'brand_name',
+        'website_url',
+        'support_email',
+        'license_holder',
+        'logo_url',
+        'accent_color',
+        'accent_text_color',
+        'bg_color',
+        'font_preset',
+        'radius_preset',
+        'thanks_heading',
+        'thanks_body',
+        'email_footer',
+      ];
+      let current = {};
+      try {
+        const row = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${tenantAccountId}`).first();
+        if (row?.value) current = JSON.parse(row.value) || {};
+      } catch {}
+      for (const k of tenantKeys) {
+        if (body[k] !== undefined) current[k] = body[k];
+      }
+      if (body.brand_name) {
+        await db.prepare('UPDATE accounts SET name = ? WHERE id = ?').bind(String(body.brand_name).slice(0, 80), tenantAccountId).run().catch(() => {});
+      }
+      await setSetting(db, `tenant_brand:${tenantAccountId}`, JSON.stringify(current));
+      return jsonResp(200, { workspace: await getScopedWorkspace() });
+    }
     const allowedKeys = [
       'brand_name',
       'website_url',
@@ -2523,6 +2644,26 @@ export async function onRequest(context) {
       await setSetting(db, 'resend_api_key', body.email_api_key);
     }
     return jsonResp(200, { workspace: sanitizeWorkspaceForClient(await getWorkspace(db, '', env)) });
+  }
+
+  if (pathname === '/api/workspace/analyze-brand' && method === 'POST') {
+    if (tenantAccountId) {
+      const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(tenantAccountId).first();
+      const policy = evaluateHostedPolicy({ formAccountId: tenantAccountId, subscription: subRow });
+      if (policy.plan === 'free' || policy.tier === 'free') {
+        return jsonResp(403, {
+          error: 'Website Brand Analysis is included on Starter and Unlimited plans. Upgrade to pull your logo and colours automatically.',
+          code: 'UPGRADE_REQUIRED',
+        });
+      }
+    }
+    const body = await request.json().catch(() => ({}));
+    try {
+      const brand = await analyzeWebsiteBrand(body.url || '');
+      return jsonResp(200, { ok: true, brand });
+    } catch (err) {
+      return jsonResp(400, { error: err?.message || 'Unable to analyze that website.' });
+    }
   }
 
   if (pathname === '/api/workspace/backup.json' && method === 'GET') {
