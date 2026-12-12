@@ -328,6 +328,7 @@ async function getWorkspace(db, reqOrigin = '', env = {}) {
     thanks_body: map.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
     email_footer: map.email_footer || '',
     remove_branding: removeBrandingRaw === 'true',
+    use_custom_portal_logo: map.use_custom_portal_logo === 'true',
     email_provider: map.email_provider || 'local',
     mail_from: map.mail_from || env.MAIL_FROM || 'noreply@askforms.app',
     smtp_relay_url: map.smtp_relay_url || '',
@@ -382,6 +383,7 @@ async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = 
     thanks_body: tenantBrand.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
     email_footer: tenantBrand.email_footer || '',
     remove_branding: Boolean(tenantBrand.remove_branding),
+    use_custom_portal_logo: Boolean(tenantBrand.use_custom_portal_logo),
     email_provider: tenantBrand.email_provider || 'local',
     mail_from: tenantBrand.mail_from || '',
     smtp_relay_url: '',
@@ -3079,12 +3081,17 @@ export async function onRequest(context) {
       for (const k of tenantKeys) {
         if (body[k] !== undefined) current[k] = body[k];
       }
-      if (body.remove_branding !== undefined) {
+      if (body.remove_branding !== undefined || body.use_custom_portal_logo !== undefined) {
         const policy = await evaluateAccountPolicy(db, tenantAccountId, env);
         if (policy.plan !== 'free') {
-          const rb = Boolean(body.remove_branding);
-          current.remove_branding = rb;
-          await db.prepare(`UPDATE subscriptions SET remove_branding = ?, updated_at = datetime('now') WHERE account_id = ?`).bind(rb ? 1 : 0, tenantAccountId).run().catch(() => {});
+          if (body.remove_branding !== undefined) {
+            const rb = Boolean(body.remove_branding);
+            current.remove_branding = rb;
+            await db.prepare(`UPDATE subscriptions SET remove_branding = ?, updated_at = datetime('now') WHERE account_id = ?`).bind(rb ? 1 : 0, tenantAccountId).run().catch(() => {});
+          }
+          if (body.use_custom_portal_logo !== undefined) {
+            current.use_custom_portal_logo = Boolean(body.use_custom_portal_logo);
+          }
         }
       }
       if (body.brand_name) {
@@ -3114,6 +3121,7 @@ export async function onRequest(context) {
       'default_webhook_url',
       'admin_email',
       'remove_branding',
+      'use_custom_portal_logo',
     ];
     for (const k of allowedKeys) {
       if (body[k] !== undefined) await setSetting(db, k, body[k]);

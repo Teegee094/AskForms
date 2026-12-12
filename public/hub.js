@@ -48,7 +48,7 @@
     '.afh-card-shell{background:#ffffff;border:1px solid rgba(20,56,62,0.12);border-radius:16px;overflow:hidden;box-shadow:0 12px 32px -12px rgba(14,42,47,0.14);}',
     '.afh-head{padding:16px 20px;color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:12px;}',
     '.afh-head-left{display:flex;align-items:center;gap:10px;min-width:0;}',
-    '.afh-logo{height:24px;max-width:120px;object-fit:contain;display:block;border-radius:4px;}',
+    '.afh-logo{height:26px;max-width:120px;object-fit:contain;display:block;border-radius:6px;background:#ffffff;padding:2px 4px;}',
     '.afh-title{font-size:15.5px;font-weight:700;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.afh-back{height:30px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.14);color:#ffffff;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;}',
     '.afh-back:hover{background:rgba(255,255,255,0.24);}',

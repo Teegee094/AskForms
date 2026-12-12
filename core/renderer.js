@@ -611,8 +611,7 @@ export function renderPublicFormPage({
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
-  <link rel="alternate icon" href="/favicon.ico?v=3" />
+  ${theme.logoUrl ? `<link rel="icon" href="${escapeHtml(theme.logoUrl)}" />` : '<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />\n  <link rel="alternate icon" href="/favicon.ico?v=3" />'}
   <title>${escapeHtml(form.name)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1433,8 +1432,7 @@ export function renderThanksPage(form, workspace = {}, customHeading = '', custo
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
-  <link rel="alternate icon" href="/favicon.ico?v=3" />
+  ${theme.logoUrl ? `<link rel="icon" href="${escapeHtml(theme.logoUrl)}" />` : '<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />\n  <link rel="alternate icon" href="/favicon.ico?v=3" />'}
   <title>${escapeHtml(heading)} | ${escapeHtml(theme.brandName)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

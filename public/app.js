@@ -255,11 +255,10 @@ function renderTopbar() {
   const pt = getPlanTierState();
   const canBrandTopbar = Boolean(isDemoMode() || !pt.isHosted || !pt.isFree);
   const impersonating = Boolean(ws.license?.impersonating);
-  const topbarLogoBg = ws.header_color || ws.accent_color || '#14383e';
-  const brandHtml =
-    canBrandTopbar && ws.logo_url
-      ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:${escapeHtml(topbarLogoBg)};padding:3px;flex-shrink:0;overflow:hidden;"><img src="${escapeHtml(ws.logo_url)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" onerror="this.parentElement.style.display='none'" /></span><span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`
-      : `${icons.brand}<span class="brand-name">${escapeHtml(canBrandTopbar && ws.brand_name ? ws.brand_name : 'AskForms')}</span>`;
+  const showPersonalLogo = Boolean(canBrandTopbar && ws.use_custom_portal_logo && ws.logo_url);
+  const brandHtml = showPersonalLogo
+    ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#ffffff;border:1px solid var(--border);padding:3px;flex-shrink:0;overflow:hidden;"><img src="${escapeHtml(ws.logo_url)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" onerror="this.parentElement.style.display='none'" /></span><span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`
+    : `${icons.brand}<span class="brand-name">AskForms</span>`;
 
   const isMobile = window.innerWidth <= 1024;
   const isExpanded = isMobile ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
@@ -1735,21 +1734,37 @@ function renderWorkspaceView(shouldAnimate) {
           ${(() => {
             const pt = getPlanTierState();
             if (pt.isHosted && pt.isFree) {
-              return `<div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
-                <div>
-                  <div class="cell-primary">Remove AskForms footer branding <span class="tag" style="margin-left:6px;background:#fef3c7;color:#92400e;">Starter+</span></div>
-                  <div class="cell-secondary">Upgrade to Starter ($19/mo) to remove the AskForms badge from all public forms.</div>
+              return `
+                <div class="toggle-row">
+                  <div>
+                    <div class="cell-primary">Use personal logo in workspace header <span class="tag" style="margin-left:6px;background:#fef3c7;color:#92400e;">Starter+</span></div>
+                    <div class="cell-secondary">Replace the AskForms mark in your portal top bar with your uploaded brand logo.</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade</button>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade</button>
-              </div>`;
+                <div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
+                  <div>
+                    <div class="cell-primary">Remove AskForms footer branding <span class="tag" style="margin-left:6px;background:#fef3c7;color:#92400e;">Starter+</span></div>
+                    <div class="cell-secondary">Upgrade to Starter ($19/mo) to remove the AskForms badge from all public forms.</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade</button>
+                </div>`;
             }
-            return `<div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
-              <div>
-                <div class="cell-primary">Remove AskForms footer branding</div>
-                <div class="cell-secondary">Hide the small powered-by badge on public hosted forms.</div>
+            return `
+              <div class="toggle-row">
+                <div>
+                  <div class="cell-primary">Use personal logo in workspace header</div>
+                  <div class="cell-secondary">Replace the AskForms logo in the top-left of your workspace with your Brand Logo.</div>
+                </div>
+                <label class="toggle-switch"><input type="checkbox" id="ws-custom-portal-logo" name="use_custom_portal_logo" ${ws.use_custom_portal_logo ? 'checked' : ''} /><span class="toggle-track"></span></label>
               </div>
-              <label class="toggle-switch"><input type="checkbox" id="ws-remove-branding" name="remove_branding" ${ws.remove_branding ? 'checked' : ''} /><span class="toggle-track"></span></label>
-            </div>`;
+              <div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
+                <div>
+                  <div class="cell-primary">Remove AskForms footer branding</div>
+                  <div class="cell-secondary">Hide the small powered-by badge on public hosted forms.</div>
+                </div>
+                <label class="toggle-switch"><input type="checkbox" id="ws-remove-branding" name="remove_branding" ${ws.remove_branding ? 'checked' : ''} /><span class="toggle-track"></span></label>
+              </div>`;
           })()}
         </section>
 
@@ -4911,6 +4926,7 @@ document.addEventListener('submit', async (e) => {
       email_footer: String(fd.get('email_footer') || '').trim(),
       thanks_body: String(fd.get('thanks_body') || '').trim(),
       remove_branding: fd.get('remove_branding') === 'on',
+      use_custom_portal_logo: fd.get('use_custom_portal_logo') === 'on',
     };
     try {
       await api.updateWorkspace(payload);
