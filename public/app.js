@@ -378,59 +378,79 @@ function openUpgradeModal(recommendedPlan = 'starter') {
   const email = state.hostedAccount?.account?.email || state.session?.email || '';
   const orgName = state.hostedAccount?.account?.org_name || state.workspace?.brand_name || '';
 
+  const checkSvg = `<svg class="up-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+
   const renderModal = () => {
-    const starterPrice = billing === 'annual' ? '$199 / yr' : '$19 / mo';
-    const unlimitedPrice = billing === 'annual' ? '$399 / yr' : '$39 / mo';
+    const isAnnual = billing === 'annual';
+    const starterAmt = isAnnual ? '$199' : '$19';
+    const unlimitedAmt = isAnnual ? '$399' : '$39';
+    const unitLabel = isAnnual ? '/ yr AUD' : '/ mo AUD';
+
+    const starterFeatures = [
+      'Unlimited active forms',
+      '2,500 submissions / month',
+      'Remove AskForms branding',
+      '1 custom domain with SSL',
+      'PDF attachments & webhooks',
+    ];
+    const unlimitedFeatures = [
+      'Unlimited active forms',
+      '50,000 submissions / month',
+      'Remove AskForms branding',
+      'Up to 5 custom domains',
+      'Priority edge delivery',
+    ];
+
     const html = `
-      <div class="modal-header">
+      <div class="upgrade-modal-head">
         <div>
-          <h2 class="modal-title" style="margin:0;">Upgrade your AskForms plan</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">Current plan: <strong>${escapeHtml(pt.planLabel)}</strong> (${escapeHtml(email || 'Workspace')})</p>
+          <h2 class="upgrade-modal-title">Upgrade your plan</h2>
+          <p class="upgrade-modal-sub">Current plan: <strong>${escapeHtml(pt.planLabel)}</strong> &middot; ${escapeHtml(email || 'Workspace')}</p>
         </div>
-        <button type="button" class="icon-circle-btn" id="upgrade-modal-close" aria-label="Close">&times;</button>
+        <button type="button" class="upgrade-modal-close" id="upgrade-modal-close" aria-label="Close">&times;</button>
       </div>
-      <div class="modal-body" style="padding:20px 24px 24px;">
-        <div style="display:flex;justify-content:center;margin-bottom:18px;">
-          <div class="filter-pills" role="group" aria-label="Billing interval">
-            <button type="button" class="filter-pill ${billing === 'monthly' ? 'active' : ''}" data-up-billing="monthly">Monthly</button>
-            <button type="button" class="filter-pill ${billing === 'annual' ? 'active' : ''}" data-up-billing="annual">Yearly</button>
+      <div class="upgrade-modal-body">
+        <div class="upgrade-billing-row">
+          <div class="upgrade-seg" role="group" aria-label="Billing interval">
+            <button type="button" class="upgrade-seg-btn ${!isAnnual ? 'active' : ''}" data-up-billing="monthly">Monthly</button>
+            <button type="button" class="upgrade-seg-btn ${isAnnual ? 'active' : ''}" data-up-billing="annual">Yearly</button>
           </div>
         </div>
-        <div id="upgrade-err" class="hidden" style="padding:10px 12px;border-radius:10px;margin-bottom:14px;background:var(--danger-soft);border:1px solid #fecaca;color:var(--danger);font-size:13px;"></div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
-          <div class="card card-padded" style="border-color:${recommendedPlan === 'starter' ? 'var(--brand-teal)' : 'var(--border)'};display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-            <div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <strong style="font-size:16px;color:var(--ink);">Starter</strong>
-                <span style="font-size:17px;font-weight:800;color:var(--brand-petrol);">${starterPrice} <small style="font-size:11px;font-weight:600;color:var(--ink-muted);">AUD</small></span>
+        <div id="upgrade-err" class="upgrade-err hidden"></div>
+        <div class="upgrade-grid">
+          <div class="upgrade-card ${recommendedPlan === 'starter' && !pt.isStarter ? 'is-featured' : ''}">
+            <div class="upgrade-card-top">
+              <div class="upgrade-card-head">
+                <span class="upgrade-card-name">Starter</span>
+                ${pt.isStarter ? '<span class="tag tag-accent">Current</span>' : ''}
               </div>
-              <ul style="margin:12px 0 0;padding-left:18px;font-size:13px;color:var(--ink-sub);display:flex;flex-direction:column;gap:6px;">
-                <li>Unlimited active forms</li>
-                <li>2,500 submissions / month</li>
-                <li>Remove AskForms branding</li>
-                <li>1 custom domain with SSL</li>
-                <li>PDF attachments &amp; webhooks</li>
+              <div class="upgrade-price-row">
+                <span class="upgrade-price tabular-nums">${starterAmt}</span>
+                <span class="upgrade-unit">${unitLabel}</span>
+              </div>
+              <ul class="upgrade-list">
+                ${starterFeatures.map((f) => `<li>${checkSvg}<span>${f}</span></li>`).join('')}
               </ul>
             </div>
-            <button type="button" class="btn ${pt.isStarter ? 'btn-secondary' : 'btn-primary'}" style="width:100%;" data-start-upgrade="starter" ${pt.isStarter ? 'disabled' : ''}>
+            <button type="button" class="btn ${pt.isStarter ? 'btn-secondary' : 'btn-primary'} upgrade-cta" data-start-upgrade="starter" ${pt.isStarter ? 'disabled' : ''}>
               ${pt.isStarter ? 'Current Plan' : 'Choose Starter'}
             </button>
           </div>
-          <div class="card card-padded" style="border-color:${recommendedPlan === 'unlimited' ? 'var(--brand-teal)' : 'var(--border)'};display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-            <div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <strong style="font-size:16px;color:var(--ink);">Unlimited</strong>
-                <span style="font-size:17px;font-weight:800;color:var(--brand-petrol);">${unlimitedPrice} <small style="font-size:11px;font-weight:600;color:var(--ink-muted);">AUD</small></span>
+          <div class="upgrade-card ${recommendedPlan === 'unlimited' && !pt.isUnlimited ? 'is-featured' : ''}">
+            <div class="upgrade-card-top">
+              <div class="upgrade-card-head">
+                <span class="upgrade-card-name">Unlimited</span>
+                ${pt.isUnlimited ? '<span class="tag tag-accent">Current</span>' : ''}
               </div>
-              <ul style="margin:12px 0 0;padding-left:18px;font-size:13px;color:var(--ink-sub);display:flex;flex-direction:column;gap:6px;">
-                <li>Unlimited active forms</li>
-                <li>50,000 submissions / month</li>
-                <li>Remove AskForms branding</li>
-                <li>Up to 5 custom domains</li>
-                <li>Priority edge delivery</li>
+              <div class="upgrade-price-row">
+                <span class="upgrade-price tabular-nums">${unlimitedAmt}</span>
+                <span class="upgrade-unit">${unitLabel}</span>
+              </div>
+              <ul class="upgrade-list">
+                ${unlimitedFeatures.map((f) => `<li>${checkSvg}<span>${f}</span></li>`).join('')}
               </ul>
             </div>
-            <button type="button" class="btn ${pt.isUnlimited ? 'btn-secondary' : 'btn-primary'}" style="width:100%;" data-start-upgrade="unlimited" ${pt.isUnlimited ? 'disabled' : ''}>
+            <button type="button" class="btn ${pt.isUnlimited ? 'btn-secondary' : 'btn-primary'} upgrade-cta" data-start-upgrade="unlimited" ${pt.isUnlimited ? 'disabled' : ''}>
               ${pt.isUnlimited ? 'Current Plan' : 'Choose Unlimited'}
             </button>
           </div>
@@ -438,7 +458,8 @@ function openUpgradeModal(recommendedPlan = 'starter') {
       </div>
     `;
     els.modal.innerHTML = html;
-    els.modal.style.maxWidth = '580px';
+    els.modal.style.width = 'min(640px, calc(100vw - 32px))';
+    els.modal.style.maxWidth = '640px';
     els.modalBackdrop.classList.remove('hidden');
     els.modal.classList.remove('hidden');
 
@@ -466,7 +487,12 @@ function openUpgradeModal(recommendedPlan = 'starter') {
           const res = await fetch('/api/checkout', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ plan: targetPlan, billing, email, orgName }),
+            body: JSON.stringify({
+              plan: targetPlan,
+              interval: billing === 'annual' ? 'year' : 'month',
+              email,
+              holder: orgName,
+            }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok || !data.checkoutUrl) throw new Error(data.error || 'Checkout unavailable right now.');

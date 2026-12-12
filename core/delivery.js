@@ -181,7 +181,7 @@ export async function createStripeCheckoutSession({
     status: 200,
     checkoutUrl: data.url,
     sessionId: data.id,
-    plan: cleanPlan,
+    plan: isSelfHosted ? 'self-hosted' : tier,
   };
 }
 
