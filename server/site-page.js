@@ -1663,7 +1663,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           </h1>
           <div class="hero-side">
             <p class="hero-lead">
-              Collect submissions on your own domain, validate at Cloudflare edge speed, and forward directly to email PDFs, Sheets, or HMAC webhooks without storing a single byte.
+              Publish forms on your own domain and send every response straight to your inbox, spreadsheets, or tools without storing customer data.
             </p>
             <div class="hero-ctas">
               <a class="af-btn af-btn-primary" href="#pricing">Start free</a>
@@ -2161,7 +2161,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
 
   ${renderSharedSiteFooter()}
 
-  <script src="/widget.js" data-form="${escapeHtml(defaultFormId)}" data-mode="drawer" data-launcher="false" async></script>
+  <script src="/widget.js?v=4" data-form="${escapeHtml(defaultFormId)}" data-mode="drawer" data-launcher="false" async></script>
   <script>
     (function () {
       var prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

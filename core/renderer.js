@@ -572,7 +572,7 @@ export function renderPublicFormPage({
     .af-scroll-area {
       flex: 1 1 auto;
       min-height: 0;
-      ${embedded ? 'overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 16px;' : 'padding: 36px 18px 28px;'}
+      ${embedded ? `overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px ${!removeBranding ? '56px' : '16px'};` : `padding: 36px 18px ${!removeBranding ? '72px' : '32px'};`}
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -777,18 +777,23 @@ export function renderPublicFormPage({
     .af-star-btn:active { transform: translateY(1px) scale(0.95); }
     .af-star-btn:hover, .af-star-btn.lit { border-color: ${theme.accent}; color: ${theme.accent}; }
     .af-powered {
-      flex-shrink: 0;
-      ${embedded ? '' : 'position: sticky; bottom: 0;'}
-      width: 100%;
-      padding: 10px 14px;
-      text-align: center;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 0 16px;
       font-size: 12px;
       color: ${theme.muted};
-      background: ${embedded ? '#ffffff' : 'rgba(238, 244, 246, 0.94)'};
+      background: ${embedded ? '#ffffff' : 'rgba(238, 244, 246, 0.96)'};
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border-top: 1px solid ${theme.border};
-      z-index: 10;
+      z-index: 40;
     }
     .af-powered a { color: ${theme.ink}; font-weight: 600; text-decoration: none; }
     .af-powered a:hover { text-decoration: underline; }
