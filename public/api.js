@@ -7,15 +7,21 @@ export function isDemoMode() {
   return IS_DEMO_MODE;
 }
 
-const DEMO_STORAGE_KEY = 'askforms_demo_studio_v4';
+const DEMO_STORAGE_KEY = 'askforms_demo_studio_v5';
 
 const DEMO_CHANNEL_DEFS = [
-  { id: 'email_resend', name: 'Email (Resend)', cost: 'Free (3,000/mo)', description: 'Formatted emails with Reply-To and PDF summary.', fields: [{ key: 'to', label: 'Recipient Email', placeholder: 'owner@yourdomain.com.au', type: 'email' }, { key: 'apiKey', label: 'Resend API Key', placeholder: 'Enter Resend API key', type: 'text' }] },
-  { id: 'ntfy', name: 'ntfy Push', cost: 'Free Open Source', description: 'Instant iOS & Android push alerts via ntfy.sh.', fields: [{ key: 'topic', label: 'ntfy Topic Name', placeholder: 'askforms-alerts', type: 'text' }] },
-  { id: 'telegram', name: 'Telegram', cost: 'Free', description: 'Push alerts directly to your Telegram chat.', fields: [{ key: 'botToken', label: 'Bot Token', placeholder: 'Enter Telegram bot token', type: 'text' }, { key: 'chatId', label: 'Chat ID', placeholder: 'Enter numeric chat ID', type: 'text' }] },
-  { id: 'discord', name: 'Discord', cost: 'Free', description: 'Rich embed notification cards posted into Discord.', fields: [{ key: 'webhookUrl', label: 'Webhook URL', placeholder: 'Paste Discord webhook URL', type: 'url' }] },
-  { id: 'slack', name: 'Slack', cost: 'Free', description: 'Clean enquiry summary cards sent straight into Slack.', fields: [{ key: 'webhookUrl', label: 'Incoming Webhook URL', placeholder: 'Paste Slack webhook URL', type: 'url' }] },
-  { id: 'teams', name: 'Microsoft Teams', cost: 'Free', description: 'Cards posted directly into Microsoft Teams channels.', fields: [{ key: 'webhookUrl', label: 'Teams Webhook URL', placeholder: 'Paste Teams webhook URL', type: 'url' }] },
+  { id: 'email_resend', name: 'Email (Resend)', cost: 'Free (3,000/mo)', category: 'Email', description: 'Formatted enquiry emails with 1-click Reply-To directly to your inbox.', fields: [{ key: 'to', label: 'Recipient Email', placeholder: 'owner@yourdomain.com.au', type: 'email' }, { key: 'from', label: 'From Address', placeholder: 'AskForms <noreply@yourdomain.com>', type: 'text' }, { key: 'apiKey', label: 'Resend API Key', placeholder: 'Enter Resend API key', type: 'text' }] },
+  { id: 'ntfy', name: 'ntfy Push', cost: '100% Free & Open Source', category: 'Mobile Push', description: 'Instant native iOS & Android push alerts via ntfy.sh with zero account required.', fields: [{ key: 'topic', label: 'ntfy Topic Name', placeholder: 'askforms-mybusiness-9281', type: 'text' }, { key: 'serverUrl', label: 'Server URL (optional)', placeholder: 'https://ntfy.sh', type: 'url' }] },
+  { id: 'telegram', name: 'Telegram', cost: '100% Free Unlimited', category: 'Messaging', description: 'Instant push alerts to your phone or team group via Telegram Bot.', fields: [{ key: 'botToken', label: 'Bot Token', placeholder: 'Enter Telegram bot token', type: 'text' }, { key: 'chatId', label: 'Chat ID', placeholder: 'Enter numeric chat ID', type: 'text' }] },
+  { id: 'discord', name: 'Discord', cost: '100% Free Unlimited', category: 'Team Chat', description: 'Rich embed enquiry cards posted directly into your Discord channel.', fields: [{ key: 'webhookUrl', label: 'Channel Webhook URL', placeholder: 'Paste Discord webhook URL', type: 'url' }] },
+  { id: 'slack', name: 'Slack', cost: '100% Free', category: 'Team Chat', description: 'Clean enquiry summary cards sent straight into any Slack channel.', fields: [{ key: 'webhookUrl', label: 'Incoming Webhook URL', placeholder: 'Paste Slack webhook URL', type: 'url' }] },
+  { id: 'whatsapp', name: 'WhatsApp', cost: 'Free (CallMeBot)', category: 'Messaging', description: 'Direct WhatsApp push alerts to your mobile via CallMeBot.', fields: [{ key: 'phone', label: 'Phone (with country code)', placeholder: '+61412345678', type: 'text' }, { key: 'apiKey', label: 'CallMeBot API Key', placeholder: 'Enter CallMeBot API key', type: 'text' }] },
+  { id: 'teams', name: 'Microsoft Teams', cost: '100% Free', category: 'Team Chat', description: 'Enquiry cards posted directly into any Microsoft Teams channel.', fields: [{ key: 'webhookUrl', label: 'Teams Webhook URL', placeholder: 'Paste Teams webhook URL', type: 'url' }] },
+  { id: 'google_chat', name: 'Google Chat', cost: '100% Free', category: 'Team Chat', description: 'Instant notifications into your Google Workspace Chat Space.', fields: [{ key: 'webhookUrl', label: 'Space Webhook URL', placeholder: 'Paste Google Chat webhook URL', type: 'url' }] },
+  { id: 'line', name: 'LINE', cost: 'Free Tier (200/mo)', category: 'Messaging', description: 'Direct push notifications to your LINE account or staff group.', fields: [{ key: 'channelToken', label: 'Channel Access Token', placeholder: 'Enter LINE channel token', type: 'text' }, { key: 'toId', label: 'User or Group ID', placeholder: 'Enter LINE user or group ID', type: 'text' }] },
+  { id: 'wechat', name: 'WeChat Work', cost: '100% Free', category: 'Messaging', description: 'Markdown alerts sent directly to a WeChat Work (WeCom) group robot.', fields: [{ key: 'webhookUrl', label: 'WeCom Robot Webhook URL', placeholder: 'Paste WeCom webhook URL', type: 'url' }] },
+  { id: 'gotify', name: 'Gotify Push', cost: '100% Free & Open Source', category: 'Mobile Push', description: 'Self-hosted open-source mobile push notifications via Gotify.', fields: [{ key: 'serverUrl', label: 'Gotify Server URL', placeholder: 'https://push.yourdomain.com', type: 'url' }, { key: 'appToken', label: 'Application Token', placeholder: 'Enter Gotify app token', type: 'text' }] },
+  { id: 'custom_webhook', name: 'Custom Webhook', cost: '100% Free', category: 'Automation & CRM', description: 'Send JSON payloads to Make, n8n, Zapier, ServiceM8, Cliniko, or any CRM.', fields: [{ key: 'webhookUrl', label: 'Endpoint URL', placeholder: 'Paste destination webhook URL', type: 'url' }] },
 ];
 
 function createDefaultDemoStore() {
@@ -338,15 +344,81 @@ export const api = {
     }
     return request('/api/channels/test', { method: 'POST', body: JSON.stringify({ channelId, cfg }) });
   },
-  getHostedAccount: async () => (IS_DEMO_MODE ? { isHosted: false } : request('/api/hosted/account')),
-  setHostedPassword: (newPassword) => request('/api/hosted/password', { method: 'POST', body: JSON.stringify({ newPassword }) }),
-  addHostedDomain: (hostname) => request('/api/hosted/domains', { method: 'POST', body: JSON.stringify({ hostname }) }),
-  deleteHostedDomain: (id) => request(`/api/hosted/domains/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  toggleBrandingAddon: (remove_branding) => request('/api/hosted/branding-addon', { method: 'POST', body: JSON.stringify({ remove_branding }) }),
-  listPartnerClients: () => request('/api/partner/clients'),
-  createPartnerClient: (domain, holder) => request('/api/partner/clients', { method: 'POST', body: JSON.stringify({ domain, holder }) }),
-  impersonateClient: (domain, holder) => request('/api/partner/impersonate', { method: 'POST', body: JSON.stringify({ domain, holder }) }),
-  exitImpersonation: () => request('/api/partner/exit-impersonation', { method: 'POST' }),
+  getHostedAccount: async () => {
+    if (IS_DEMO_MODE) {
+      const store = loadDemoStore();
+      const domains = Array.isArray(store.demoDomains) ? store.demoDomains : [];
+      return {
+        isHosted: true,
+        account: { id: 'demo_acc', email: 'demo@yourcompany.com', org_name: store.workspace?.brand_name || 'Demo Studio', hasPassword: Boolean(store.demoHasPassword) },
+        subscription: { plan: 'unlimited', status: 'active', remove_branding: store.workspace?.remove_branding ? 1 : 0, monthly_limit: 50000, submissions_count: 14 },
+        domains,
+        policy: { isHosted: true, active: true, plan: 'unlimited', planLabel: 'Demo (All Features)', removeBranding: true, used: 14, limit: 50000, maxForms: null, maxDomains: 5, usageMonth: new Date().toISOString().slice(0, 7) },
+      };
+    }
+    return request('/api/hosted/account');
+  },
+  setHostedPassword: async (newPassword) => {
+    if (IS_DEMO_MODE) {
+      const store = loadDemoStore();
+      store.demoHasPassword = true;
+      saveDemoStore(store);
+      return { ok: true, hasPassword: true, demo: true };
+    }
+    return request('/api/hosted/password', { method: 'POST', body: JSON.stringify({ newPassword }) });
+  },
+  addHostedDomain: async (hostname) => {
+    if (IS_DEMO_MODE) {
+      const clean = String(hostname || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+      if (!clean || !clean.includes('.')) throw new Error('Enter a valid hostname such as forms.yourcompany.com');
+      const store = loadDemoStore();
+      const domains = Array.isArray(store.demoDomains) ? store.demoDomains : [];
+      const dom = { id: 'demo_dom_' + Math.random().toString(36).slice(2, 7), hostname: clean, verified: 1 };
+      store.demoDomains = [dom, ...domains];
+      saveDemoStore(store);
+      return { domain: dom, demo: true };
+    }
+    return request('/api/hosted/domains', { method: 'POST', body: JSON.stringify({ hostname }) });
+  },
+  deleteHostedDomain: async (id) => {
+    if (IS_DEMO_MODE) {
+      const store = loadDemoStore();
+      store.demoDomains = (store.demoDomains || []).filter((d) => d.id !== id);
+      saveDemoStore(store);
+      return { deleted: true, demo: true };
+    }
+    return request(`/api/hosted/domains/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  toggleBrandingAddon: async (remove_branding) => {
+    if (IS_DEMO_MODE) {
+      const store = loadDemoStore();
+      store.workspace = { ...store.workspace, remove_branding: Boolean(remove_branding) };
+      saveDemoStore(store);
+      return { ok: true, remove_branding: Boolean(remove_branding) };
+    }
+    return request('/api/hosted/branding-addon', { method: 'POST', body: JSON.stringify({ remove_branding }) });
+  },
+  generateMcpToken: async () => {
+    if (IS_DEMO_MODE) {
+      return {
+        ok: true,
+        demo: true,
+        endpoint: 'https://workspace.askforms.app/api/mcp',
+        token: 'af_mcp_demo_sign_in_to_generate_real_token',
+      };
+    }
+    return request('/api/hosted/mcp-token', { method: 'POST' });
+  },
+  resetDemoSandbox: () => {
+    try {
+      localStorage.removeItem(DEMO_STORAGE_KEY);
+    } catch {}
+    return Promise.resolve({ ok: true });
+  },
+  listPartnerClients: () => (IS_DEMO_MODE ? Promise.resolve({ clients: [] }) : request('/api/partner/clients')),
+  createPartnerClient: (domain, holder) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/clients', { method: 'POST', body: JSON.stringify({ domain, holder }) })),
+  impersonateClient: (domain, holder) => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/impersonate', { method: 'POST', body: JSON.stringify({ domain, holder }) })),
+  exitImpersonation: () => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/partner/exit-impersonation', { method: 'POST' })),
 };
 
 export function escapeHtml(value) {

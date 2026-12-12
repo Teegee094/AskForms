@@ -1,4 +1,4 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=13';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=14';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
@@ -1545,7 +1545,7 @@ function renderWorkspaceView(shouldAnimate) {
         </section>
 
         ${
-          !demo && state.hostedAccount?.isHosted
+          state.hostedAccount?.isHosted
             ? (() => {
                 const pt = getPlanTierState();
                 const doms = Array.isArray(state.hostedAccount.domains) ? state.hostedAccount.domains : [];
@@ -1553,20 +1553,20 @@ function renderWorkspaceView(shouldAnimate) {
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                       <h2 class="section-title" style="margin:0;">Plan &amp; Custom Domains</h2>
-                      <span class="tag tag-accent">${escapeHtml(pt.planLabel)} Plan</span>
+                      <span class="tag tag-accent">${escapeHtml(demo ? 'Demo Sandbox' : `${pt.planLabel} Plan`)}</span>
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                       <span class="tag tabular-nums">${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded (${escapeHtml(pt.usageMonth || '')})</span>
-                      ${!pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">${pt.isFree ? 'Upgrade Plan' : 'Upgrade to Unlimited'}</button>` : ''}
+                      ${!demo && !pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">${pt.isFree ? 'Upgrade Plan' : 'Upgrade to Unlimited'}</button>` : ''}
                     </div>
                   </div>
                   <div style="margin-top:8px;">
                     <div class="field-label" style="display:flex;align-items:center;gap:8px;">
                       <span>Custom Domains</span>
-                      ${pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains}</span>`}
+                      ${!demo && pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains || 5}</span>`}
                     </div>
                     ${
-                      pt.isFree
+                      !demo && pt.isFree
                         ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
                             <div style="font-size:13px;color:var(--ink-muted);">Publish forms on <code class="mono">forms.yourcompany.com</code> with automatic SSL. Included on Starter (1 domain) and Unlimited (5 domains).</div>
                             <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter</button>
@@ -1589,7 +1589,7 @@ function renderWorkspaceView(shouldAnimate) {
                             }
                           </div>
                           ${
-                            pt.canAddDomain
+                            demo || pt.canAddDomain
                               ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
                                   <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
                                   <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
@@ -1604,7 +1604,7 @@ function renderWorkspaceView(shouldAnimate) {
                   <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
                     <div class="field-label">${state.hostedAccount.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
                     <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;">
-                      ${state.hostedAccount.account?.hasPassword ? 'You can sign in with either your password or a magic link.' : 'Signed in via magic link. Set a password anytime to enable direct email + password login.'}
+                      ${demo ? 'In Demo Studio, settings stay isolated in your browser only.' : state.hostedAccount.account?.hasPassword ? 'You can sign in with either your password or a magic link.' : 'Signed in via magic link. Set a password anytime to enable direct email + password login.'}
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                       <input class="input" id="hosted-password-input" type="password" minlength="8" placeholder="New password (8+ characters)" style="flex:1;min-width:200px;" autocomplete="new-password" />
@@ -1616,46 +1616,83 @@ function renderWorkspaceView(shouldAnimate) {
             : ''
         }
 
-        ${
-          demo
-            ? ''
-            : `<section class="card card-padded">
-                 <h2 class="section-title">Default Email Provider &amp; Backup</h2>
-                 <div class="form-grid-2">
-                   <div class="field-group">
-                     <label class="field-label" for="ws-provider">Default Provider</label>
-                     <select class="select" id="ws-provider" name="email_provider">
-                       <option value="local" ${ws.email_provider === 'local' ? 'selected' : ''}>Local / Per-Form Override</option>
-                       <option value="resend" ${ws.email_provider === 'resend' ? 'selected' : ''}>Resend API</option>
-                       <option value="postmark" ${ws.email_provider === 'postmark' ? 'selected' : ''}>Postmark API</option>
-                       <option value="smtp_relay" ${ws.email_provider === 'smtp_relay' ? 'selected' : ''}>HTTP / SMTP Relay</option>
-                     </select>
-                   </div>
-                   <div class="field-group">
-                     <label class="field-label" for="ws-from">From Email Address</label>
-                     <input class="input" id="ws-from" name="mail_from" value="${escapeHtml(ws.mail_from || '')}" placeholder="forms@yourdomain.com.au" />
-                   </div>
-                 </div>
-                 <div class="field-group">
-                   <label class="field-label" for="ws-resend">Workspace Email API Key</label>
-                   <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'}) : paste new key to replace` : 're_xxxxxxxxx'}" autocomplete="new-password" />
-                 </div>
-                 ${
-                   state.hostedAccount?.isHosted
-                     ? ''
-                     : `<div class="field-group">
-                          <label class="field-label" for="ws-license-key-input">Single-Domain License Key</label>
-                          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <input class="input mono" id="ws-license-key-input" placeholder="${ws.has_license_key ? `Active (${escapeHtml(ws.license_key_preview)})` : 'Paste ASK1... key'}" style="flex:1;min-width:190px;" />
-                            <button type="button" class="btn btn-secondary btn-sm" data-action="activate-license">Activate Key</button>
-                          </div>
-                        </div>`
-                 }
-                 <div style="padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                   <a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Backup</a>
-                 </div>
-               </section>`
-        }
+        <section class="card card-padded">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+            <h2 class="section-title" style="margin:0;">AI &amp; MCP Form Architect</h2>
+            <span class="tag tag-accent">MCP JSON-RPC</span>
+          </div>
+          <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
+            Connect Claude Desktop, Cursor, or Antigravity to your AskForms workspace. Describe your business and your AI will ask follow-up questions and build live forms with fields and conditional logic directly in your account.
+          </p>
+          <div class="field-group">
+            <label class="field-label">MCP Server Endpoint</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input class="input mono" value="https://workspace.askforms.app/api/mcp" readonly style="flex:1;min-width:220px;" />
+              <button type="button" class="btn btn-secondary btn-sm" data-copy="https://workspace.askforms.app/api/mcp">${icons.copy} Copy URL</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="btn btn-primary btn-sm" data-generate-mcp-token="1">
+              ${state.mcpToken ? 'Rotate MCP Token' : 'Generate MCP Token'}
+            </button>
+            ${demo ? `<span style="font-size:12px;color:var(--ink-muted);">Demo preview &middot; sign in at workspace.askforms.app for a live token.</span>` : ''}
+          </div>
+          ${
+            state.mcpToken
+              ? (() => {
+                  const cfgJson = JSON.stringify(
+                    {
+                      mcpServers: {
+                        askforms: {
+                          url: state.mcpToken.endpoint || 'https://workspace.askforms.app/api/mcp',
+                          headers: { Authorization: `Bearer ${state.mcpToken.token}` },
+                        },
+                      },
+                    },
+                    null,
+                    2
+                  );
+                  return `<div style="margin-top:14px;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                      <span class="field-label" style="margin:0;">Personal MCP Config (copy now, shown once)</span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-copy="${escapeHtml(cfgJson)}">${icons.copy} Copy JSON</button>
+                    </div>
+                    <pre class="mono" style="margin:0;font-size:11.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:var(--brand-petrol);">${escapeHtml(cfgJson)}</pre>
+                  </div>`;
+                })()
+              : ''
+          }
+        </section>
+
+        <section class="card card-padded">
+          <h2 class="section-title">Default Email Provider &amp; Backup</h2>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="ws-provider">Default Provider</label>
+              <select class="select" id="ws-provider" name="email_provider">
+                <option value="local" ${ws.email_provider === 'local' ? 'selected' : ''}>Local / Per-Form Override</option>
+                <option value="resend" ${ws.email_provider === 'resend' ? 'selected' : ''}>Resend API</option>
+                <option value="postmark" ${ws.email_provider === 'postmark' ? 'selected' : ''}>Postmark API</option>
+                <option value="smtp_relay" ${ws.email_provider === 'smtp_relay' ? 'selected' : ''}>HTTP / SMTP Relay</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="ws-from">From Email Address</label>
+              <input class="input" id="ws-from" name="mail_from" value="${escapeHtml(ws.mail_from || '')}" placeholder="forms@yourdomain.com.au" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ws-resend">Workspace Email API Key</label>
+            <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'}) : paste new key to replace` : 'Enter API key'}" autocomplete="new-password" />
+          </div>
+          <div style="padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            ${
+              demo
+                ? `<button type="button" class="btn btn-secondary btn-sm" data-reset-demo="1">Reset Local Demo Sandbox</button>`
+                : `<a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Backup</a>`
+            }
+          </div>
+        </section>
 
         <div style="display:flex;justify-content:flex-end;">
           <button type="submit" class="btn btn-primary">${icons.check} Save Brand Settings</button>
@@ -2567,6 +2604,24 @@ document.addEventListener('click', async (e) => {
   if (upgradeBtn) {
     e.preventDefault();
     openUpgradeModal(upgradeBtn.getAttribute('data-open-upgrade') || 'starter');
+    return;
+  }
+
+  if (e.target.closest('[data-generate-mcp-token]')) {
+    try {
+      const res = await api.generateMcpToken();
+      state.mcpToken = res;
+      render();
+      showToast(res.demo ? 'Demo MCP config preview generated' : 'MCP token generated — copy and save it now');
+    } catch (err) {
+      showToast(err.message || 'Unable to generate MCP token');
+    }
+    return;
+  }
+
+  if (e.target.closest('[data-reset-demo]')) {
+    await api.resetDemoSandbox();
+    window.location.reload();
     return;
   }
 
@@ -4229,12 +4284,10 @@ async function init() {
       state.channelsConfig = chRes.config || {};
     } catch {}
 
-    if (!isDemoMode()) {
-      try {
-        const hosted = await api.getHostedAccount();
-        if (hosted?.isHosted) state.hostedAccount = hosted;
-      } catch {}
-    }
+    try {
+      const hosted = await api.getHostedAccount();
+      if (hosted?.isHosted) state.hostedAccount = hosted;
+    } catch {}
 
     if (isPartnerUser()) {
       try {

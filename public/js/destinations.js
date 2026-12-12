@@ -1,4 +1,4 @@
-import { escapeHtml } from '../api.js?v=10';
+import { escapeHtml } from '../api.js?v=14';
 import { icons } from '../icons.js?v=7';
 import { GOOGLE_SHEETS_APPS_SCRIPT } from './catalog.js?v=2';
 

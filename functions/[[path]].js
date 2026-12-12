@@ -2,7 +2,14 @@ import { renderCommercialSitePage } from '../server/site-page.js';
 import { renderPasswordResetDocsPage, renderSelfHostedGuidePage } from '../server/docs-pages.js';
 import { getShowcaseTemplate } from '../server/templates.js';
 import { dispatchSingleChannel, NOTIFICATION_CHANNEL_DEFS, parseChannelsConfig } from '../server/channels.js';
-import { MCP_TOOLS_MANIFEST, parseNaturalLanguageForm, runScopedAssistant } from '../server/mcp.js';
+import {
+  ASKFORMS_FORM_ARCHITECT_GUIDE,
+  MCP_PROMPTS_MANIFEST,
+  MCP_RESOURCES_MANIFEST,
+  MCP_TOOLS_MANIFEST,
+  parseNaturalLanguageForm,
+  runScopedAssistant,
+} from '../server/mcp.js';
 import {
   hashSecret,
   parseCookiesHeader,
@@ -1920,70 +1927,301 @@ export async function onRequest(context) {
     });
   }
 
-  // MCP JSON-RPC Endpoint (stateless — no stored submissions returned)
+  // MCP JSON-RPC Endpoint (stateless — supports per-tenant af_mcp_ tokens, tools, prompts, and resources)
   if (pathname === '/api/mcp' && method === 'POST') {
     const authHeader = request.headers.get('Authorization') || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const envAdminPass = String(env.ADMIN_PASSWORD || '').trim();
-    const isBearerValid = Boolean(
+    let mcpAccountId = edgeSession?.role === 'tenant' ? String(edgeSession.accountId || '') : null;
+    let isBearerValid = Boolean(
       bearer &&
         ((envAdminPass && timingSafeEqual(bearer, envAdminPass)) || (bearer.startsWith('ASK1.') && parseKeyPayload(bearer)))
     );
-    if (!isEdgeAuthed && !isBearerValid) {
-      return jsonResp(401, { jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized MCP request.' } });
+
+    if (!isBearerValid && bearer.startsWith('af_mcp_')) {
+      const rawTok = bearer.slice('af_mcp_'.length);
+      const verified = await verifyToken(rawTok, sessionSecret);
+      if (verified?.purpose === 'mcp_api_key' && verified.accountId && verified.nonce) {
+        const expectedNonce = await getSetting(db, `mcp_nonce:${verified.accountId}`, '');
+        if (expectedNonce && timingSafeEqual(String(verified.nonce), String(expectedNonce))) {
+          isBearerValid = true;
+          mcpAccountId = String(verified.accountId);
+        }
+      }
     }
-    const mcpAccountId = edgeSession?.role === 'tenant' ? String(edgeSession.accountId || '') : null;
+
+    if (!isEdgeAuthed && !isBearerValid) {
+      return jsonResp(401, { jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized MCP request. Generate an MCP token in Brand & Hosting.' } });
+    }
+
     const rpc = await request.json().catch(() => ({}));
     const id = rpc.id ?? 1;
+
     if (rpc.method === 'initialize') {
       return jsonResp(200, {
         jsonrpc: '2.0',
         id,
-        result: { protocolVersion: '2024-11-05', serverInfo: { name: 'AskForms MCP Server', version: '2.0.0' }, capabilities: { tools: {} } },
+        result: {
+          protocolVersion: '2024-11-05',
+          serverInfo: { name: 'AskForms MCP Server', version: '2.1.0' },
+          capabilities: { tools: {}, prompts: {}, resources: {} },
+        },
       });
+    }
+    if (rpc.method === 'notifications/initialized') {
+      return new Response(null, { status: 204 });
     }
     if (rpc.method === 'tools/list') {
       return jsonResp(200, { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS_MANIFEST } });
     }
-    if (rpc.method === 'tools/call') {
-      const toolName = rpc.params?.name;
-      const args = rpc.params?.arguments || {};
-      if (toolName === 'list_forms') {
-        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await listFormsWithCounts(db, mcpAccountId), null, 2) }] } });
-      }
-      if (toolName === 'get_analytics') {
-        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await getStats(db, mcpAccountId), null, 2) }] } });
-      }
-      if (toolName === 'get_recent_enquiries') {
+    if (rpc.method === 'prompts/list') {
+      return jsonResp(200, { jsonrpc: '2.0', id, result: { prompts: MCP_PROMPTS_MANIFEST } });
+    }
+    if (rpc.method === 'prompts/get') {
+      const pName = rpc.params?.name;
+      if (pName === 'design_askforms_form') {
+        const biz = String(rpc.params?.arguments?.business_description || '').trim();
         return jsonResp(200, {
           jsonrpc: '2.0',
           id,
-          result: { content: [{ type: 'text', text: 'Zero Form Submission Storage is active. Submissions are forwarded directly to configured destinations and discarded.' }] },
+          result: {
+            description: 'Consultative AskForms Form Architect workflow',
+            messages: [
+              {
+                role: 'user',
+                content: {
+                  type: 'text',
+                  text:
+                    `You are an expert AskForms Form Architect. First read this reference:\n\n${ASKFORMS_FORM_ARCHITECT_GUIDE}\n\n` +
+                    `Now help the user design a high-converting AskForms form for their business${biz ? `: "${biz}"` : ''}.\n` +
+                    `IMPORTANT: Before calling create_form, ask 4-6 concise, well-structured follow-up questions to confirm exact flat-fee services/options, quote/callback branching rules, required customer/asset fields, layout (classic vs card), and email notification address. Once the user answers, present a crisp blueprint and call create_form with full fields and conditional logic.`,
+                },
+              },
+            ],
+          },
         });
       }
+      return jsonResp(200, { jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown prompt name' } });
+    }
+    if (rpc.method === 'resources/list') {
+      return jsonResp(200, { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES_MANIFEST } });
+    }
+    if (rpc.method === 'resources/read') {
+      const uri = rpc.params?.uri;
+      if (uri === 'askforms://guide/form-architect') {
+        return jsonResp(200, {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            contents: [{ uri, mimeType: 'text/markdown', text: ASKFORMS_FORM_ARCHITECT_GUIDE }],
+          },
+        });
+      }
+      return jsonResp(200, { jsonrpc: '2.0', id, error: { code: -32602, message: 'Resource not found' } });
+    }
+
+    const publicFormOrigin = isMarketingHost || isWorkspaceHost || isDemoHost ? 'https://askforms.app' : baseUrl;
+
+    if (rpc.method === 'tools/call') {
+      const toolName = rpc.params?.name;
+      const args = rpc.params?.arguments || {};
+
+      if (toolName === 'get_form_schema_guide') {
+        return jsonResp(200, {
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: ASKFORMS_FORM_ARCHITECT_GUIDE }] },
+        });
+      }
+
+      if (toolName === 'list_forms') {
+        const forms = await listFormsWithCounts(db, mcpAccountId);
+        const summary = forms.map((f) => ({
+          id: f.id,
+          slug: f.slug,
+          name: f.name,
+          client_name: f.client_name,
+          layout: f.config?.layout || 'classic',
+          is_active: Boolean(f.is_active),
+          field_count: Array.isArray(f.config?.fields) ? f.config.fields.length : 0,
+          condition_count: Array.isArray(f.config?.conditions) ? f.config.conditions.length : 0,
+          forwarded_count: Number(f.forwarded_count || 0),
+          url: `${publicFormOrigin}/f/${f.slug}`,
+          editUrl: `${workspaceBaseUrl}/?form=${encodeURIComponent(f.id)}`,
+        }));
+        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] } });
+      }
+
+      if (toolName === 'get_form') {
+        const targetId = String(args.id || '').trim();
+        const form = targetId ? await getFormByIdOrSlug(db, targetId, mcpAccountId || '') : null;
+        if (!form || (mcpAccountId !== null && String(form.account_id || '') !== mcpAccountId)) {
+          return jsonResp(200, { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: 'Form not found.' }] } });
+        }
+        const hydrated = await hydrateForm(db, form, false);
+        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(hydrated, null, 2) }] } });
+      }
+
+      if (toolName === 'get_analytics') {
+        return jsonResp(200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(await getStats(db, mcpAccountId), null, 2) }] } });
+      }
+
       if (toolName === 'create_form') {
+        if (mcpAccountId) {
+          const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(mcpAccountId).first();
+          const policy = evaluateHostedPolicy({ formAccountId: mcpAccountId, subscription: subRow });
+          if (policy.maxForms !== null) {
+            const cntRow = await db
+              .prepare('SELECT COUNT(*) AS cnt FROM forms WHERE account_id = ? AND COALESCE(is_archived, 0) = 0')
+              .bind(mcpAccountId)
+              .first();
+            if (Number(cntRow?.cnt || 0) >= policy.maxForms) {
+              return jsonResp(200, {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  isError: true,
+                  content: [{ type: 'text', text: `Free plan limit reached (${policy.maxForms} active forms). Upgrade to Starter in workspace.askforms.app for unlimited forms.` }],
+                },
+              });
+            }
+          }
+        }
+
         const draft = parseNaturalLanguageForm(args.prompt || args.name || 'Custom Form');
         const formName = String(args.name || draft.name).trim();
-        const clientName = String(args.client_name || draft.client_name).trim();
-        const config = normalizeFormConfig({
-          id: draft.id,
-          slug: draft.id,
-          name: formName,
-          fields: Array.isArray(args.fields) && args.fields.length > 0 ? args.fields : draft.fields,
-          submit_label: draft.submit_label,
-          multi_step: draft.multi_step,
-        });
+        const clientName = String(args.client_name || draft.client_name || 'Website').trim();
+        let formId = slugifySlug(args.slug || formName, draft.id);
+        const clash = await db.prepare('SELECT id FROM forms WHERE id = ? OR slug = ?').bind(formId, formId).first();
+        if (clash) formId = `${formId}-${crypto.randomUUID().slice(0, 4)}`;
+
+        const config = await mergeFormConfigUpdate(
+          normalizeFormConfig({ id: formId, slug: formId, name: formName }),
+          {
+            slug: formId,
+            layout: args.layout || (draft.multi_step ? 'classic' : 'classic'),
+            description: args.description || '',
+            submitLabel: args.submitLabel || draft.submit_label,
+            fields: Array.isArray(args.fields) && args.fields.length > 0 ? args.fields : draft.fields,
+            conditions: Array.isArray(args.conditions) ? args.conditions : [],
+            thankYou: args.thankYou || undefined,
+            destinations: args.email_recipients
+              ? { email: { enabled: true, to: String(args.email_recipients).trim(), attachPdf: true, attachUploads: true } }
+              : undefined,
+          },
+          formName
+        );
+
         await db
-          .prepare(`INSERT INTO forms (id, slug, account_id, name, client_name, theme_preset, allowed_origins, fields_json, config_json, submit_label, multi_step) VALUES (?, ?, ?, ?, ?, 'teagee', '*', ?, ?, ?, ?)`)
-          .bind(draft.id, config.slug, mcpAccountId || '', formName, clientName, JSON.stringify(config.fields), JSON.stringify(config), config.submitLabel, config.layout === 'card' ? 1 : 0)
+          .prepare(`
+            INSERT INTO forms (
+              id, slug, account_id, name, client_name, theme_preset, email_recipients, allowed_origins,
+              fields_json, config_json, submit_label, multi_step, is_active
+            ) VALUES (?, ?, ?, ?, ?, 'teagee', ?, '*', ?, ?, ?, ?, 1)
+          `)
+          .bind(
+            formId,
+            config.slug,
+            mcpAccountId || '',
+            formName,
+            clientName,
+            config.destinations?.email?.to || '',
+            JSON.stringify(config.fields),
+            JSON.stringify(config),
+            config.submitLabel,
+            config.layout === 'card' || config.fields.some((f) => f.type === 'page_break') ? 1 : 0
+          )
+          .run();
+
+        return jsonResp(200, {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  {
+                    created: true,
+                    id: formId,
+                    slug: config.slug,
+                    name: formName,
+                    layout: config.layout,
+                    fieldCount: config.fields.length,
+                    conditionCount: config.conditions.length,
+                    url: `${publicFormOrigin}/f/${config.slug}`,
+                    editUrl: `${workspaceBaseUrl}/?form=${encodeURIComponent(formId)}`,
+                  },
+                  null,
+                  2
+                ),
+              },
+            ],
+          },
+        });
+      }
+
+      if (toolName === 'update_form') {
+        const targetId = String(args.id || '').trim();
+        const form = targetId ? await getFormByIdOrSlug(db, targetId, mcpAccountId || '') : null;
+        if (!form || (mcpAccountId !== null && String(form.account_id || '') !== mcpAccountId)) {
+          return jsonResp(200, { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: 'Form not found.' }] } });
+        }
+        const existingCfg = normalizeFormConfig(form);
+        const nextName = args.name !== undefined ? String(args.name).trim() || form.name : form.name;
+        const nextCfg = await mergeFormConfigUpdate(
+          existingCfg,
+          {
+            layout: args.layout,
+            description: args.description,
+            submitLabel: args.submitLabel,
+            fields: Array.isArray(args.fields) ? args.fields : undefined,
+            conditions: Array.isArray(args.conditions) ? args.conditions : undefined,
+            thankYou: args.thankYou,
+          },
+          nextName
+        );
+        const nextActive = args.is_active !== undefined ? (args.is_active ? 1 : 0) : form.is_active;
+        await db
+          .prepare(`UPDATE forms SET name = ?, fields_json = ?, config_json = ?, submit_label = ?, multi_step = ?, is_active = ? WHERE id = ?`)
+          .bind(
+            nextName,
+            JSON.stringify(nextCfg.fields),
+            JSON.stringify(nextCfg),
+            nextCfg.submitLabel,
+            nextCfg.layout === 'card' || nextCfg.fields.some((f) => f.type === 'page_break') ? 1 : 0,
+            nextActive,
+            form.id
+          )
           .run();
         return jsonResp(200, {
           jsonrpc: '2.0',
           id,
-          result: { content: [{ type: 'text', text: JSON.stringify({ created: true, id: draft.id, slug: config.slug, name: formName, url: `${baseUrl}/f/${config.slug}` }, null, 2) }] },
+          result: {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  {
+                    updated: true,
+                    id: form.id,
+                    slug: nextCfg.slug,
+                    name: nextName,
+                    fieldCount: nextCfg.fields.length,
+                    conditionCount: nextCfg.conditions.length,
+                    url: `${publicFormOrigin}/f/${nextCfg.slug}`,
+                    editUrl: `${workspaceBaseUrl}/?form=${encodeURIComponent(form.id)}`,
+                  },
+                  null,
+                  2
+                ),
+              },
+            ],
+          },
         });
       }
     }
+
     return jsonResp(200, { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } });
   }
 
@@ -1994,6 +2232,24 @@ export async function onRequest(context) {
 
   const tenantAccountId = edgeSession?.role === 'tenant' ? String(edgeSession.accountId || '') : null;
   const canAccessForm = (form) => tenantAccountId === null || String(form?.account_id || '') === String(tenantAccountId);
+
+  if (pathname === '/api/hosted/mcp-token' && method === 'POST') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(403, { error: 'Sign in to a hosted workspace to generate an MCP token.' });
+    }
+    const nonce = randomId('mcp', 12);
+    await setSetting(db, `mcp_nonce:${edgeSession.accountId}`, nonce);
+    const signed = await signToken(
+      { purpose: 'mcp_api_key', accountId: String(edgeSession.accountId), nonce },
+      sessionSecret,
+      365 * 24 * 3600
+    );
+    return jsonResp(200, {
+      ok: true,
+      endpoint: `${workspaceBaseUrl}/api/mcp`,
+      token: `af_mcp_${signed}`,
+    });
+  }
 
   if (pathname === '/api/forms/generate-draft' && method === 'POST') {
     const body = await request.json().catch(() => ({}));

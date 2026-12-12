@@ -357,40 +357,177 @@ export async function runScopedAssistant({ message, forms = [], submissions = []
   };
 }
 
+export const ASKFORMS_FORM_ARCHITECT_GUIDE = `# AskForms Form Architect Guide
+
+## Product Architecture
+- **Zero Form Submission Storage**: AskForms validates submissions at the Cloudflare edge and forwards them straight to email (with optional PDF + file attachments), webhooks (HMAC-SHA256 signed), or alert channels, then discards the payload.
+- **Layouts**:
+  - \`classic\`: Traditional multi-column vertical form (supports \`page_break\` for multi-step pages).
+  - \`card\`: One-question-at-a-time conversational card flow.
+- **Shrink (Multi-Column Widths)**: Every field supports \`shrink: "full" | "half" | "third"\` so related inputs (e.g. Email + Phone, Suburb + Postcode, Date + Time) sit cleanly side by side.
+
+## Supported Field Types (19)
+1. \`heading\` — Section header (\`label\`, \`content\`)
+2. \`paragraph\` — Descriptive notice, pricing breakdown, or instructions (\`content\`)
+3. \`fullname\` — Full name input
+4. \`email\` — Validated email address
+5. \`phone\` — Phone/mobile input (supports masks like \`#### ### ###\`)
+6. \`address\` — Street/suburb/postcode address block
+7. \`text\` — Short text (supports \`validation.preset\` and \`mask\`: \`@\`=letter, \`#\`=digit, \`*\`=alphanumeric)
+8. \`textarea\` — Multi-line long text
+9. \`select\` — Dropdown menu (\`options: string[]\`)
+10. \`radio\` — Single-choice radio buttons (\`options: string[]\`) — ideal for primary branching choices (e.g. "Book a Fixed-Price Service" vs "Request a Call for Quote")
+11. \`checkbox\` — Multi-select checkboxes (\`options: string[]\`) — ideal for add-on services or flat-fee items
+12. \`number\` — Numeric input (supports \`validation.min\`, \`validation.max\`)
+13. \`date\` — Date picker
+14. \`time\` — Time picker
+15. \`file\` — File/photo upload (\`fileAccept\`, \`fileMaxMb\`, forwarded directly as email attachment)
+16. \`signature\` — Drawn e-signature pad
+17. \`rating\` — 1–5 star rating
+18. \`scale\` — Linear opinion scale (\`scaleMin\`, \`scaleMax\`, \`scaleMinLabel\`, \`scaleMaxLabel\`)
+19. \`page_break\` — Splits a \`classic\` form into multiple steps
+
+## Conditional Logic Engine (9 Actions)
+Each rule in \`conditions\` has:
+\`\`\`json
+{
+  "id": "cond_1",
+  "match": "all",
+  "when": [{ "field": "request_type", "op": "equals", "value": "Request a Call for Quote" }],
+  "actions": [
+    { "type": "show_field", "target": "preferred_call_time" },
+    { "type": "require_field", "target": "preferred_call_time" }
+  ]
+}
+\`\`\`
+- **Operators (\`op\`)**: \`equals\`, \`not_equals\`, \`contains\`, \`not_contains\`, \`empty\`, \`filled\`, \`gt\`, \`lt\`, \`gte\`, \`lte\`
+- **Actions (\`type\`)**:
+  - \`show_field\` / \`hide_field\` (target = field \`name\`)
+  - \`require_field\` / \`unrequire_field\` (target = field \`name\`)
+  - \`skip_to_page\` (target = 1-based page number)
+  - \`change_thank_you\` (\`heading\`, \`body\`)
+  - \`redirect_to_url\` (\`url\`)
+  - \`route_email\` (\`email\` — dynamically route urgent or quote leads to a specific inbox)
+  - \`calculate_value\` (target = field \`name\`, \`value\`)
+
+## Consultative Form Design Workflow (IMPORTANT)
+When a user asks to build a form for their business:
+1. **Ask concise, targeted follow-up questions FIRST** (grouped into 4–6 quick bullets so they can answer in one message) before calling \`create_form\`:
+   - **Exact options & flat-fee pricing**: e.g. What pre-set services/packages and flat fees should appear as selectable options?
+   - **Branching / Quote-only paths**: Which selections should trigger a "Request a Call for Quote" flow (preferred callback window, photo upload, problem description)?
+   - **Required customer/asset info**: e.g. Vehicle make/model/rego, suburb/address, NDIS number, property type?
+   - **Layout preference**: Classic multi-column form or Card (one-question-at-a-time)?
+   - **Notification destination**: Which email address should receive submissions (and should PDF summary attachments be enabled)?
+2. **Present a crisp blueprint** summarizing the fields, multi-column Shrink pairings, and conditional branching rules.
+3. **Call \`create_form\`** with the complete \`fields\` and \`conditions\` arrays and return both the **live public form URL** and the **workspace builder URL** so they can preview or tweak it immediately.
+
+## Example Pattern: Mobile Mechanic (Fixed-Fee Service vs. Call for Quote)
+- \`request_type\` (\`radio\`, required): \`["Book a Fixed-Fee Service", "Request a Call for Quote"]\`
+- \`fixed_service\` (\`checkbox\`): \`["Minor Logbook Service ($249)", "Full Major Service ($399)", "Brake Pad Replacement ($220)", "Battery Replacement ($260)", "Pre-Purchase Inspection ($185)"]\`
+- \`quote_issue\` (\`textarea\`): "Describe the issue or custom job"
+- \`fault_photos\` (\`file\`): "Upload photos or dash warning lights (optional)"
+- \`preferred_call_time\` (\`select\`): \`["Morning (8am - 12pm)", "Afternoon (12pm - 4pm)", "Late Afternoon (4pm - 6pm)", "ASAP"]\`
+- \`vehicle_details\` (\`text\`, half), \`suburb\` (\`text\`, half), \`preferred_date\` (\`date\`, half), \`phone\` (\`phone\`, half), \`email\` (\`email\`, half)
+- **Conditions**:
+  - When \`request_type\` equals \`"Book a Fixed-Fee Service"\` -> \`show_field\` \`fixed_service\`, \`require_field\` \`fixed_service\`, \`show_field\` \`preferred_date\`, \`hide_field\` \`quote_issue\`, \`hide_field\` \`preferred_call_time\`.
+  - When \`request_type\` equals \`"Request a Call for Quote"\` -> \`show_field\` \`quote_issue\`, \`require_field\` \`quote_issue\`, \`show_field\` \`preferred_call_time\`, \`require_field\` \`preferred_call_time\`, \`show_field\` \`fault_photos\`, \`hide_field\` \`fixed_service\`.
+`;
+
 export const MCP_TOOLS_MANIFEST = [
   {
-    name: 'list_forms',
-    description: 'List all active AskForms forms and their submission counts.',
+    name: 'get_form_schema_guide',
+    description: 'Read the complete AskForms Form Architect guide: all 19 field types, Classic/Card layouts, Shrink multi-column widths, all 9 conditional logic actions, and the consultative follow-up question workflow. Call this before designing a form.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: 'create_form',
-    description: 'Create a new custom AskForms pop-out form from a natural language description or explicit field definitions.',
+    name: 'list_forms',
+    description: 'List all active AskForms forms in the authenticated workspace with their slugs, URLs, and aggregate delivery counts.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_form',
+    description: 'Fetch the full configuration (fields, layout, conditional logic, thank-you page, destinations) of an existing form by id or slug.',
     inputSchema: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'Plain-English description of the form to create.' },
-        name: { type: 'string', description: 'Optional explicit form title.' },
-        client_name: { type: 'string', description: 'Optional project or group name.' },
-        fields: { type: 'array', description: 'Optional explicit field array.' },
+        id: { type: 'string', description: 'Form ID or slug.' },
       },
-      required: ['prompt'],
+      required: ['id'],
     },
   },
   {
-    name: 'get_recent_enquiries',
-    description: 'Search and retrieve recent non-spam enquiries from the AskForms inbox.',
+    name: 'create_form',
+    description: 'Create a new AskForms form with explicit fields, multi-column Shrink widths, Classic/Card layout, conditional logic rules, and email destination (or from a natural language prompt).',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Optional keyword filter (name, email, or message).' },
-        limit: { type: 'number', description: 'Max enquiries to return (default 10).' },
+        name: { type: 'string', description: 'Form title (e.g. Mobile Mechanic Booking & Quote).' },
+        client_name: { type: 'string', description: 'Optional project or group name.' },
+        layout: { type: 'string', enum: ['classic', 'card'], description: 'Form presentation layout.' },
+        description: { type: 'string', description: 'Optional form subtitle/description shown to respondents.' },
+        submitLabel: { type: 'string', description: 'Primary submit button text.' },
+        email_recipients: { type: 'string', description: 'Optional destination email address for submissions.' },
+        fields: {
+          type: 'array',
+          description: 'Ordered array of AskForms field definitions (supports all 19 field types, shrink: full|half|third, options, validation, mask).',
+          items: { type: 'object' },
+        },
+        conditions: {
+          type: 'array',
+          description: 'Array of conditional logic rules ({ match: "all"|"any", when: [{ field, op, value }], actions: [{ type, target, ... }] }).',
+          items: { type: 'object' },
+        },
+        thankYou: {
+          type: 'object',
+          description: 'Optional thank-you screen config ({ heading, body, redirectUrl }).',
+        },
+        prompt: { type: 'string', description: 'Optional fallback plain-English prompt if fields are omitted.' },
       },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_form',
+    description: 'Update an existing AskForms form (add/edit fields, conditional logic rules, layout, thank-you message, or active status).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Form ID or slug to update.' },
+        name: { type: 'string' },
+        layout: { type: 'string', enum: ['classic', 'card'] },
+        description: { type: 'string' },
+        submitLabel: { type: 'string' },
+        fields: { type: 'array', items: { type: 'object' } },
+        conditions: { type: 'array', items: { type: 'object' } },
+        thankYou: { type: 'object' },
+        is_active: { type: 'boolean' },
+      },
+      required: ['id'],
     },
   },
   {
     name: 'get_analytics',
-    description: 'Return live form counts, total enquiries captured, unread leads, and spam blocked.',
+    description: 'Return aggregate workspace telemetry (active forms, submissions forwarded, spam blocked, delivery rate). Submissions themselves are never stored.',
     inputSchema: { type: 'object', properties: {} },
   },
 ];
+
+export const MCP_PROMPTS_MANIFEST = [
+  {
+    name: 'design_askforms_form',
+    description: 'Consultative Form Architect workflow: asks targeted follow-up questions about services, flat-fee options, quote/callback branching, and routing, then builds the live AskForms form via MCP.',
+    arguments: [
+      { name: 'business_description', description: 'Short description of the business and what the form should accomplish.', required: true },
+    ],
+  },
+];
+
+export const MCP_RESOURCES_MANIFEST = [
+  {
+    uri: 'askforms://guide/form-architect',
+    name: 'AskForms Form Architect Guide',
+    description: 'Complete reference of AskForms 19 field types, Shrink layouts, 9 conditional logic actions, and consultative discovery patterns.',
+    mimeType: 'text/markdown',
+  },
+];
+
