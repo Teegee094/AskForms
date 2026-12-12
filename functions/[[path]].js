@@ -2612,6 +2612,8 @@ export async function onRequest(context) {
     const params = new URLSearchParams();
     params.set('customer', customerId);
     params.set('return_url', `${baseUrl}/`);
+    const portalConfigId = String(env.STRIPE_PORTAL_CONFIGURATION_ID || 'bpc_1UlwiXIDAHKytyqVPw10pkx9').trim();
+    if (portalConfigId) params.set('configuration', portalConfigId);
     const stripeRes = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
       method: 'POST',
       headers: {
