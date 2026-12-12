@@ -360,8 +360,11 @@ async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = 
     has_license_key: false,
     license: { status: 'hosted', isLicensed: false, licensedDomain: null, holder: acct?.org_name || null },
     logo_url: tenantBrand.logo_url || '',
+    header_color: tenantBrand.header_color || tenantBrand.accent_color || '#14383e',
+    header_text_color: tenantBrand.header_text_color || '#ffffff',
     accent_color: tenantBrand.accent_color || '#14383e',
     accent_text_color: tenantBrand.accent_text_color || '#ffffff',
+    field_color: tenantBrand.field_color || '#ffffff',
     bg_color: tenantBrand.bg_color || '#eef4f6',
     surface_color: tenantBrand.surface_color || '#ffffff',
     font_preset: tenantBrand.font_preset || 'minimal',
@@ -2577,7 +2580,7 @@ export async function onRequest(context) {
       const [acctsRes, subsRes, formsRes, domsRes] = await Promise.all([
         db.prepare('SELECT id, email, org_name, password_hash, created_at FROM accounts ORDER BY created_at DESC').all(),
         db.prepare('SELECT account_id, plan, status, remove_branding, monthly_limit, usage_month, submissions_count, updated_at FROM subscriptions').all(),
-        db.prepare('SELECT id, slug, account_id, name, is_active, is_archived, forwarded_count, spam_blocked_count, created_at FROM forms ORDER BY forwarded_count DESC').all(),
+        db.prepare('SELECT id, slug, account_id, name, is_active, is_archived, forwarded_count, spam_count, created_at FROM forms ORDER BY forwarded_count DESC').all(),
         db.prepare('SELECT id, account_id, hostname, verified, created_at FROM domains ORDER BY created_at DESC').all(),
       ]);
 
@@ -2671,7 +2674,7 @@ export async function onRequest(context) {
 
       for (const f of formsRes?.results || []) {
         allTimeForwardedTotal += Number(f.forwarded_count || 0);
-        allTimeSpamBlocked += Number(f.spam_blocked_count || 0);
+        allTimeSpamBlocked += Number(f.spam_count || 0);
       }
 
       const paidCount = starterCount + unlimitedCount;
@@ -2689,7 +2692,7 @@ export async function onRequest(context) {
           name: f.name,
           account_email: acctEmailById.get(f.account_id) || 'Unknown',
           forwarded_count: Number(f.forwarded_count || 0),
-          spam_blocked_count: Number(f.spam_blocked_count || 0),
+          spam_blocked_count: Number(f.spam_count || 0),
         }));
 
       return jsonResp(200, {
@@ -2968,8 +2971,11 @@ export async function onRequest(context) {
         'support_email',
         'license_holder',
         'logo_url',
+        'header_color',
+        'header_text_color',
         'accent_color',
         'accent_text_color',
+        'field_color',
         'bg_color',
         'surface_color',
         'font_preset',

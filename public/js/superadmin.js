@@ -9,6 +9,15 @@ export function renderSuperAdminView(data, uiState = {}) {
       </div>
     `;
   }
+  if (data.error) {
+    return `
+      <div class="card card-padded" style="text-align:center;padding:36px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;">
+        <div style="font-size:14px;font-weight:700;color:var(--ink-primary);">Unable to load platform analytics</div>
+        <div style="font-size:13px;color:var(--ink-muted);">${escapeHtml(data.error)}</div>
+        <button type="button" class="btn btn-primary btn-sm" data-refresh-superadmin="1">Retry</button>
+      </div>
+    `;
+  }
 
   const k = data.kpis || {};
   const accounts = Array.isArray(data.accounts) ? data.accounts : [];

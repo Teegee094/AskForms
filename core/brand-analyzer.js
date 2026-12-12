@@ -275,7 +275,33 @@ export function extractBrandFromHtmlAndCss(html, cssTexts = [], baseUrl = 'https
   }
 
   const accentColor = palette[0] || themeColorMeta || '#14383e';
-  const bgColor = explicitBgColor || (rankedLightBg[0] ? rankedLightBg[0].hex : '#f7f9fa');
+  const bgColor = explicitBgColor || (rankedLightBg[0] ? rankedLightBg[0].hex : '#eef4f6');
+
+  // Predict header background (inspect header/nav CSS first, fall back to dark/primary palette color)
+  let headerColor = '';
+  const headerCssMatch = combinedCss.match(/(?:header|nav|\.navbar|\.site-header)\s*\{[^}]*background(?:-color)?\s*:\s*(#[0-9a-f]{3,6}|rgba?\([^)]+\))/i);
+  if (headerCssMatch) {
+    const hHex = normalizeHex(headerCssMatch[1]);
+    if (hHex) headerColor = hHex;
+  }
+  if (!headerColor) {
+    headerColor = palette[0] || themeColorMeta || '#14383e';
+  }
+
+  // Contrast-aware text color helper (WCAG relative luminance)
+  const contrastTextFor = (hex) => {
+    const c = normalizeHex(hex) || '#14383e';
+    const r = parseInt(c.slice(1, 3), 16) / 255;
+    const g = parseInt(c.slice(3, 5), 16) / 255;
+    const b = parseInt(c.slice(5, 7), 16) / 255;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.56 ? '#14383e' : '#ffffff';
+  };
+
+  const headerTextColor = contrastTextFor(headerColor);
+  const buttonTextColor = contrastTextFor(accentColor);
+  const surfaceColor = '#ffffff';
+  const fieldColor = hexToHsl(bgColor).l < 95 ? '#f8fafb' : '#ffffff';
 
   // 4. Typography Detection
   const detectedFonts = [];
@@ -299,9 +325,13 @@ export function extractBrandFromHtmlAndCss(html, cssTexts = [], baseUrl = 'https
 
   const fontJoined = detectedFonts.join(' ').toLowerCase();
   let fontPreset = 'minimal';
-  if (/merriweather|playfair|lora|georgia|garamond|baskerville|crimson|fraunces|serif/i.test(fontJoined)) {
+  if (/merriweather|playfair|lora|georgia|garamond|baskerville|crimson|fraunces|newsreader|serif/i.test(fontJoined)) {
     fontPreset = detectedFonts.length > 1 ? 'editorial' : 'classic';
-  } else if (/plus jakarta|space grotesk|dm sans|outfit|manrope|poppins|montserrat|sora/i.test(fontJoined)) {
+  } else if (/dm sans|outfit|manrope|poppins|montserrat|sora/i.test(fontJoined)) {
+    fontPreset = 'geometric';
+  } else if (/jetbrains|fira code|ibm plex mono|space mono/i.test(fontJoined)) {
+    fontPreset = 'technical';
+  } else if (/plus jakarta|space grotesk/i.test(fontJoined)) {
     fontPreset = 'modern';
   }
 
@@ -320,17 +350,27 @@ export function extractBrandFromHtmlAndCss(html, cssTexts = [], baseUrl = 'https
   if (pillCount > softCount && pillCount >= sharpCount) radiusPreset = 'balanced';
   else if (sharpCount > softCount && sharpCount > pillCount) radiusPreset = 'sharp';
 
+  const buttonShape = radiusPreset === 'balanced' ? 'pill' : radiusPreset === 'sharp' ? 'sharp' : 'rounded';
+  const fieldRadius = radiusPreset === 'sharp' ? 'sharp' : radiusPreset === 'soft' ? 'rounded' : 'soft';
+
   return {
     website_url: baseUrl,
     brand_name: brandName,
     logo_url: logoCandidates[0]?.url || '',
     logo_candidates: logoCandidates.slice(0, 4),
+    header_color: headerColor,
+    header_text_color: headerTextColor,
     accent_color: accentColor,
+    accent_text_color: buttonTextColor,
+    field_color: fieldColor,
+    surface_color: surfaceColor,
     bg_color: bgColor,
     palette: palette.length ? palette : [accentColor],
     font_preset: fontPreset,
     detected_fonts: detectedFonts.slice(0, 3),
     radius_preset: radiusPreset,
+    button_shape: buttonShape,
+    field_radius: fieldRadius,
   };
 }
 

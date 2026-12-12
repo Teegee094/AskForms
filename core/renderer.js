@@ -95,6 +95,9 @@ function resolveTheme(workspace = {}, design = {}) {
   return {
     bg: design.bgColor || workspace.bg_color || '#eef4f6',
     surface: design.surfaceColor || workspace.surface_color || '#ffffff',
+    headerBg: design.headerColor || workspace.header_color || design.accentColor || workspace.accent_color || '#14383e',
+    headerText: design.headerTextColor || workspace.header_text_color || '#ffffff',
+    fieldBg: design.fieldColor || workspace.field_color || '#ffffff',
     border: '#d8e3e8',
     ink: '#14383e',
     muted: '#5f737d',
@@ -568,17 +571,40 @@ export function renderPublicFormPage({
        </div>`
     : '';
 
-  const logoHtml = showHeader && theme.logoUrl
-    ? `<img src="${escapeHtml(theme.logoUrl)}" alt="${escapeHtml(theme.brandName)}" style="max-height:30px;max-width:160px;object-fit:contain;margin-bottom:14px;display:block;" />`
-    : '';
+  const brandBannerInner = theme.logoUrl
+    ? `<img src="${escapeHtml(theme.logoUrl)}" alt="${escapeHtml(theme.brandName)}" style="max-height:28px;max-width:170px;object-fit:contain;display:block;" />`
+    : `<span class="af-brand-bar-name">${escapeHtml(theme.brandName)}</span>`;
+
+  const brandBannerHtml =
+    theme.logoUrl || showHeader
+      ? `<div class="af-brand-banner">${brandBannerInner}</div>`
+      : '';
 
   const formHeaderHtml = showHeader
     ? `<div class="af-form-head">
-         ${logoHtml}
          <h1 class="af-form-title">${escapeHtml(form.name)}</h1>
          ${config.description ? `<p class="af-form-desc">${escapeHtml(config.description)}</p>` : ''}
        </div>`
     : '';
+
+  const titleScaleCss =
+    theme.typeScale === 'compact'
+      ? 'clamp(19px, 2.6vw, 24px)'
+      : theme.typeScale === 'comfortable'
+        ? 'clamp(25px, 3.4vw, 32px)'
+        : 'clamp(22px, 3vw, 28px)';
+  const inputPadCss =
+    theme.fieldDensity === 'compact'
+      ? '7px 11px'
+      : theme.fieldDensity === 'spacious'
+        ? '13px 15px'
+        : '10px 13px';
+  const effectiveInputBg =
+    theme.inputStyle === 'underline'
+      ? 'transparent'
+      : theme.inputStyle === 'filled' && theme.fieldBg === '#ffffff'
+        ? '#f4f7f9'
+        : theme.fieldBg;
 
   return `<!doctype html>
 <html lang="en">
@@ -625,16 +651,36 @@ export function renderPublicFormPage({
       background: ${theme.surface};
       border: 1px solid ${theme.border};
       border-radius: ${theme.cardRadius};
-      padding: ${embedded ? '20px' : '34px 36px'};
+      overflow: hidden;
+      padding: 0;
       margin: 0;
       box-shadow: ${embedded ? 'none' : '0 10px 30px -10px rgba(20, 56, 62, 0.08)'};
+    }
+    .af-brand-banner {
+      padding: ${embedded ? '14px 20px' : '16px 36px'};
+      background: ${theme.headerBg};
+      color: ${theme.headerText};
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .af-brand-bar-name {
+      font-family: ${theme.headingFont};
+      font-size: 15px;
+      font-weight: ${theme.headingWeight};
+      letter-spacing: ${theme.tracking};
+      color: ${theme.headerText};
+    }
+    .af-card-body {
+      padding: ${embedded ? '20px' : '30px 36px 34px'};
     }
     .af-form-head { margin-bottom: 22px; }
     .af-form-title {
       margin: 0;
       font-family: ${theme.headingFont};
-      font-size: clamp(22px, 3vw, 28px);
-      font-weight: 700;
+      font-size: ${titleScaleCss};
+      font-weight: ${theme.headingWeight};
       letter-spacing: ${theme.tracking};
       line-height: 1.2;
       color: ${theme.ink};
@@ -691,10 +737,10 @@ export function renderPublicFormPage({
     .af-hint { margin-top: 5px; margin-bottom: 0; }
     .af-input {
       width: 100%;
-      padding: 10px 13px;
+      padding: ${inputPadCss};
       border-radius: ${theme.inputStyle === 'underline' ? '0' : theme.inputRadius};
       border: ${theme.inputStyle === 'underline' ? `0; border-bottom: 1.5px solid ${theme.border}` : `1px solid ${theme.border}`};
-      background: ${theme.inputStyle === 'filled' ? '#f4f7f9' : theme.inputStyle === 'underline' ? 'transparent' : theme.surface};
+      background: ${effectiveInputBg};
       color: ${theme.ink};
       font: inherit;
       font-size: 14px;
@@ -850,6 +896,8 @@ export function renderPublicFormPage({
   <div class="af-shell">
     <div class="af-scroll-area" id="af-scroll-area">
       <main class="af-card" id="af-card">
+        ${brandBannerHtml}
+        <div class="af-card-body">
         ${formHeaderHtml}
         ${reviewGateHtml}
         <form id="af-public-form" class="${[reviewGateUrl ? 'af-hidden' : '', theme.labelAlign === 'left' ? 'af-align-left' : ''].filter(Boolean).join(' ')}" action="${escapeHtml(actionUrl)}" method="POST" enctype="multipart/form-data" novalidate>
@@ -864,6 +912,7 @@ export function renderPublicFormPage({
           <h2 class="af-done-title" id="af-done-title">${escapeHtml(config.thankYou?.heading || 'Submission received')}</h2>
           <p class="af-done-body" id="af-done-body">${escapeHtml(config.thankYou?.body || 'Thank you for your response.')}</p>
           ${config.thankYou?.showFillAgain !== false ? `<button type="button" class="af-btn af-btn-secondary" id="af-reset-btn">Submit another response</button>` : ''}
+        </div>
         </div>
       </main>
     </div>

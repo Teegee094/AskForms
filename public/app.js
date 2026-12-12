@@ -5,7 +5,7 @@ import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElem
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=7';
-import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=1';
+import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=2';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -1557,32 +1557,35 @@ function renderWorkspaceView(shouldAnimate) {
 
         <section class="card card-padded">
           <h2 class="section-title">Colours &amp; Canvas</h2>
-          <div class="form-grid-2">
-            <div class="field-group" style="margin-bottom:0;">
-              <label class="field-label" for="ws-accent">Primary Accent Colour</label>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <input type="color" class="color-picker-native" id="ws-accent-picker" value="${escapeHtml(activeAccent)}" aria-label="Pick accent colour" />
-                <div class="swatch-row">
-                  ${accentSwatches
-                    .map((sw) => `<button type="button" class="swatch-btn ${activeAccent.toLowerCase() === sw.hex ? 'active' : ''}" style="background:${sw.hex};" data-swatch="${sw.hex}" title="${sw.label}"></button>`)
-                    .join('')}
+          ${(() => {
+            const cHeader = ws.header_color || activeAccent;
+            const cHeaderText = ws.header_text_color || '#ffffff';
+            const cBtn = activeAccent;
+            const cBtnText = ws.accent_text_color || '#ffffff';
+            const cField = ws.field_color || '#ffffff';
+            const cSurface = ws.surface_color || '#ffffff';
+            const cBg = activeBg;
+            const colorRow = (id, name, label, val) => `
+              <div class="field-group" style="margin-bottom:0;">
+                <label class="field-label" for="${id}">${label}</label>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <input type="color" class="color-picker-native" data-color-pair="${id}" id="${id}-picker" value="${escapeHtml(val)}" aria-label="${label}" />
+                  <input class="input mono" data-color-hex="${id}" id="${id}" name="${name}" value="${escapeHtml(val)}" style="flex:1;min-width:96px;" pattern="^#[0-9a-fA-F]{6}$" />
                 </div>
-                <input class="input mono" id="ws-accent" name="accent_color" value="${escapeHtml(activeAccent)}" style="width:96px;" pattern="^#[0-9a-fA-F]{6}$" />
               </div>
-            </div>
-            <div class="field-group" style="margin-bottom:0;">
-              <label class="field-label" for="ws-bg">Page Canvas Colour</label>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <input type="color" class="color-picker-native" id="ws-bg-picker" value="${escapeHtml(activeBg)}" aria-label="Pick background colour" />
-                <div class="swatch-row">
-                  ${bgSwatches
-                    .map((sw) => `<button type="button" class="swatch-btn swatch-btn-light ${activeBg.toLowerCase() === sw.hex ? 'active' : ''}" style="background:${sw.hex};" data-bg-swatch="${sw.hex}" title="${sw.label}"></button>`)
-                    .join('')}
-                </div>
-                <input class="input mono" id="ws-bg" name="bg_color" value="${escapeHtml(activeBg)}" style="width:96px;" pattern="^#[0-9a-fA-F]{6}$" />
+            `;
+            return `
+              <div class="form-grid-2" style="gap:14px;">
+                ${colorRow('ws-header-color', 'header_color', 'Header Colour', cHeader)}
+                ${colorRow('ws-header-text', 'header_text_color', 'Header Font Colour', cHeaderText)}
+                ${colorRow('ws-accent', 'accent_color', 'Button Colour', cBtn)}
+                ${colorRow('ws-accent-text', 'accent_text_color', 'Button Font Colour', cBtnText)}
+                ${colorRow('ws-field-color', 'field_color', 'Field Colour', cField)}
+                ${colorRow('ws-surface', 'surface_color', 'Form Card / Canvas Colour', cSurface)}
+                ${colorRow('ws-bg', 'bg_color', 'Page Background Colour', cBg)}
               </div>
-            </div>
-          </div>
+            `;
+          })()}
         </section>
 
         <section class="card card-padded">
@@ -1748,10 +1751,14 @@ function renderWorkspaceView(shouldAnimate) {
               : fp === 'modern'
                 ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
                 : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        const cHeader = ws.header_color || activeAccent;
+        const cHeaderText = ws.header_text_color || '#ffffff';
+        const cSurface = ws.surface_color || '#ffffff';
+        const cField = ws.field_color || '#ffffff';
         const headingSize = ts === 'compact' ? '15px' : ts === 'comfortable' ? '19px' : '17px';
         const inputHeight = fDen === 'compact' ? '30px' : fDen === 'spacious' ? '40px' : '34px';
         const inputR = iStyle === 'underline' ? '0px' : fRad === 'sharp' ? '4px' : fRad === 'rounded' ? '12px' : '8px';
-        const inputBg = iStyle === 'filled' ? '#f1f5f7' : iStyle === 'underline' ? 'transparent' : '#ffffff';
+        const inputBg = iStyle === 'underline' ? 'transparent' : iStyle === 'filled' && cField === '#ffffff' ? '#f1f5f7' : cField;
         const inputBorder = iStyle === 'underline' ? '0;border-bottom:1.5px solid var(--border)' : '1px solid var(--border)';
         const btnR = bShape === 'sharp' ? '4px' : bShape === 'rounded' ? '10px' : '999px';
         const btnBg = bStyle === 'outline' ? 'transparent' : bStyle === 'soft' ? `${activeAccent}1f` : activeAccent;
@@ -1761,21 +1768,23 @@ function renderWorkspaceView(shouldAnimate) {
 
         return `<div style="position:sticky;top:84px;">
           <div class="card" id="brand-preview-shell" style="overflow:hidden;font-family:${bodyFont};">
-            <div id="brand-preview-head" style="padding:16px 20px;background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:${hw};font-family:${headFont};">
-                ${ws.logo_url ? `<img src="${escapeHtml(ws.logo_url)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />` : escapeHtml(ws.brand_name || 'AskForms')}
-              </div>
-              <span style="font-size:11px;opacity:0.8;">Hosted Preview</span>
-            </div>
             <div id="brand-preview-stage" style="padding:20px;background:${escapeHtml(activeBg)};">
-              <div id="brand-preview-card" style="background:#ffffff;border:1px solid var(--border);border-radius:14px;padding:18px;">
-                <div id="brand-preview-heading" style="font-size:${headingSize};font-weight:${hw};color:var(--ink-primary);margin-bottom:12px;font-family:${headFont};">Get a Quote</div>
-                <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
-                  <div class="brand-preview-input" style="height:${inputHeight};border:${inputBorder};border-radius:${inputR};background:${inputBg};padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">Alex Taylor</div>
-                  <div class="brand-preview-input" style="height:${inputHeight};border:${inputBorder};border-radius:${inputR};background:${inputBg};padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">alex@example.com.au</div>
+              <div id="brand-preview-card" style="background:${escapeHtml(cSurface)};border:1px solid var(--border);border-radius:14px;overflow:hidden;">
+                <div id="brand-preview-head" style="padding:14px 18px;background:${escapeHtml(cHeader)};color:${escapeHtml(cHeaderText)};display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                  <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:${hw};font-family:${headFont};color:${escapeHtml(cHeaderText)};">
+                    ${ws.logo_url ? `<img src="${escapeHtml(ws.logo_url)}" alt="" style="max-height:24px;max-width:140px;object-fit:contain;display:block;" />` : escapeHtml(ws.brand_name || 'AskForms')}
+                  </div>
+                  <span style="font-size:11px;opacity:0.8;color:${escapeHtml(cHeaderText)};">Live Preview</span>
                 </div>
-                <div id="brand-preview-btn" style="height:38px;border-radius:${btnR};background:${escapeHtml(btnBg)};color:${escapeHtml(btnColor)};border:${btnBorder};${btnWidthCss}display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">
-                  Send Enquiry
+                <div style="padding:18px;">
+                  <div id="brand-preview-heading" style="font-size:${headingSize};font-weight:${hw};color:var(--ink-primary);margin-bottom:12px;font-family:${headFont};">Get a Quote</div>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+                    <div class="brand-preview-input" style="height:${inputHeight};border:${inputBorder};border-radius:${inputR};background:${escapeHtml(inputBg)};padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">Alex Taylor</div>
+                    <div class="brand-preview-input" style="height:${inputHeight};border:${inputBorder};border-radius:${inputR};background:${escapeHtml(inputBg)};padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">alex@example.com.au</div>
+                  </div>
+                  <div id="brand-preview-btn" style="height:38px;border-radius:${btnR};background:${escapeHtml(btnBg)};color:${escapeHtml(btnColor)};border:${btnBorder};${btnWidthCss}display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">
+                    Send Enquiry
+                  </div>
                 </div>
               </div>
               <div id="brand-preview-footer" style="margin-top:12px;text-align:center;font-size:11px;color:var(--ink-muted);display:${ws.remove_branding ? 'none' : 'block'};">
@@ -3056,10 +3065,17 @@ document.addEventListener('click', async (e) => {
       brand_name: b.brand_name || state.workspace?.brand_name || 'AskForms',
       website_url: b.website_url || state.workspace?.website_url || '',
       logo_url: b.logo_url || '',
+      header_color: b.header_color || b.accent_color || '#14383e',
+      header_text_color: b.header_text_color || '#ffffff',
       accent_color: b.accent_color || '#14383e',
-      bg_color: b.bg_color || '#f7f9fa',
+      accent_text_color: b.accent_text_color || '#ffffff',
+      field_color: b.field_color || '#ffffff',
+      surface_color: b.surface_color || '#ffffff',
+      bg_color: b.bg_color || '#eef4f6',
       font_preset: b.font_preset || 'minimal',
       radius_preset: b.radius_preset || 'soft',
+      button_shape: b.button_shape || 'pill',
+      field_radius: b.field_radius || 'soft',
     };
     try {
       const res = await api.updateWorkspace(patch);
@@ -3236,9 +3252,12 @@ document.addEventListener('click', async (e) => {
         state.channelsConfig = res.config || {};
       } catch {}
     } else if (destView === 'superadmin') {
+      state.superAdminData = null;
+      render();
       try {
         state.superAdminData = await api.getSuperAdminOverview();
       } catch (err) {
+        state.superAdminData = { error: err.message || 'Unable to load platform overview' };
         showToast(err.message || 'Unable to load platform overview');
       }
     } else if (destView === 'partner') {
@@ -3257,6 +3276,8 @@ document.addEventListener('click', async (e) => {
       render();
       showToast('Platform analytics refreshed');
     } catch (err) {
+      state.superAdminData = { error: err.message || 'Unable to refresh' };
+      render();
       showToast(err.message || 'Unable to refresh');
     }
     return;
@@ -4313,12 +4334,18 @@ document.addEventListener('input', (e) => {
     return;
   }
 
-  if (e.target.id === 'ws-accent' && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+  if (e.target.matches('[data-color-pair]')) {
+    const hexId = e.target.getAttribute('data-color-pair');
+    const hexEl = document.getElementById(hexId);
+    if (hexEl) hexEl.value = e.target.value;
     syncBrandPreviewFromDom();
     return;
   }
 
-  if (e.target.id === 'ws-bg' && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+  if (e.target.matches('[data-color-hex]') && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+    const hexId = e.target.getAttribute('data-color-hex');
+    const pickerEl = document.getElementById(`${hexId}-picker`);
+    if (pickerEl) pickerEl.value = e.target.value.trim();
     syncBrandPreviewFromDom();
     return;
   }
@@ -4343,7 +4370,12 @@ document.addEventListener('input', (e) => {
 });
 
 function syncBrandPreviewFromDom() {
+  const headerColor = String(document.getElementById('ws-header-color')?.value || state.workspace?.header_color || '#14383e').trim();
+  const headerText = String(document.getElementById('ws-header-text')?.value || state.workspace?.header_text_color || '#ffffff').trim();
   const accent = String(document.getElementById('ws-accent')?.value || state.workspace?.accent_color || '#14383e').trim();
+  const accentText = String(document.getElementById('ws-accent-text')?.value || state.workspace?.accent_text_color || '#ffffff').trim();
+  const fieldColor = String(document.getElementById('ws-field-color')?.value || state.workspace?.field_color || '#ffffff').trim();
+  const surfaceColor = String(document.getElementById('ws-surface')?.value || state.workspace?.surface_color || '#ffffff').trim();
   const bg = String(document.getElementById('ws-bg')?.value || state.workspace?.bg_color || '#eef4f6').trim();
   const fp = document.getElementById('ws-font')?.value || 'minimal';
   const hw = document.getElementById('ws-heading-weight')?.value || '700';
@@ -4380,19 +4412,28 @@ function syncBrandPreviewFromDom() {
   const shell = document.getElementById('brand-preview-shell');
   const head = document.getElementById('brand-preview-head');
   const stage = document.getElementById('brand-preview-stage');
+  const card = document.getElementById('brand-preview-card');
   const logo = document.getElementById('brand-preview-logo');
   const heading = document.getElementById('brand-preview-heading');
   const btn = document.getElementById('brand-preview-btn');
   const foot = document.getElementById('brand-preview-footer');
 
   if (shell) shell.style.fontFamily = bodyFont;
-  if (head) head.style.background = accent;
   if (stage) stage.style.background = bg;
+  if (card) card.style.background = surfaceColor;
+  if (head) {
+    head.style.background = headerColor;
+    head.style.color = headerText;
+    head.querySelectorAll('span').forEach((sp) => {
+      sp.style.color = headerText;
+    });
+  }
   if (logo) {
     logo.style.fontFamily = headFont;
     logo.style.fontWeight = hw;
+    logo.style.color = headerText;
     if (logoUrl) {
-      logo.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />`;
+      logo.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="" style="max-height:24px;max-width:140px;object-fit:contain;display:block;" />`;
     } else {
       logo.textContent = brandName;
     }
@@ -4404,7 +4445,7 @@ function syncBrandPreviewFromDom() {
   }
   const inputHeight = fDen === 'compact' ? '30px' : fDen === 'spacious' ? '40px' : '34px';
   const inputR = iStyle === 'underline' ? '0px' : fRad === 'sharp' ? '4px' : fRad === 'rounded' ? '12px' : '8px';
-  const inputBg = iStyle === 'filled' ? '#f1f5f7' : iStyle === 'underline' ? 'transparent' : '#ffffff';
+  const inputBg = iStyle === 'underline' ? 'transparent' : iStyle === 'filled' && fieldColor === '#ffffff' ? '#f1f5f7' : fieldColor;
   document.querySelectorAll('.brand-preview-input').forEach((el) => {
     el.style.height = inputHeight;
     el.style.borderRadius = inputR;
@@ -4419,7 +4460,7 @@ function syncBrandPreviewFromDom() {
   if (btn) {
     btn.style.borderRadius = bShape === 'sharp' ? '4px' : bShape === 'rounded' ? '10px' : '999px';
     btn.style.background = bStyle === 'outline' ? 'transparent' : bStyle === 'soft' ? `${accent}1f` : accent;
-    btn.style.color = bStyle === 'solid' ? '#ffffff' : accent;
+    btn.style.color = bStyle === 'solid' ? accentText : accent;
     btn.style.border = bStyle === 'outline' ? `1.5px solid ${accent}` : '0';
     btn.style.width = bWidth === 'auto' ? 'fit-content' : '100%';
     btn.style.padding = bWidth === 'auto' ? '0 22px' : '0';
@@ -4797,7 +4838,12 @@ document.addEventListener('submit', async (e) => {
       support_email: String(fd.get('support_email') || '').trim(),
       license_holder: String(fd.get('license_holder') || '').trim(),
       logo_url: String(fd.get('logo_url') || '').trim(),
+      header_color: String(fd.get('header_color') || '#14383e').trim(),
+      header_text_color: String(fd.get('header_text_color') || '#ffffff').trim(),
       accent_color: String(fd.get('accent_color') || '#14383e').trim(),
+      accent_text_color: String(fd.get('accent_text_color') || '#ffffff').trim(),
+      field_color: String(fd.get('field_color') || '#ffffff').trim(),
+      surface_color: String(fd.get('surface_color') || '#ffffff').trim(),
       bg_color: String(fd.get('bg_color') || '#eef4f6').trim(),
       font_preset: String(fd.get('font_preset') || 'minimal'),
       heading_weight: String(fd.get('heading_weight') || '700'),
