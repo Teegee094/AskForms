@@ -1762,79 +1762,31 @@ function renderPartnerClientsView(shouldAnimate) {
   wrapContent(`${createCard}${clientGrid}`, shouldAnimate);
 }
 
-function renderLoginScreen(errorMessage = '', infoMessage = '') {
-  els.sidebar.classList.add('hidden');
-  els.emergencyResetBanner?.classList.add('hidden');
-  els.topbar.classList.add('hidden');
-  els.content.style.padding = '0';
-
-  els.content.innerHTML = `
-    <div class="auth-screen">
-      <form id="login-form" class="auth-card">
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:22px;">
-          ${icons.brand}
-          <span class="brand-name">AskForms</span>
+function redirectToLogin(errorMessage = '') {
+  if (errorMessage) {
+    els.sidebar.classList.add('hidden');
+    els.emergencyResetBanner?.classList.add('hidden');
+    els.topbar.classList.add('hidden');
+    els.content.style.padding = '0';
+    els.content.innerHTML = `
+      <div class="auth-screen">
+        <div class="auth-card" style="text-align:center;">
+          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:18px;">
+            ${icons.brand}
+            <span class="brand-name">AskForms</span>
+          </div>
+          <h1 class="section-title" style="font-size:20px;margin-bottom:8px;">Unable to load workspace</h1>
+          <p style="font-size:13.5px;color:var(--ink-muted);margin:0 0 18px;">${escapeHtml(errorMessage)}</p>
+          <div style="display:flex;gap:10px;justify-content:center;">
+            <button type="button" class="btn btn-secondary" onclick="window.location.reload()">Retry</button>
+            <a class="btn btn-primary" href="/admin/login">Sign In</a>
+          </div>
         </div>
-        <h1 class="section-title" style="font-size:21px;margin-bottom:6px;">Sign in to your workspace</h1>
-        <p style="font-size:13.5px;color:var(--ink-muted);margin:0 0 18px;">Sign in with your email and password, or request a one-click sign-in link.</p>
-        ${
-          infoMessage
-            ? `<div style="padding:10px 12px;border-radius:10px;margin-bottom:16px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:13px;">${escapeHtml(infoMessage)}</div>`
-            : ''
-        }
-        ${
-          errorMessage
-            ? `<div style="padding:10px 12px;border-radius:10px;margin-bottom:16px;background:var(--danger-soft);border:1px solid #fecaca;color:var(--danger);font-size:13px;">${escapeHtml(errorMessage)}</div>`
-            : ''
-        }
-        <div class="field-group">
-          <label class="field-label" for="login-identity">Email Address</label>
-          <input class="input" id="login-identity" name="identity" type="email" placeholder="you@company.com" required autofocus autocomplete="email" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="login-password">Password</label>
-          <input class="input" id="login-password" name="password" type="password" placeholder="Enter your password" required autocomplete="current-password" />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Sign In</button>
-        <div style="display:flex;align-items:center;gap:12px;margin:14px 0;color:var(--ink-muted);font-size:12px;">
-          <span style="flex:1;height:1px;background:var(--border);"></span>
-          <span>or</span>
-          <span style="flex:1;height:1px;background:var(--border);"></span>
-        </div>
-        <button type="button" id="login-magic-btn" class="btn btn-secondary" style="width:100%;">Email me a sign-in link</button>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:13px;">
-          <a href="/admin/forgot" style="color:var(--brand-teal-ink);font-weight:600;">Forgot Password?</a>
-          <a href="/#pricing" style="color:var(--ink-muted);">Create Account</a>
-        </div>
-      </form>
-    </div>
-  `;
-
-  const magicBtn = document.getElementById('login-magic-btn');
-  if (magicBtn) {
-    magicBtn.addEventListener('click', async () => {
-      const emailEl = document.getElementById('login-identity');
-      const emailVal = String(emailEl?.value || '').trim();
-      if (!emailVal || !emailVal.includes('@')) {
-        renderLoginScreen('Enter your email address above first, then click Email me a sign-in link.');
-        return;
-      }
-      magicBtn.disabled = true;
-      magicBtn.textContent = 'Sending link...';
-      try {
-        const res = await fetch('/api/hosted/magic-link', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: emailVal, loginOnly: true }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Unable to send sign-in link.');
-        renderLoginScreen('', data.message || `We sent a 15-minute sign-in link to ${emailVal}. Check your inbox.`);
-      } catch (err) {
-        renderLoginScreen(err.message || 'Unable to send sign-in link.');
-      }
-    });
+      </div>
+    `;
+    return;
   }
+  window.location.replace('/admin/login');
 }
 
 // ============================================================
@@ -2466,7 +2418,7 @@ function renderEmergencyBanner() {
 
 function render() {
   if (!state.authenticated) {
-    renderLoginScreen();
+    redirectToLogin();
     return;
   }
 
@@ -3733,22 +3685,6 @@ document.addEventListener('submit', async (e) => {
     e.preventDefault();
   }
 
-  if (formEl.id === 'login-form') {
-    e.preventDefault();
-    const fd = new FormData(formEl);
-    const identity = String(fd.get('identity') || fd.get('domain') || '').trim();
-    const password = String(fd.get('password') || '');
-    const email = identity.includes('@') ? identity : '';
-    const domain = identity.includes('@') ? '' : identity;
-    try {
-      await api.login(password, domain, email);
-      await init();
-    } catch (err) {
-      renderLoginScreen(err.message || 'Sign in failed');
-    }
-    return;
-  }
-
   if (formEl.id === 'drawer-create-form') {
     e.preventDefault();
     const fd = new FormData(formEl);
@@ -4281,7 +4217,7 @@ async function init() {
         window.location.href = '/admin/setup';
         return;
       }
-      renderLoginScreen();
+      redirectToLogin();
       return;
     }
 
@@ -4326,7 +4262,7 @@ async function init() {
 
     render();
   } catch (err) {
-    renderLoginScreen(err.message || 'Unable to connect to AskForms API');
+    redirectToLogin(err.message || 'Unable to connect to AskForms API');
   }
 }
 
