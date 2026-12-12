@@ -5,7 +5,7 @@ import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElem
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
-import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=3';
+import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=4';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -4298,6 +4298,12 @@ document.addEventListener('change', async (e) => {
 
   if (e.target.id === 'superadmin-plan-filter') {
     state.superAdminUi = { ...(state.superAdminUi || {}), planFilter: e.target.value };
+    render();
+    return;
+  }
+
+  if (e.target.id === 'superadmin-sort') {
+    state.superAdminUi = { ...(state.superAdminUi || {}), sortBy: e.target.value };
     render();
     return;
   }

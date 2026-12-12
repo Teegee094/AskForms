@@ -27,18 +27,51 @@ export function renderSuperAdminView(data, uiState = {}) {
   const topForms = Array.isArray(data.topForms) ? data.topForms : [];
   const query = String(uiState.search || '').trim().toLowerCase();
   const planFilter = String(uiState.planFilter || 'all');
+  const sortBy = String(uiState.sortBy || 'newest');
 
-  const filtered = accounts.filter((a) => {
-    if (planFilter === 'paid' && !(a.plan === 'starter' || a.plan === 'unlimited')) return false;
-    if (planFilter === 'paid' && a.isAdminTier) return false;
-    if (planFilter === 'admin' && !a.isAdminTier) return false;
-    if (planFilter === 'free' && (a.plan !== 'free' || a.isAdminTier)) return false;
-    if (planFilter === 'starter' && (a.plan !== 'starter' || a.isAdminTier)) return false;
-    if (planFilter === 'unlimited' && (a.plan !== 'unlimited' || a.isAdminTier)) return false;
-    if (!query) return true;
-    const hay = `${a.email} ${a.org_name} ${(a.domains || []).map((d) => d.hostname).join(' ')}`.toLowerCase();
-    return hay.includes(query);
-  });
+  const formatSydneyDate = (raw) => {
+    if (!raw) return '—';
+    const str = String(raw);
+    const iso = str.includes('T') ? str : str.replace(' ', 'T') + (str.endsWith('Z') ? '' : 'Z');
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return formatRelativeTime(raw);
+    try {
+      return new Intl.DateTimeFormat('en-AU', {
+        timeZone: 'Australia/Sydney',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(ms));
+    } catch {
+      return formatRelativeTime(raw);
+    }
+  };
+
+  const getInitials = (name, email) => {
+    const src = String(name || email || 'W').trim();
+    const parts = src.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return src.slice(0, 2).toUpperCase();
+  };
+
+  const filtered = accounts
+    .filter((a) => {
+      if (planFilter === 'paid' && !(a.plan === 'starter' || a.plan === 'unlimited')) return false;
+      if (planFilter === 'paid' && a.isAdminTier) return false;
+      if (planFilter === 'admin' && !a.isAdminTier) return false;
+      if (planFilter === 'free' && (a.plan !== 'free' || a.isAdminTier)) return false;
+      if (planFilter === 'starter' && (a.plan !== 'starter' || a.isAdminTier)) return false;
+      if (planFilter === 'unlimited' && (a.plan !== 'unlimited' || a.isAdminTier)) return false;
+      if (!query) return true;
+      const hay = `${a.email} ${a.org_name} ${(a.domains || []).map((d) => d.hostname).join(' ')}`.toLowerCase();
+      return hay.includes(query);
+    })
+    .slice()
+    .sort((a, b) => {
+      if (sortBy === 'usage') return Number(b.monthly_used || 0) - Number(a.monthly_used || 0);
+      if (sortBy === 'forms') return Number(b.active_form_count || 0) - Number(a.active_form_count || 0);
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
 
   const planBadge = (a) => {
     if (a.isAdminTier) return `<span class="tag tag-accent">Admin Unlimited</span>`;
@@ -117,7 +150,7 @@ export function renderSuperAdminView(data, uiState = {}) {
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
             <div>
               <h2 class="section-title" style="margin:0 0 2px;">14-Day Signup Velocity</h2>
-              <p style="margin:0;font-size:12px;color:var(--ink-muted);">New workspace registrations per day (UTC)</p>
+              <p style="margin:0;font-size:12px;color:var(--ink-muted);">New workspace registrations per day (Sydney)</p>
             </div>
             <div class="tabular-nums" style="font-size:14px;font-weight:800;color:var(--ink-primary);">${total14dSignups} total</div>
           </div>
@@ -190,7 +223,7 @@ export function renderSuperAdminView(data, uiState = {}) {
                 ${alerts
                   .map(
                     (al) => `
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-canvas);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-canvas);">
                       <div style="display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap;">
                         <span class="tag" style="${al.type === 'delivery' ? 'background:#fee2e2;color:#991b1b;' : 'background:#fef3c7;color:#92400e;'}">${al.type === 'delivery' ? 'Delivery Alert' : 'Upsell Signal'}</span>
                         <span style="font-weight:700;font-size:13px;color:var(--ink-primary);">${escapeHtml(al.org_name || 'Workspace')}</span>
@@ -207,14 +240,14 @@ export function renderSuperAdminView(data, uiState = {}) {
       }
 
       <section class="card card-padded">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
           <div>
-            <h2 class="section-title" style="margin:0 0 2px;">Customer Accounts &amp; Support</h2>
-            <p style="margin:0;font-size:12.5px;color:var(--ink-muted);">Inspect any workspace, adjust plans or quotas, send magic sign-in links, or open a support session.</p>
+            <h2 class="section-title" style="margin:0 0 2px;">Customer Accounts &amp; Support (${filtered.length})</h2>
+            <p style="margin:0;font-size:12.5px;color:var(--ink-muted);">Inspect any workspace, adjust plans or quotas, send sign-in links, or open a support session.</p>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <input class="input" id="superadmin-search" type="search" value="${escapeHtml(uiState.search || '')}" placeholder="Search email, workspace, domain..." style="width:230px;height:34px;font-size:13px;" />
-            <select class="select" id="superadmin-plan-filter" style="width:150px;height:34px;font-size:13px;">
+            <input class="input" id="superadmin-search" type="search" value="${escapeHtml(uiState.search || '')}" placeholder="Search email, workspace, domain..." style="width:220px;height:34px;font-size:13px;" />
+            <select class="select" id="superadmin-plan-filter" style="width:145px;height:34px;font-size:13px;">
               <option value="all" ${planFilter === 'all' ? 'selected' : ''}>All Plans (${accounts.length})</option>
               <option value="paid" ${planFilter === 'paid' ? 'selected' : ''}>Paid Only (${k.paidCount || 0})</option>
               <option value="free" ${planFilter === 'free' ? 'selected' : ''}>Free (${k.freeCount || 0})</option>
@@ -222,85 +255,97 @@ export function renderSuperAdminView(data, uiState = {}) {
               <option value="unlimited" ${planFilter === 'unlimited' ? 'selected' : ''}>Unlimited (${k.unlimitedCount || 0})</option>
               <option value="admin" ${planFilter === 'admin' ? 'selected' : ''}>Admin (${k.adminCount || 0})</option>
             </select>
+            <select class="select" id="superadmin-sort" style="width:145px;height:34px;font-size:13px;">
+              <option value="newest" ${sortBy === 'newest' ? 'selected' : ''}>Sort: Newest</option>
+              <option value="usage" ${sortBy === 'usage' ? 'selected' : ''}>Sort: Most Usage</option>
+              <option value="forms" ${sortBy === 'forms' ? 'selected' : ''}>Sort: Most Forms</option>
+            </select>
             <button type="button" class="btn btn-secondary btn-sm" data-refresh-superadmin="1">Refresh</button>
           </div>
         </div>
 
-        <div style="overflow-x:auto;">
-          <table class="data-table" style="width:100%;border-collapse:collapse;">
-            <thead>
-              <tr>
-                <th style="text-align:left;">Workspace / Email</th>
-                <th style="text-align:left;">Plan</th>
-                <th style="text-align:right;">Monthly Usage</th>
-                <th style="text-align:right;">Forms</th>
-                <th style="text-align:left;">Joined</th>
-                <th style="text-align:right;">Support</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                filtered.length === 0
-                  ? `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--ink-muted);font-size:13px;">No matching accounts found.</td></tr>`
-                  : filtered
-                      .map(
-                        (a) => `
-                        <tr>
-                          <td>
-                            <div style="font-weight:700;font-size:13.5px;color:var(--ink-primary);">${escapeHtml(a.org_name || 'Workspace')}</div>
-                            <div class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(a.email)}</div>
-                          </td>
-                          <td>${planBadge(a)}</td>
-                          <td class="tabular-nums" style="text-align:right;font-size:13px;">
-                            ${Number(a.monthly_used || 0).toLocaleString()} / ${Number(a.monthly_limit || 0).toLocaleString()}
-                          </td>
-                          <td class="tabular-nums" style="text-align:right;font-size:13px;">
-                            ${a.active_form_count} active
-                          </td>
-                          <td style="font-size:12.5px;color:var(--ink-muted);">${escapeHtml(formatRelativeTime(a.created_at))}</td>
-                          <td style="text-align:right;">
-                            <button type="button" class="btn btn-secondary btn-sm" data-open-superadmin-account="${escapeHtml(a.id)}">Manage</button>
-                          </td>
-                        </tr>`
-                      )
-                      .join('')
-              }
-            </tbody>
-          </table>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${
+            filtered.length === 0
+              ? `<div style="text-align:center;padding:28px;color:var(--ink-muted);font-size:13px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:12px;">No matching accounts found.</div>`
+              : filtered
+                  .map((a) => {
+                    const used = Number(a.monthly_used || 0);
+                    const limit = Math.max(1, Number(a.monthly_limit || 250));
+                    const pct = Math.min(100, Math.round((used / limit) * 100));
+                    const barColor = pct >= 85 ? '#d97706' : a.isAdminTier ? '#1e3a5f' : '#10b981';
+                    const domList = (a.domains || []).map((d) => d.hostname).filter(Boolean);
+                    const failCount = Number(a.delivery_fail_count || 0);
+                    return `
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 16px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:12px;">
+                        <div style="display:flex;align-items:center;gap:12px;min-width:240px;flex:1.4;">
+                          <div style="width:38px;height:38px;border-radius:10px;background:#ffffff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:var(--ink-primary);flex-shrink:0;">
+                            ${escapeHtml(getInitials(a.org_name, a.email))}
+                          </div>
+                          <div style="min-width:0;display:flex;flex-direction:column;gap:3px;">
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                              <span style="font-weight:700;font-size:14px;color:var(--ink-primary);">${escapeHtml(a.org_name || 'Workspace')}</span>
+                              ${planBadge(a)}
+                              ${failCount > 0 ? `<span class="tag" style="background:#fee2e2;color:#991b1b;">${failCount} fail</span>` : ''}
+                            </div>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                              <span class="mono" style="font-size:12px;color:var(--ink-muted);word-break:break-all;">${escapeHtml(a.email)}</span>
+                              ${domList.length > 0 ? `<span style="font-size:11.5px;color:var(--ink-secondary);">&middot; ${escapeHtml(domList.join(', '))}</span>` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;flex:1;justify-content:flex-end;">
+                          <div style="min-width:155px;">
+                            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:5px;">
+                              <span style="color:var(--ink-muted);">Monthly Quota</span>
+                              <span class="tabular-nums" style="font-weight:700;color:var(--ink-primary);">${used.toLocaleString()} / ${limit.toLocaleString()}</span>
+                            </div>
+                            <div style="height:5px;border-radius:999px;background:#e2e8f0;overflow:hidden;">
+                              <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+                            </div>
+                          </div>
+
+                          <div style="min-width:130px;text-align:right;">
+                            <div class="tabular-nums" style="font-size:13px;font-weight:700;color:var(--ink-primary);">${a.active_form_count} active ${a.active_form_count === 1 ? 'form' : 'forms'}</div>
+                            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Joined ${escapeHtml(formatSydneyDate(a.created_at))}</div>
+                          </div>
+
+                          <button type="button" class="btn btn-secondary btn-sm" data-open-superadmin-account="${escapeHtml(a.id)}">Manage</button>
+                        </div>
+                      </div>`;
+                  })
+                  .join('')
+          }
         </div>
       </section>
 
       ${
         topForms.length > 0
           ? `<section class="card card-padded">
-              <h2 class="section-title" style="margin:0 0 12px;">Top Active Forms (By Forwarded Volume)</h2>
-              <div style="overflow-x:auto;">
-                <table class="data-table" style="width:100%;border-collapse:collapse;">
-                  <thead>
-                    <tr>
-                      <th style="text-align:left;">Form</th>
-                      <th style="text-align:left;">Owner</th>
-                      <th style="text-align:right;">Forwarded</th>
-                      <th style="text-align:right;">Spam Blocked</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${topForms
-                      .map(
-                        (f) => `
-                        <tr>
-                          <td>
-                            <div style="font-weight:600;font-size:13px;color:var(--ink-primary);">${escapeHtml(f.name)}</div>
-                            <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">/f/${escapeHtml(f.slug)}</div>
-                          </td>
-                          <td class="mono" style="font-size:12px;color:var(--ink-muted);">${escapeHtml(f.account_email)}</td>
-                          <td class="tabular-nums" style="text-align:right;font-size:13px;font-weight:700;">${Number(f.forwarded_count || 0).toLocaleString()}</td>
-                          <td class="tabular-nums" style="text-align:right;font-size:13px;color:var(--ink-muted);">${Number(f.spam_blocked_count || 0).toLocaleString()}</td>
-                        </tr>`
-                      )
-                      .join('')}
-                  </tbody>
-                </table>
+              <h2 class="section-title" style="margin:0 0 14px;">Top Active Forms (By Forwarded Volume)</h2>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${topForms
+                  .map(
+                    (f) => `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:11px 14px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:10px;">
+                      <div style="min-width:200px;flex:1;">
+                        <div style="font-weight:700;font-size:13.5px;color:var(--ink-primary);">${escapeHtml(f.name)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">/f/${escapeHtml(f.slug)} &middot; ${escapeHtml(f.account_email)}</div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:18px;font-size:12.5px;">
+                        <div style="text-align:right;">
+                          <div class="tabular-nums" style="font-weight:800;color:var(--ink-primary);">${Number(f.forwarded_count || 0).toLocaleString()}</div>
+                          <div style="font-size:11px;color:var(--ink-muted);">forwarded</div>
+                        </div>
+                        <div style="text-align:right;">
+                          <div class="tabular-nums" style="font-weight:600;color:var(--ink-secondary);">${Number(f.spam_blocked_count || 0).toLocaleString()}</div>
+                          <div style="font-size:11px;color:var(--ink-muted);">spam blocked</div>
+                        </div>
+                      </div>
+                    </div>`
+                  )
+                  .join('')}
               </div>
             </section>`
           : ''

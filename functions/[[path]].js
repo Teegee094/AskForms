@@ -2608,18 +2608,27 @@ export async function onRequest(context) {
       const nowMs = Date.now();
       const day7Ms = 7 * 86400 * 1000;
       const day30Ms = 30 * 86400 * 1000;
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const sydDateFmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Australia/Sydney',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      const sydLabelFmt = new Intl.DateTimeFormat('en-AU', {
+        timeZone: 'Australia/Sydney',
+        day: 'numeric',
+        month: 'short',
+      });
       const signupBuckets = [];
       const signupBucketByDate = new Map();
       for (let offset = 13; offset >= 0; offset--) {
         const d = new Date(nowMs - offset * 86400 * 1000);
-        const yyyy = d.getUTCFullYear();
-        const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-        const dd = String(d.getUTCDate()).padStart(2, '0');
-        const dateKey = `${yyyy}-${mm}-${dd}`;
-        const bucket = { date: dateKey, label: `${monthNames[d.getUTCMonth()]} ${d.getUTCDate()}`, count: 0 };
-        signupBuckets.push(bucket);
-        signupBucketByDate.set(dateKey, bucket);
+        const dateKey = sydDateFmt.format(d);
+        if (!signupBucketByDate.has(dateKey)) {
+          const bucket = { date: dateKey, label: sydLabelFmt.format(d), count: 0 };
+          signupBuckets.push(bucket);
+          signupBucketByDate.set(dateKey, bucket);
+        }
       }
 
       let newLast7d = 0;
@@ -2648,8 +2657,7 @@ export async function onRequest(context) {
         if (!Number.isNaN(createdMs)) {
           if (nowMs - createdMs <= day7Ms) newLast7d++;
           if (nowMs - createdMs <= day30Ms) newLast30d++;
-          const cd = new Date(createdMs);
-          const dateKey = `${cd.getUTCFullYear()}-${String(cd.getUTCMonth() + 1).padStart(2, '0')}-${String(cd.getUTCDate()).padStart(2, '0')}`;
+          const dateKey = sydDateFmt.format(new Date(createdMs));
           const bucket = signupBucketByDate.get(dateKey);
           if (bucket) bucket.count++;
         }
