@@ -1559,6 +1559,22 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       transform: translateY(1px);
     }
 
+    .story-step-media {
+      display: none;
+      margin: -22px -20px 14px;
+      border-radius: 16px 16px 0 0;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      background: #eef4f6;
+      border-bottom: 1px solid var(--line);
+    }
+    .story-step-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -1579,11 +1595,19 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         border-left: 0;
         border-top: 1px solid rgba(79, 209, 197, 0.16);
       }
-      .story-split { grid-template-columns: 1fr; gap: 28px; }
-      .story-stage-col { position: relative; top: 0; }
-      .story-stage { min-height: 360px; }
-      .story-step { min-height: auto; padding: 24px 22px; opacity: 1; }
-      .story-step.is-active { transform: none; }
+      .story-split { grid-template-columns: 1fr; gap: 20px; }
+      .story-stage-col { display: none; }
+      .story-step-media { display: block; }
+      .story-step {
+        min-height: auto;
+        padding: 22px 20px 24px;
+        opacity: 1;
+        background: #f4f8f9;
+        border-color: var(--line);
+        overflow: hidden;
+      }
+      .story-step-num { color: var(--teal); }
+      .story-step.is-active { transform: none; box-shadow: none; }
       .bento-7, .bento-5 { grid-column: span 12; }
       .pricing-grid { grid-template-columns: 1fr; }
     }
@@ -1592,17 +1616,61 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       .tpl-index-row { grid-template-columns: 1fr; gap: 8px; padding: 18px 8px; }
       .tpl-index-row:hover { padding-left: 12px; }
     }
-    @media (max-width: 560px) {
+    @media (max-width: 600px) {
+      .af-wrap { padding: 0 16px; }
+      .float-nav-wrap { padding: 0 12px; top: 12px; }
+      .float-nav { height: 54px; padding: 0 8px 0 14px; }
       .fn-ghost { display: none; }
-      .hero-cinema { padding: 104px 0 44px; }
-      .hero-ribbon-svg { opacity: 0.42; }
-      .calc-pane { padding: 20px 18px; gap: 18px; }
-      .calc-seg { margin: -20px -18px 4px; padding: 0 12px; }
+      .hero-cinema { padding: 96px 0 40px; }
+      .hero-masthead { gap: 18px; margin-bottom: 28px; }
+      .hero-h1 { font-size: clamp(38px, 11vw, 52px); }
+      .hero-ribbon-svg {
+        top: 8px;
+        left: 66%;
+        width: 560px;
+        opacity: 0.45;
+      }
+      .hero-ctas {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+      }
+      .hero-ctas .af-btn {
+        width: 100%;
+        height: 44px;
+        padding: 0 12px;
+        font-size: 13.5px;
+      }
+      .hero-dock-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .hero-dock-btns {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        width: 100%;
+        padding-bottom: 2px;
+      }
+      .hero-dock-btns::-webkit-scrollbar { display: none; }
+      .dock-chip-btn { flex-shrink: 0; font-size: 12px; padding: 0 12px; }
+      .calc-pane { padding: 20px 16px; gap: 18px; }
+      .calc-seg { margin: -20px -16px 4px; padding: 0 10px; }
+      .calc-seg .slide-seg-btn { padding: 13px 4px 12px; font-size: 12.5px; }
       .calc-toggles { grid-template-columns: 1fr; }
-      .calc-seg .slide-seg-btn { padding: 13px 4px 12px; font-size: 12px; }
-      .story-sheet { border-radius: 24px 24px 0 0; padding: 52px 0 64px; }
-      .story-stage { min-height: 290px; }
-      .story-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .calc-cta-btn { padding: 0 14px; font-size: 13px; }
+      .calc-cta-sub { font-size: 11px; }
+      .slide-seg[data-slide-seg="compare"] {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .slide-seg[data-slide-seg="compare"] .slide-seg-btn { text-align: center; padding: 8px 6px; }
+      .story-sheet { border-radius: 24px 24px 0 0; padding: 48px 0 60px; }
       .sec-band { padding: 52px 0; }
     }
   </style>
@@ -1862,6 +1930,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           <!-- Scrollable Right Product Chapters -->
           <div class="story-steps" id="story-steps">
             <article class="story-step is-active" data-story-step="0">
+              <div class="story-step-media">
+                <img src="/assets/scene-builder.webp" alt="Modular form builder with toggle, signature, and file upload fields" width="1120" height="840" loading="lazy" decoding="async" />
+              </div>
               <div class="story-step-head">
                 <span class="story-step-num">01</span>
                 <h3 class="story-step-title">Drag, drop, and publish in minutes</h3>
@@ -1871,6 +1942,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             </article>
 
             <article class="story-step" data-story-step="1">
+              <div class="story-step-media">
+                <img src="/assets/scene-brand.webp" alt="Custom branded form on desktop and mobile with SSL security" width="1120" height="840" loading="lazy" decoding="async" />
+              </div>
               <div class="story-step-head">
                 <span class="story-step-num">02</span>
                 <h3 class="story-step-title">Your domain, your logo, zero badge</h3>
@@ -1880,6 +1954,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             </article>
 
             <article class="story-step" data-story-step="2">
+              <div class="story-step-media">
+                <img src="/assets/scene-share.webp" alt="Smartphone scanning a printed QR code next to a slide-over web form" width="1120" height="840" loading="lazy" decoding="async" />
+              </div>
               <div class="story-step-head">
                 <span class="story-step-num">03</span>
                 <h3 class="story-step-title">Embed anywhere or print a QR code</h3>
@@ -1889,6 +1966,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             </article>
 
             <article class="story-step" data-story-step="3">
+              <div class="story-step-media">
+                <img src="/assets/scene-deliver.webp" alt="Submitted PDF summary gliding into an inbox tray and spreadsheet grid" width="1120" height="840" loading="lazy" decoding="async" />
+              </div>
               <div class="story-step-head">
                 <span class="story-step-num">04</span>
                 <h3 class="story-step-title">Instant PDFs straight to your inbox &amp; sheets</h3>

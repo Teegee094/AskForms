@@ -246,7 +246,11 @@ export const SHARED_SITE_CSS = `
     .footer-grid { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 640px) {
+    .nav-container { padding: 0 14px; gap: 8px; }
+    .nav-left-pill { padding: 4px 12px 4px 10px; }
+    .nav-right-cluster { gap: 6px; }
     .nav-right-cluster .nav-secondary-pill:first-child { display: none; }
+    .nav-secondary-pill, .nav-primary-pill { padding: 0 12px; font-size: 13px; height: 38px; }
     .footer-grid { grid-template-columns: 1fr; }
   }
 `;
@@ -264,7 +268,7 @@ export function renderSharedSiteNav({ active = 'home' } = {}) {
             <li><a class="nav-link ${active === 'home' ? 'active' : ''}" href="/#features">Features</a></li>
             <li><a class="nav-link" href="/#compare">Compare</a></li>
             <li><a class="nav-link" href="/#pricing">Pricing</a></li>
-            <li><a class="nav-link ${active === 'guide' ? 'active' : ''}" href="/self-hosted-guide">Self-Hosted Guide</a></li>
+            <li><a class="nav-link ${active === 'guide' ? 'active' : ''}" href="/self-hosted-guide">Self-Hosted (Soon)</a></li>
             <li><a class="nav-link ${active === 'docs' ? 'active' : ''}" href="/docs/password-reset">Docs</a></li>
           </ul>
         </div>
@@ -300,7 +304,7 @@ export function renderSharedSiteFooter() {
         </div>
         <div class="footer-col">
           <h4>Self-Hosted Docs</h4>
-          <a href="/self-hosted-guide">5-Step Setup Guide</a>
+          <a href="/self-hosted-guide">Self-Hosted (Coming Soon)</a>
           <a href="/docs/password-reset">Password Reset Runbook</a>
           <a href="/admin/setup">First-Run Setup Wizard</a>
         </div>
@@ -316,31 +320,12 @@ export function renderSharedSiteFooter() {
 }
 
 export function renderSelfHostedGuidePage({ baseUrl = '', query = {}, env = {} } = {}) {
-  const sessionId = String(query.session_id || '').trim();
-  const deliveryToken = String(query.delivery || '').trim();
-  const createdRepo = String(query.repo || '').trim();
-  const defaultTemplateUrl =
-    env.GITHUB_TEMPLATE_OWNER && env.GITHUB_TEMPLATE_REPO
-      ? `https://github.com/${env.GITHUB_TEMPLATE_OWNER}/${env.GITHUB_TEMPLATE_REPO}`
-      : 'https://github.com/your-org/your-askforms-repo';
-  const targetRepoUrl = createdRepo
-    ? /^https?:\/\//i.test(createdRepo)
-      ? createdRepo
-      : `https://github.com/${createdRepo}`
-    : defaultTemplateUrl;
-  const deployHref = `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(targetRepoUrl)}`;
-  const githubStartHref = deliveryToken
-    ? `/api/github/start?delivery=${encodeURIComponent(deliveryToken)}`
-    : sessionId
-    ? `/api/github/start?session_id=${encodeURIComponent(sessionId)}`
-    : '/api/github/start';
-
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Guided Self-Hosted Setup | AskForms</title>
+  <title>Self-Hosted Edition (Coming Soon) | AskForms</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
   <link rel="alternate icon" href="/favicon.ico?v=3" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
@@ -352,28 +337,24 @@ export function renderSelfHostedGuidePage({ baseUrl = '', query = {}, env = {} }
     .page-head { padding: 48px 0 28px; }
     .page-head h1 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.12; }
     .page-head p { margin: 0; font-size: 16.5px; color: var(--muted); max-width: 680px; }
-    .steps-stack { display: flex; flex-direction: column; gap: 18px; }
-    .step-card { display: grid; grid-template-columns: 56px 1fr; gap: 20px; align-items: start; }
-    .step-num {
-      width: 44px;
-      height: 44px;
+    .soon-stack { display: flex; flex-direction: column; gap: 18px; }
+    .soon-card { border-color: #b7c8d0; background: #ffffff; }
+    .soon-card h2 { margin: 0 0 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .soon-card p { margin: 0 0 14px; color: var(--ink-sub); font-size: 15px; }
+    .soon-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .planned-list { margin: 14px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; color: var(--ink-sub); font-size: 14.5px; }
+    .status-note {
+      padding: 14px 16px;
       border-radius: 12px;
-      background: var(--petrol);
-      color: #ffffff;
-      font-weight: 800;
-      font-size: 17px;
-      display: grid;
-      place-items: center;
-      font-variant-numeric: tabular-nums;
+      background: #f4f8f9;
+      border: 1px solid #d5e1e6;
+      color: #0c262b;
+      font-size: 14px;
+      margin-bottom: 16px;
     }
-    .step-card h2 { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
-    .step-card p { margin: 0 0 14px; color: var(--ink-sub); font-size: 14.5px; }
-    .cf-visuals { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0; }
-    .cf-shot { border: 1px solid var(--border); border-radius: 14px; background: #f8fbfc; padding: 14px; }
-    .cf-shot-cap { font-size: 12.5px; font-weight: 600; color: var(--ink-sub); margin-top: 8px; }
-    @media (max-width: 720px) {
-      .step-card { grid-template-columns: 1fr; gap: 12px; }
-      .cf-visuals { grid-template-columns: 1fr; }
+    @media (max-width: 600px) {
+      .soon-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .soon-actions .btn { width: 100%; justify-content: center; text-align: center; padding: 10px 12px; font-size: 13.5px; }
     }
   </style>
 </head>
@@ -382,133 +363,36 @@ export function renderSelfHostedGuidePage({ baseUrl = '', query = {}, env = {} }
 
   <main class="wrap">
     <section class="page-head">
-      <h1>Self-Hosted Setup Guide: Live on Your Domain in Under 5 Minutes</h1>
-      <p>Follow these five steps to run AskForms on your own Cloudflare account at $0/month hosting with complete white-label ownership and zero vendor data storage.</p>
+      <h1>Self-Hosted Edition: Coming Soon</h1>
+      <p>We are not shipping the Self-Hosted Edition yet. Right now, all new workspaces run on our managed zero-storage hosted plans with custom domains, full white-labeling, and pass-through delivery.</p>
     </section>
 
-    <div id="delivery-status-banner" class="card" style="margin-bottom:20px;display:${sessionId || deliveryToken || createdRepo ? 'block' : 'none'};border-color:#0d9488;background:#f4fbfa;">
-      <div id="delivery-banner-content">
-        ${
-          createdRepo
-            ? `<strong>Private repository created:</strong> <code class="mono">${escapeHtml(createdRepo)}</code>. Proceed to Step 3 below to deploy straight into your Cloudflare account.`
-            : 'Verifying your checkout session and preparing your private repository delivery link...'
-        }
-      </div>
-    </div>
-
-    <div class="steps-stack">
-      <article class="card step-card">
-        <div class="step-num">1</div>
-        <div>
-          <h2>Purchase &amp; License Delivery</h2>
-          <p>Complete the one-time Self-Hosted purchase. Stripe redirects you directly back to this setup page with a signed setup token (and sends a backup link to your checkout email).</p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <a class="btn btn-primary btn-sm" href="/#pricing">Buy One-Time Self-Hosted License</a>
-            <a class="btn btn-secondary btn-sm" href="/app?demo=1">Explore Live Studio First</a>
-          </div>
+    <div class="soon-stack">
+      <article class="card soon-card">
+        <div class="status-note">
+          <strong>Status: Coming Soon.</strong> Self-hosted licensing and private repository delivery are currently paused while we focus on our Free, Starter, and Unlimited hosted subscriptions.
+        </div>
+        <h2>Start immediately on Hosted AskForms</h2>
+        <p>You get the exact same zero-submission-storage architecture today without maintaining your own Cloudflare deployment. Submissions are validated at the edge and forwarded straight to your email, PDF attachments, Google Sheets, or HMAC-signed webhooks.</p>
+        <div class="soon-actions">
+          <a class="btn btn-primary btn-sm" href="/#pricing">View Hosted Plans</a>
+          <a class="btn btn-secondary btn-sm" href="/app?demo=1">Try Form Builder</a>
         </div>
       </article>
 
-      <article class="card step-card">
-        <div class="step-num">2</div>
-        <div>
-          <h2>1-Click Private Repo Copy (GitHub App)</h2>
-          <p>Sign in with GitHub once. Our delivery app creates a private copy of the AskForms codebase in your own GitHub account so our upstream source remains private while you own 100% of your deployment repo.</p>
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <a id="github-copy-btn" class="btn btn-teal btn-sm" href="${escapeHtml(githubStartHref)}">Connect GitHub &amp; Create Your Private Repo</a>
-            ${createdRepo ? `<span class="tag tag-teal">Repo Ready: ${escapeHtml(createdRepo)}</span>` : ''}
-          </div>
-        </div>
-      </article>
-
-      <article class="card step-card">
-        <div class="step-num">3</div>
-        <div>
-          <h2>1-Click Deploy to Cloudflare Workers</h2>
-          <p>Launch Cloudflare using your new private repository. The included <code class="mono">wrangler.jsonc</code> configuration provisions your Cloudflare Workers runtime and D1 SQLite database on Cloudflare's free tier (100,000 requests/day included at $0/month).</p>
-          <div class="code-box">wrangler d1 migrations apply askforms --remote</div>
-          <a id="cf-deploy-btn" class="btn btn-primary btn-sm" href="${escapeHtml(deployHref)}" target="_blank" rel="noopener">Deploy to Cloudflare Workers</a>
-        </div>
-      </article>
-
-      <article class="card step-card">
-        <div class="step-num">4</div>
-        <div>
-          <h2>Connect Your Custom Domain (e.g. <code class="mono">forms.yourcompany.com</code>)</h2>
-          <p>Attach your subdomain inside the Cloudflare Dashboard. TLS certificates and DNS CNAME routing activate automatically with zero extra monthly cost.</p>
-          <div class="cf-visuals">
-            <div class="cf-shot">
-              <svg viewBox="0 0 380 140" width="100%" height="auto" aria-label="Cloudflare Settings Custom Domain panel">
-                <rect x="0" y="0" width="380" height="140" rx="10" fill="#ffffff" stroke="#d8e3e8"/>
-                <rect x="0" y="0" width="96" height="140" rx="10" fill="#14383e"/>
-                <rect x="14" y="20" width="68" height="10" rx="4" fill="#4fd1c5" opacity="0.9"/>
-                <rect x="14" y="42" width="58" height="8" rx="4" fill="#ffffff" opacity="0.25"/>
-                <rect x="14" y="60" width="64" height="8" rx="4" fill="#ffffff" opacity="0.55"/>
-                <text x="114" y="28" font-family="Inter,sans-serif" font-size="11" font-weight="700" fill="#14383e">Workers &amp; Pages &gt; Settings &gt; Domains</text>
-                <rect x="114" y="42" width="246" height="36" rx="8" fill="#eef4f6" stroke="#bcccd4"/>
-                <text x="124" y="64" font-family="JetBrains Mono,monospace" font-size="12" fill="#14383e">forms.yourcompany.com</text>
-                <rect x="114" y="92" width="142" height="30" rx="15" fill="#0d9488"/>
-                <text x="132" y="111" font-family="Inter,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Add Custom Domain</text>
-              </svg>
-              <div class="cf-shot-cap">1. Workers &amp; Pages &gt; Settings &gt; Domains &amp; Routes &gt; Add Custom Domain</div>
-            </div>
-            <div class="cf-shot">
-              <svg viewBox="0 0 380 140" width="100%" height="auto" aria-label="Cloudflare Active SSL verification">
-                <rect x="0" y="0" width="380" height="140" rx="10" fill="#ffffff" stroke="#d8e3e8"/>
-                <rect x="16" y="18" width="348" height="44" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
-                <circle cx="38" cy="40" r="9" fill="#166534"/>
-                <path d="M34 40l3 3 5-6" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round"/>
-                <text x="58" y="37" font-family="JetBrains Mono,monospace" font-size="12" font-weight="600" fill="#14383e">forms.yourcompany.com</text>
-                <text x="58" y="53" font-family="Inter,sans-serif" font-size="11" fill="#166534">Active - Universal SSL Certificate Issued</text>
-                <rect x="16" y="76" width="348" height="46" rx="10" fill="#f8fbfc" stroke="#d8e3e8"/>
-                <text x="30" y="96" font-family="Inter,sans-serif" font-size="11.5" font-weight="600" fill="#3e525c">Next: Open Admin First-Run Wizard</text>
-                <text x="30" y="112" font-family="JetBrains Mono,monospace" font-size="11" fill="#0f766e">https://forms.yourcompany.com/admin/setup</text>
-              </svg>
-              <div class="cf-shot-cap">2. DNS CNAME and edge SSL provision automatically inside Cloudflare</div>
-            </div>
-          </div>
-        </div>
-      </article>
-
-      <article class="card step-card">
-        <div class="step-num">5</div>
-        <div>
-          <h2>60-Second First-Run Admin Onboarding</h2>
-          <p>Open <code class="mono">https://forms.yourcompany.com/admin</code>. When no admin exists yet, AskForms launches the setup wizard at <code class="mono">/admin/setup</code> to create your hashed admin credentials, configure optional Resend/Postmark/SMTP defaults (enabling 15-minute self-service password resets), and set a default webhook destination. Submitting permanently locks setup.</p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <a class="btn btn-secondary btn-sm" href="/admin/setup">Preview Setup Wizard</a>
-            <a class="btn btn-secondary btn-sm" href="/docs/password-reset">Read Password Reset Runbook</a>
-          </div>
-        </div>
+      <article class="card soon-card">
+        <h2>What is planned for Self-Hosted</h2>
+        <p>When Self-Hosted opens in a future release, it is designed to run cleanly inside your own Cloudflare account:</p>
+        <ul class="planned-list">
+          <li><strong>One-click Deploy to Cloudflare Workers</strong> using a pre-configured <code class="mono">wrangler.jsonc</code> template and D1 schema.</li>
+          <li><strong>Custom domain routing</strong> (such as <code class="mono">forms.yourcompany.com</code>) with automatic Cloudflare SSL and 100% white-label control.</li>
+          <li><strong>First-run admin onboarding</strong> at <code class="mono">/admin/setup</code> plus self-service and emergency password recovery documented in the <a href="/docs/password-reset" style="color:var(--teal);font-weight:600;">Password Reset Runbook</a>.</li>
+        </ul>
       </article>
     </div>
   </main>
 
   ${renderSharedSiteFooter()}
-
-  <script>
-    (function () {
-      var params = new URLSearchParams(window.location.search);
-      var sessionId = params.get('session_id');
-      var delivery = params.get('delivery');
-      if (!sessionId && !delivery) return;
-      var q = sessionId ? ('session_id=' + encodeURIComponent(sessionId)) : ('delivery=' + encodeURIComponent(delivery));
-      fetch('/api/delivery/session?' + q)
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data || data.error) return;
-          var banner = document.getElementById('delivery-banner-content');
-          var ghBtn = document.getElementById('github-copy-btn');
-          if (ghBtn && data.deliveryToken) {
-            ghBtn.href = '/api/github/start?delivery=' + encodeURIComponent(data.deliveryToken);
-          }
-          if (banner && !params.get('repo')) {
-            banner.innerHTML = '<strong>License verified for ' + (data.domain || 'your domain') + '.</strong> Click <strong>Connect GitHub &amp; Create Your Private Repo</strong> in Step 2 to generate your private copy.';
-          }
-        })
-        .catch(function () {});
-    })();
-  </script>
 </body>
 </html>`;
 }
@@ -544,6 +428,15 @@ export function renderPasswordResetDocsPage({ baseUrl = '' } = {}) {
       font-size: 13.5px;
       margin-top: 16px;
     }
+    .soon-banner {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #f4f8f9;
+      border: 1px solid #d5e1e6;
+      color: #0c262b;
+      font-size: 14px;
+      margin-bottom: 20px;
+    }
   </style>
 </head>
 <body>
@@ -552,8 +445,12 @@ export function renderPasswordResetDocsPage({ baseUrl = '' } = {}) {
   <main class="wrap">
     <section class="page-head">
       <h1>Self-Hosted Admin Password Reset Runbook</h1>
-      <p>Self-hosted instances run inside your own Cloudflare account with zero TeaGee Labs access to your credentials. Choose any of the three built-in recovery methods below.</p>
+      <p>Reference documentation for the upcoming Self-Hosted Edition. Self-hosted instances run inside your own Cloudflare account with zero TeaGee Labs access to your credentials.</p>
     </section>
+
+    <div class="soon-banner">
+      <strong>Self-Hosted Edition: Coming Soon.</strong> Self-hosted deployments are not shipping yet. Hosted AskForms workspaces use magic-link sign-in and in-app password settings at <a href="/admin" style="color:var(--teal);font-weight:600;">/admin</a>.
+    </div>
 
     <div class="docs-stack">
       <article class="card docs-card">
