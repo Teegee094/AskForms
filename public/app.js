@@ -372,144 +372,234 @@ function getPlanTierState() {
   };
 }
 
-function openUpgradeModal(recommendedPlan = 'starter') {
-  const pt = getPlanTierState();
-  let billing = 'monthly';
-  const email = state.hostedAccount?.account?.email || state.session?.email || '';
-  const orgName = state.hostedAccount?.account?.org_name || state.workspace?.brand_name || '';
+let activeStripeCheckout = null;
+let stripeJsPromise = null;
 
+function loadStripeJs() {
+  if (window.Stripe) return Promise.resolve(window.Stripe);
+  if (stripeJsPromise) return stripeJsPromise;
+  stripeJsPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://js.stripe.com/v3/';
+    s.async = true;
+    s.onload = () => (window.Stripe ? resolve(window.Stripe) : reject(new Error('Stripe.js failed to initialize.')));
+    s.onerror = () => reject(new Error('Unable to load Stripe.js.'));
+    document.head.appendChild(s);
+  });
+  return stripeJsPromise;
+}
+
+function destroyEmbeddedCheckout() {
+  if (activeStripeCheckout) {
+    try {
+      activeStripeCheckout.destroy();
+    } catch {}
+    activeStripeCheckout = null;
+  }
+}
+
+function openUpgradeModal(recommendedPlan = 'starter') {
+  destroyEmbeddedCheckout();
+  openDrawer({
+    kind: 'upgrade',
+    recommendedPlan: recommendedPlan || 'starter',
+    billing: 'monthly',
+    step: 'plans',
+    error: '',
+    loadingPlan: '',
+    selectedPlan: '',
+    clientSecret: '',
+    publishableKey: '',
+  });
+}
+
+function renderUpgradeDrawer(d) {
+  const pt = getPlanTierState();
+  const isAnnual = d.billing === 'annual';
+  const email = state.hostedAccount?.account?.email || state.session?.email || '';
+  const starterAmt = isAnnual ? '$199' : '$19';
+  const unlimitedAmt = isAnnual ? '$399' : '$39';
+  const unitLabel = isAnnual ? '/ yr AUD' : '/ mo AUD';
   const checkSvg = `<svg class="up-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
 
-  const renderModal = () => {
-    const isAnnual = billing === 'annual';
-    const starterAmt = isAnnual ? '$199' : '$19';
-    const unlimitedAmt = isAnnual ? '$399' : '$39';
-    const unitLabel = isAnnual ? '/ yr AUD' : '/ mo AUD';
-
-    const starterFeatures = [
-      'Unlimited active forms',
-      '2,500 submissions / month',
-      'Remove AskForms branding',
-      '1 custom domain with SSL',
-      'PDF attachments & webhooks',
-    ];
-    const unlimitedFeatures = [
-      'Unlimited active forms',
-      '50,000 submissions / month',
-      'Remove AskForms branding',
-      'Up to 5 custom domains',
-      'Priority edge delivery',
-    ];
-
-    const html = `
-      <div class="upgrade-modal-head">
+  if (d.step === 'checkout') {
+    const chosenName = d.selectedPlan === 'unlimited' ? 'Unlimited' : 'Starter';
+    const chosenAmt = d.selectedPlan === 'unlimited' ? unlimitedAmt : starterAmt;
+    return `
+      <div class="drawer-header">
         <div>
-          <h2 class="upgrade-modal-title">Upgrade your plan</h2>
-          <p class="upgrade-modal-sub">Current plan: <strong>${escapeHtml(pt.planLabel)}</strong> &middot; ${escapeHtml(email || 'Workspace')}</p>
+          <button type="button" class="btn btn-ghost btn-sm" id="upgrade-back-btn" style="padding:4px 8px;margin-bottom:6px;margin-left:-8px;">${icons.arrowLeft} Back to plans</button>
+          <h2 class="drawer-title">Complete ${escapeHtml(chosenName)} Upgrade</h2>
+          <p class="drawer-subtitle">${escapeHtml(chosenAmt)} ${escapeHtml(unitLabel)} &middot; ${escapeHtml(email || 'Workspace')}</p>
         </div>
-        <button type="button" class="upgrade-modal-close" id="upgrade-modal-close" aria-label="Close">&times;</button>
+        <button type="button" class="icon-circle-btn" data-action="close-drawer" aria-label="Close drawer">&times;</button>
       </div>
-      <div class="upgrade-modal-body">
-        <div class="upgrade-billing-row">
-          <div class="upgrade-seg" role="group" aria-label="Billing interval">
-            <button type="button" class="upgrade-seg-btn ${!isAnnual ? 'active' : ''}" data-up-billing="monthly">Monthly</button>
-            <button type="button" class="upgrade-seg-btn ${isAnnual ? 'active' : ''}" data-up-billing="annual">Yearly</button>
-          </div>
-        </div>
-        <div id="upgrade-err" class="upgrade-err hidden"></div>
-        <div class="upgrade-grid">
-          <div class="upgrade-card ${recommendedPlan === 'starter' && !pt.isStarter ? 'is-featured' : ''}">
-            <div class="upgrade-card-top">
-              <div class="upgrade-card-head">
-                <span class="upgrade-card-name">Starter</span>
-                ${pt.isStarter ? '<span class="tag tag-accent">Current</span>' : ''}
-              </div>
-              <div class="upgrade-price-row">
-                <span class="upgrade-price tabular-nums">${starterAmt}</span>
-                <span class="upgrade-unit">${unitLabel}</span>
-              </div>
-              <ul class="upgrade-list">
-                ${starterFeatures.map((f) => `<li>${checkSvg}<span>${f}</span></li>`).join('')}
-              </ul>
-            </div>
-            <button type="button" class="btn ${pt.isStarter ? 'btn-secondary' : 'btn-primary'} upgrade-cta" data-start-upgrade="starter" ${pt.isStarter ? 'disabled' : ''}>
-              ${pt.isStarter ? 'Current Plan' : 'Choose Starter'}
-            </button>
-          </div>
-          <div class="upgrade-card ${recommendedPlan === 'unlimited' && !pt.isUnlimited ? 'is-featured' : ''}">
-            <div class="upgrade-card-top">
-              <div class="upgrade-card-head">
-                <span class="upgrade-card-name">Unlimited</span>
-                ${pt.isUnlimited ? '<span class="tag tag-accent">Current</span>' : ''}
-              </div>
-              <div class="upgrade-price-row">
-                <span class="upgrade-price tabular-nums">${unlimitedAmt}</span>
-                <span class="upgrade-unit">${unitLabel}</span>
-              </div>
-              <ul class="upgrade-list">
-                ${unlimitedFeatures.map((f) => `<li>${checkSvg}<span>${f}</span></li>`).join('')}
-              </ul>
-            </div>
-            <button type="button" class="btn ${pt.isUnlimited ? 'btn-secondary' : 'btn-primary'} upgrade-cta" data-start-upgrade="unlimited" ${pt.isUnlimited ? 'disabled' : ''}>
-              ${pt.isUnlimited ? 'Current Plan' : 'Choose Unlimited'}
-            </button>
-          </div>
-        </div>
+      <div class="drawer-body" style="padding:18px 20px 28px;">
+        ${d.error ? `<div class="upgrade-err">${escapeHtml(d.error)}</div>` : ''}
+        <div id="stripe-embedded-checkout" style="min-height:420px;"></div>
       </div>
     `;
-    els.modal.innerHTML = html;
-    els.modal.style.width = 'min(640px, calc(100vw - 32px))';
-    els.modal.style.maxWidth = '640px';
-    els.modalBackdrop.classList.remove('hidden');
-    els.modal.classList.remove('hidden');
+  }
 
-    const closeUpgradeModal = () => {
-      els.modal.classList.add('hidden');
-      els.modalBackdrop.classList.add('hidden');
-      els.modal.innerHTML = '';
-    };
-    document.getElementById('upgrade-modal-close')?.addEventListener('click', closeUpgradeModal);
-    els.modalBackdrop.onclick = closeUpgradeModal;
-    els.modal.querySelectorAll('[data-up-billing]').forEach((b) => {
-      b.addEventListener('click', () => {
-        billing = b.getAttribute('data-up-billing') || 'monthly';
-        renderModal();
-      });
+  const starterFeatures = [
+    'Unlimited active forms',
+    '2,500 submissions / month',
+    'Remove AskForms branding',
+    '1 custom domain with SSL',
+    'PDF attachments & webhooks',
+  ];
+  const unlimitedFeatures = [
+    'Unlimited active forms',
+    '50,000 submissions / month',
+    'Remove AskForms branding',
+    'Up to 5 custom domains',
+    'Priority edge delivery',
+  ];
+
+  return `
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Upgrade your plan</h2>
+        <p class="drawer-subtitle">Current plan: <strong>${escapeHtml(pt.planLabel)}</strong> &middot; ${escapeHtml(email || 'Workspace')}</p>
+      </div>
+      <button type="button" class="icon-circle-btn" data-action="close-drawer" aria-label="Close drawer">&times;</button>
+    </div>
+    <div class="drawer-body" style="padding:20px 22px 28px;">
+      <div class="upgrade-billing-row" style="margin-bottom:18px;">
+        <div class="upgrade-seg" role="group" aria-label="Billing interval">
+          <button type="button" class="upgrade-seg-btn ${!isAnnual ? 'active' : ''}" data-up-billing="monthly">Monthly</button>
+          <button type="button" class="upgrade-seg-btn ${isAnnual ? 'active' : ''}" data-up-billing="annual">Yearly</button>
+        </div>
+      </div>
+      ${d.error ? `<div class="upgrade-err">${escapeHtml(d.error)}</div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="upgrade-card ${d.recommendedPlan === 'starter' && !pt.isStarter ? 'is-featured' : ''}">
+          <div class="upgrade-card-top">
+            <div class="upgrade-card-head">
+              <span class="upgrade-card-name">Starter</span>
+              ${pt.isStarter ? '<span class="tag tag-accent">Current</span>' : ''}
+            </div>
+            <div class="upgrade-price-row">
+              <span class="upgrade-price tabular-nums">${starterAmt}</span>
+              <span class="upgrade-unit">${unitLabel}</span>
+            </div>
+            <ul class="upgrade-list">
+              ${starterFeatures.map((f) => `<li>${checkSvg}<span>${f}</span></li>`).join('')}
+            </ul>
+          </div>
+          <button type="button" class="btn ${pt.isStarter ? 'btn-secondary' : 'btn-primary'} upgrade-cta" data-start-upgrade="starter" ${pt.isStarter || d.loadingPlan ? 'disabled' : ''}>
+            ${d.loadingPlan === 'starter' ? 'Preparing checkout...' : pt.isStarter ? 'Current Plan' : 'Choose Starter'}
+          </button>
+        </div>
+        <div class="upgrade-card ${d.recommendedPlan === 'unlimited' && !pt.isUnlimited ? 'is-featured' : ''}">
+          <div class="upgrade-card-top">
+            <div class="upgrade-card-head">
+              <span class="upgrade-card-name">Unlimited</span>
+              ${pt.isUnlimited ? '<span class="tag tag-accent">Current</span>' : ''}
+            </div>
+            <div class="upgrade-price-row">
+              <span class="upgrade-price tabular-nums">${unlimitedAmt}</span>
+              <span class="upgrade-unit">${unitLabel}</span>
+            </div>
+            <ul class="upgrade-list">
+              ${unlimitedFeatures.map((f) => `<li>${checkSvg}<span>${f}</span></li>`).join('')}
+            </ul>
+          </div>
+          <button type="button" class="btn ${pt.isUnlimited ? 'btn-secondary' : 'btn-primary'} upgrade-cta" data-start-upgrade="unlimited" ${pt.isUnlimited || d.loadingPlan ? 'disabled' : ''}>
+            ${d.loadingPlan === 'unlimited' ? 'Preparing checkout...' : pt.isUnlimited ? 'Current Plan' : 'Choose Unlimited'}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function wireUpgradeDrawerEvents(d) {
+  if (d.step === 'checkout') {
+    document.getElementById('upgrade-back-btn')?.addEventListener('click', () => {
+      destroyEmbeddedCheckout();
+      if (state.drawer?.kind === 'upgrade') {
+        state.drawer.step = 'plans';
+        state.drawer.clientSecret = '';
+        state.drawer.error = '';
+        renderDrawer();
+      }
     });
-    els.modal.querySelectorAll('[data-start-upgrade]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const targetPlan = btn.getAttribute('data-start-upgrade');
-        const errEl = document.getElementById('upgrade-err');
-        if (errEl) errEl.classList.add('hidden');
-        btn.disabled = true;
-        btn.textContent = 'Opening Stripe...';
-        try {
-          const res = await fetch('/api/checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              plan: targetPlan,
-              interval: billing === 'annual' ? 'year' : 'month',
-              email,
-              holder: orgName,
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.checkoutUrl) throw new Error(data.error || 'Checkout unavailable right now.');
-          window.location.href = data.checkoutUrl;
-        } catch (err) {
-          if (errEl) {
-            errEl.textContent = err.message;
-            errEl.classList.remove('hidden');
-          }
-          btn.disabled = false;
-          btn.textContent = targetPlan === 'unlimited' ? 'Choose Unlimited' : 'Choose Starter';
+    const mountEl = document.getElementById('stripe-embedded-checkout');
+    if (mountEl && d.clientSecret && d.publishableKey) {
+      try {
+        destroyEmbeddedCheckout();
+        const StripeCtor = await loadStripeJs();
+        const stripe = StripeCtor(d.publishableKey);
+        activeStripeCheckout = await stripe.initEmbeddedCheckout({ clientSecret: d.clientSecret });
+        activeStripeCheckout.mount('#stripe-embedded-checkout');
+      } catch (err) {
+        if (state.drawer?.kind === 'upgrade') {
+          state.drawer.error = err.message || 'Unable to load embedded checkout.';
+          state.drawer.step = 'plans';
+          renderDrawer();
         }
-      });
-    });
-  };
+      }
+    }
+    return;
+  }
 
-  renderModal();
+  els.drawer.querySelectorAll('[data-up-billing]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (state.drawer?.kind === 'upgrade') {
+        state.drawer.billing = b.getAttribute('data-up-billing') || 'monthly';
+        state.drawer.error = '';
+        renderDrawer();
+      }
+    });
+  });
+
+  els.drawer.querySelectorAll('[data-start-upgrade]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetPlan = btn.getAttribute('data-start-upgrade');
+      if (!targetPlan || state.drawer?.kind !== 'upgrade') return;
+      const email = state.hostedAccount?.account?.email || state.session?.email || '';
+      const orgName = state.hostedAccount?.account?.org_name || state.workspace?.brand_name || '';
+      state.drawer.loadingPlan = targetPlan;
+      state.drawer.error = '';
+      renderDrawer();
+      try {
+        const res = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            plan: targetPlan,
+            interval: state.drawer.billing === 'annual' ? 'year' : 'month',
+            email,
+            holder: orgName,
+            embedded: true,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Checkout unavailable right now.');
+        if (data.embedded && data.clientSecret && data.publishableKey) {
+          state.drawer.loadingPlan = '';
+          state.drawer.selectedPlan = targetPlan;
+          state.drawer.clientSecret = data.clientSecret;
+          state.drawer.publishableKey = data.publishableKey;
+          state.drawer.step = 'checkout';
+          renderDrawer();
+          return;
+        }
+        if (data.checkoutUrl) {
+          window.location.href = data.checkoutUrl;
+          return;
+        }
+        throw new Error('Checkout unavailable right now.');
+      } catch (err) {
+        if (state.drawer?.kind === 'upgrade') {
+          state.drawer.loadingPlan = '';
+          state.drawer.error = err.message || 'Unable to start checkout.';
+          renderDrawer();
+        }
+      }
+    });
+  });
 }
 
 function renderSidebar() {
@@ -1756,6 +1846,7 @@ function openDrawer(drawerConfig) {
 }
 
 function closeDrawer() {
+  destroyEmbeddedCheckout();
   state.drawer = null;
   els.drawer.classList.add('hidden');
   els.drawer.setAttribute('aria-hidden', 'true');
@@ -2029,6 +2120,8 @@ function renderDrawer() {
     html = renderPasswordDrawer(state.builderConfig || {});
   } else if (d.kind === 'channel') {
     html = renderChannelDrawer(d.channelId);
+  } else if (d.kind === 'upgrade') {
+    html = renderUpgradeDrawer(d);
   }
 
   if (!html) {
@@ -2040,6 +2133,10 @@ function renderDrawer() {
   els.drawerBackdrop.classList.remove('hidden');
   els.drawer.classList.remove('hidden');
   els.drawer.setAttribute('aria-hidden', 'false');
+
+  if (d.kind === 'upgrade') {
+    wireUpgradeDrawerEvents(d);
+  }
 }
 
 function captureVisibleFieldDrawerInputs() {

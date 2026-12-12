@@ -1271,6 +1271,7 @@ export async function onRequest(context) {
       holder: body.holder,
       email: body.email,
       removeBranding: Boolean(body.removeBranding),
+      embedded: Boolean(body.embedded),
       baseUrl,
       env,
     });

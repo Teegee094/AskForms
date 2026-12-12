@@ -66,6 +66,7 @@ export async function createStripeCheckoutSession({
   holder = '',
   email = '',
   removeBranding = false,
+  embedded = false,
   baseUrl = '',
   env = {},
 } = {}) {
@@ -85,6 +86,8 @@ export async function createStripeCheckoutSession({
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .split('/')[0];
+  const publishableKey = String(env.STRIPE_PUBLISHABLE_KEY || '').trim();
+  const useEmbedded = Boolean(embedded && publishableKey && !isSelfHosted);
 
   const params = new URLSearchParams();
   if (cleanEmail) params.set('customer_email', cleanEmail);
@@ -105,8 +108,13 @@ export async function createStripeCheckoutSession({
       : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || '' : env.STRIPE_PRICE_STARTER_MONTHLY || '').trim();
 
     params.set('mode', 'subscription');
-    params.set('success_url', `${baseUrl}/admin/login?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
-    params.set('cancel_url', `${baseUrl}/#pricing`);
+    if (useEmbedded) {
+      params.set('ui_mode', 'embedded');
+      params.set('return_url', `${baseUrl}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
+    } else {
+      params.set('success_url', `${baseUrl}/app?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
+      params.set('cancel_url', `${baseUrl}/app`);
+    }
     params.set('metadata[plan]', 'hosted');
     params.set('metadata[tier]', tier);
     params.set('metadata[interval]', billingInterval);
@@ -170,7 +178,7 @@ export async function createStripeCheckoutSession({
     body: params.toString(),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.url) {
+  if (!res.ok || (useEmbedded ? !data.client_secret : !data.url)) {
     return {
       ok: false,
       status: 400,
@@ -181,7 +189,8 @@ export async function createStripeCheckoutSession({
   return {
     ok: true,
     status: 200,
-    checkoutUrl: data.url,
+    embedded: useEmbedded,
+    ...(useEmbedded ? { clientSecret: data.client_secret, publishableKey } : { checkoutUrl: data.url }),
     sessionId: data.id,
     plan: isSelfHosted ? 'self-hosted' : tier,
   };
