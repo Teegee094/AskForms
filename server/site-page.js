@@ -1635,14 +1635,14 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       <svg class="hero-ribbon-svg" id="hero-ribbon" viewBox="0 0 1440 620" aria-hidden="true">
         <defs>
           <linearGradient id="afRibbonGrad" x1="0%" y1="0%" x2="100%" y2="85%">
-            <stop offset="0%" stop-color="#4FD1C5" stop-opacity="0.72" />
-            <stop offset="52%" stop-color="#0D9488" stop-opacity="0.88" />
-            <stop offset="100%" stop-color="#14383E" stop-opacity="0.62" />
+            <stop offset="0%" stop-color="#4FD1C5" stop-opacity="0.78" />
+            <stop offset="55%" stop-color="#0D9488" stop-opacity="0.9" />
+            <stop offset="100%" stop-color="#0F766E" stop-opacity="0.82" />
           </linearGradient>
           <linearGradient id="afRibbonSpec" x1="0%" y1="0%" x2="100%" y2="85%">
-            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
-            <stop offset="55%" stop-color="#99F6E4" stop-opacity="0.45" />
-            <stop offset="100%" stop-color="#4FD1C5" stop-opacity="0" />
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.68" />
+            <stop offset="65%" stop-color="#99F6E4" stop-opacity="0.48" />
+            <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0.28" />
           </linearGradient>
           <filter id="afRibbonBlur" x="-10%" y="-10%" width="120%" height="120%">
             <feGaussianBlur stdDeviation="14" />
@@ -1650,15 +1650,15 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         </defs>
         <!-- Soft depth shadow -->
         <path class="ribbon-stroke" pathLength="100"
-          d="M 1180 -30 C 1190 120, 1020 155, 890 122 C 745 85, 675 215, 760 325 C 845 435, 1130 390, 1340 475"
+          d="M 1180 -30 C 1190 120, 1020 155, 890 122 C 745 85, 675 215, 760 325 C 825 405, 940 412, 1060 416"
           stroke="rgba(13, 148, 136, 0.2)" stroke-width="54" filter="url(#afRibbonBlur)" />
         <!-- Main 3D-shaded tubular ribbon -->
         <path class="ribbon-stroke" pathLength="100"
-          d="M 1180 -30 C 1190 120, 1020 155, 890 122 C 745 85, 675 215, 760 325 C 845 435, 1130 390, 1340 475"
+          d="M 1180 -30 C 1190 120, 1020 155, 890 122 C 745 85, 675 215, 760 325 C 825 405, 940 412, 1060 416"
           stroke="url(#afRibbonGrad)" stroke-width="34" />
         <!-- Top specular sheen along the tube -->
         <path class="ribbon-stroke-spec" pathLength="100"
-          d="M 1180 -36 C 1190 114, 1020 149, 890 116 C 745 79, 675 209, 760 319 C 845 429, 1130 384, 1340 469"
+          d="M 1180 -36 C 1190 114, 1020 149, 890 116 C 745 79, 675 209, 760 319 C 825 399, 940 406, 1060 410"
           stroke="url(#afRibbonSpec)" stroke-width="8" />
       </svg>
 
@@ -1761,7 +1761,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
 
             <div class="calc-foot-row">
               <button type="button" class="calc-cta-btn" id="calc-cta-btn" data-plan-target="starter">
-                <span id="calc-cta-label">Start Starter ($${starterMonthly} AUD/mo)</span>
+                <span id="calc-cta-label">Choose Starter ($${starterMonthly} AUD/mo)</span>
                 <span class="calc-cta-sub" id="calc-cta-sub">0 bytes stored &#8594;</span>
               </button>
             </div>
@@ -2022,7 +2022,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             <form id="signup-free-form" class="tier-form">
               <input name="holder" type="text" placeholder="Organization name" required />
               <input name="email" type="email" placeholder="Work email address" required autocomplete="email" />
-              <button type="submit" class="af-btn af-btn-outline" style="width:100%;">Start Free</button>
+              <button type="submit" class="af-btn af-btn-outline" style="width:100%;">Get Free</button>
               <div class="tier-ok" id="free-signup-ok"></div>
               <div class="tier-err" id="free-signup-err"></div>
             </form>
@@ -2050,7 +2050,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             <form id="checkout-starter-form" class="tier-form">
               <input name="holder" type="text" placeholder="Organization name" required />
               <input name="email" type="email" placeholder="Work email address" required autocomplete="email" />
-              <button id="starter-checkout-btn" type="submit" class="af-btn af-btn-mint" style="width:100%;">Start Starter</button>
+              <button id="starter-checkout-btn" type="submit" class="af-btn af-btn-mint" style="width:100%;">Choose Starter</button>
               <div class="tier-err" id="starter-checkout-err"></div>
             </form>
           </article>
@@ -2076,7 +2076,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
             <form id="checkout-unlimited-form" class="tier-form">
               <input name="holder" type="text" placeholder="Organization name" required />
               <input name="email" type="email" placeholder="Work email address" required autocomplete="email" />
-              <button id="unlimited-checkout-btn" type="submit" class="af-btn af-btn-teal" style="width:100%;">Start Unlimited</button>
+              <button id="unlimited-checkout-btn" type="submit" class="af-btn af-btn-teal" style="width:100%;">Choose Unlimited</button>
               <div class="tier-err" id="unlimited-checkout-err"></div>
             </form>
           </article>
@@ -2365,12 +2365,12 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
 
       function computeAskFormsPlan(subs, noBrand, customDom) {
         if (subs <= 250 && !noBrand && !customDom) {
-          return { key: 'free', name: 'AskForms Free', monthly: 0, cta: 'Start Free ($0 / mo)' };
+          return { key: 'free', name: 'AskForms Free', monthly: 0, cta: 'Get Free ($0 / mo)' };
         }
         if (subs <= 2500) {
-          return { key: 'starter', name: 'AskForms Starter', monthly: afStarterMo, cta: 'Start Starter ($' + afStarterMo + ' AUD/mo)' };
+          return { key: 'starter', name: 'AskForms Starter', monthly: afStarterMo, cta: 'Choose Starter ($' + afStarterMo + ' AUD/mo)' };
         }
-        return { key: 'unlimited', name: 'AskForms Unlimited', monthly: afUnlimitedMo, cta: 'Start Unlimited ($' + afUnlimitedMo + ' AUD/mo)' };
+        return { key: 'unlimited', name: 'AskForms Unlimited', monthly: afUnlimitedMo, cta: 'Choose Unlimited ($' + afUnlimitedMo + ' AUD/mo)' };
       }
 
       function computeCompetitorPlan(comp, subs, noBrand, customDom) {
@@ -2779,7 +2779,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
               errEl.style.display = 'block';
             }
             btn.disabled = false;
-            btn.textContent = 'Start Free';
+            btn.textContent = 'Get Free';
           }
         });
       }
