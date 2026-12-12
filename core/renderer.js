@@ -764,6 +764,7 @@ export function renderPublicFormPage({
     .af-btn-primary { border: 0; background: ${theme.accent}; color: ${theme.accentText}; }
     .af-btn-secondary { border: 1px solid ${theme.border}; background: ${theme.surface}; color: ${theme.ink}; }
     .af-btn:hover { opacity: 0.9; }
+    .af-btn:active:not(:disabled) { transform: translateY(1px) scale(0.975); }
     .af-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .af-card-step-num { font-size: 12px; font-weight: 600; color: ${theme.muted}; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
     .af-form-error { display: none; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: #fff5f5; border: 1px solid #fed7d7; color: #c53030; font-size: 13px; }
@@ -772,7 +773,8 @@ export function renderPublicFormPage({
     .af-done-title { margin: 0 0 8px; font-family: ${theme.headingFont}; font-size: 24px; font-weight: 700; letter-spacing: ${theme.tracking}; }
     .af-done-body { margin: 0 0 18px; font-size: 15px; line-height: 1.6; color: ${theme.muted}; }
     .af-star-row { display: flex; gap: 8px; }
-    .af-star-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid ${theme.border}; background: ${theme.surface}; color: #94a3b0; font-size: 20px; cursor: pointer; }
+    .af-star-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid ${theme.border}; background: ${theme.surface}; color: #94a3b0; font-size: 20px; cursor: pointer; transition: border-color 140ms ease, color 140ms ease, transform 90ms ease; }
+    .af-star-btn:active { transform: translateY(1px) scale(0.95); }
     .af-star-btn:hover, .af-star-btn.lit { border-color: ${theme.accent}; color: ${theme.accent}; }
     .af-powered {
       flex-shrink: 0;

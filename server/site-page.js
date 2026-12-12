@@ -470,34 +470,42 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: rgba(240, 253, 250, 0.6);
     }
 
-    /* Dark-surface 60fps sliding competitor selector */
+    /* Clean borderless editorial competitor tabs with sliding Mint underline */
     .calc-seg {
       position: relative;
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      padding: 4px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      padding-bottom: 2px;
     }
     .calc-seg .slide-seg-thumb {
-      top: 4px;
+      top: auto;
+      bottom: -1px;
       left: 0;
-      height: calc(100% - 8px);
-      border-radius: 8px;
-      background: rgba(79, 209, 197, 0.18);
-      border: 1px solid rgba(79, 209, 197, 0.48);
-      box-shadow: 0 4px 16px -6px rgba(79, 209, 197, 0.45);
+      height: 2px;
+      border-radius: 2px;
+      background: var(--mint);
+      box-shadow: 0 0 12px rgba(79, 209, 197, 0.55);
     }
     .calc-seg .slide-seg-btn {
-      padding: 9px 8px;
-      color: rgba(240, 253, 250, 0.68);
-      font-size: 13px;
+      padding: 10px 6px 12px;
+      border-radius: 8px 8px 0 0;
+      color: rgba(240, 253, 250, 0.58);
+      font-size: 13.5px;
       font-weight: 600;
       text-align: center;
+      transition: color 140ms ease, background-color 140ms ease, transform 90ms ease;
     }
-    .calc-seg .slide-seg-btn:hover { color: #ffffff; }
+    .calc-seg .slide-seg-btn:hover {
+      color: rgba(240, 253, 250, 0.92);
+      background: rgba(255, 255, 255, 0.04);
+    }
     .calc-seg .slide-seg-btn.active { color: #ffffff; }
+    .calc-seg .slide-seg-btn:active {
+      transform: translateY(1px) scale(0.97);
+      background: rgba(79, 209, 197, 0.14);
+      color: var(--mint);
+    }
 
     /* Tactile Volume Slider + Clickable Stops */
     .calc-slider-wrap {
@@ -945,42 +953,28 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       object-fit: cover;
       display: block;
     }
-    /* Crisp 2D floating badge over 3D clay render (Eddie.eco style) */
-    .story-float-badge {
+    /* Clean editorial title over 3D render (no pill containers) */
+    .story-caption {
       position: absolute;
-      top: 18px;
-      left: 18px;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 13px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.9);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(20, 56, 62, 0.1);
-      box-shadow: 0 10px 24px -12px rgba(12, 38, 43, 0.26);
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
+      top: 22px;
+      left: 24px;
+      right: 24px;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       color: var(--petrol);
-      transform: translate3d(0, 8px, 0);
+      transform: translate3d(0, 6px, 0);
       opacity: 0;
-      transition: opacity 320ms ease 120ms, transform 420ms var(--spring) 120ms;
+      transition: opacity 320ms ease 100ms, transform 420ms var(--spring) 100ms;
     }
-    .story-scene.is-active .story-float-badge {
+    .story-stage[data-scene="0"] .story-caption { color: rgba(255, 255, 255, 0.94); }
+    .story-scene.is-active .story-caption {
       opacity: 1;
       transform: translate3d(0, 0, 0);
     }
-    .story-float-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--teal);
-      flex-shrink: 0;
-    }
 
-    /* Floating frosted scene switcher dock at bottom of 3D stage */
+    /* Clean bottom scene switcher dock inside 3D stage */
     .story-tabs {
       position: absolute;
       left: 16px;
@@ -992,7 +986,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       gap: 4px;
       padding: 5px;
       border-radius: 13px;
-      background: rgba(255, 255, 255, 0.84);
+      background: rgba(255, 255, 255, 0.86);
       backdrop-filter: blur(16px) saturate(160%);
       -webkit-backdrop-filter: blur(16px) saturate(160%);
       border: 1px solid rgba(20, 56, 62, 0.12);
@@ -1008,9 +1002,10 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-weight: 600;
       color: var(--ink-muted);
       cursor: pointer;
-      transition: background-color 160ms ease, color 160ms ease;
+      transition: background-color 140ms ease, color 140ms ease, transform 90ms ease;
     }
-    .story-tab-btn:hover { color: var(--petrol); }
+    .story-tab-btn:hover { color: var(--petrol); background: rgba(20, 56, 62, 0.06); }
+    .story-tab-btn:active { transform: translateY(1px) scale(0.97); }
     .story-tab-btn.is-active {
       background: var(--petrol);
       color: #ffffff;
@@ -1105,7 +1100,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
     }
+    .mini-switch:active { transform: translateY(1px) scale(0.96); }
     .mini-switch.is-on {
       background: var(--petrol);
       border-color: var(--petrol);
@@ -1132,48 +1129,50 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
     }
 
-    /* Right Scrollable Story Beats */
+    /* Right Scrollable Story Beats (clean editorial hierarchy, zero pills) */
     .story-steps {
       display: flex;
       flex-direction: column;
-      gap: 24px;
+      gap: 20px;
     }
     .story-step {
-      min-height: 290px;
-      padding: 32px 28px;
-      border-radius: 22px;
+      min-height: 280px;
+      padding: 30px 28px;
+      border-radius: 18px;
       border: 1px solid var(--line);
+      border-left: 3px solid transparent;
       background: #ffffff;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 14px;
+      gap: 12px;
       opacity: 0.56;
       cursor: pointer;
-      transition: opacity 280ms ease, border-color 280ms ease, box-shadow 280ms ease, transform 320ms var(--spring);
+      transition: opacity 260ms ease, border-color 240ms ease, box-shadow 260ms ease, transform 220ms var(--spring);
     }
+    .story-step:active { transform: translateY(1px) scale(0.99); }
     .story-step.is-active {
       opacity: 1;
-      border-color: var(--teal);
-      box-shadow: 0 24px 48px -32px rgba(13, 148, 136, 0.34);
+      border-color: var(--line-strong);
+      border-left-color: var(--teal);
+      box-shadow: 0 22px 44px -32px rgba(13, 148, 136, 0.3);
       transform: translate3d(-4px, 0, 0);
     }
-    .story-pill {
-      display: inline-flex;
-      align-items: center;
-      align-self: flex-start;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
-      background: var(--teal-wash);
-      color: var(--teal-ink);
+    .story-step-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
     }
-    .story-pill.is-petrol { background: var(--petrol); color: var(--mint); }
+    .story-step-num {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--teal-ink);
+      flex-shrink: 0;
+    }
     .story-step-title {
       margin: 0;
-      font-size: clamp(22px, 2.3vw, 28px);
+      font-size: clamp(22px, 2.3vw, 27px);
       font-weight: 700;
       color: var(--petrol);
       line-height: 1.15;
@@ -1186,9 +1185,12 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       max-width: 44ch;
     }
     .story-step-meta {
+      padding-top: 12px;
+      margin-top: 4px;
+      border-top: 1px solid var(--line);
       font-family: var(--font-mono);
       font-size: 12px;
-      color: var(--teal-ink);
+      color: var(--ink-muted);
       font-weight: 500;
     }
 
@@ -1500,6 +1502,50 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       transform: translate3d(0, 0, 0);
     }
 
+    /* Universal tactile click feedback on all interactive buttons, toggles & switches */
+    button:not(:disabled),
+    .af-btn,
+    .fn-cta,
+    .fn-ghost,
+    .dock-chip-btn,
+    .calc-toggle-btn,
+    .calc-cta-btn,
+    .calc-tick-btn,
+    .slide-seg-btn,
+    .billing-lbl,
+    .billing-track {
+      transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+      transition-duration: 140ms;
+      transition-timing-function: ease;
+    }
+    .af-btn:active:not(:disabled),
+    .fn-cta:active,
+    .fn-ghost:active,
+    .dock-chip-btn:active,
+    .calc-cta-btn:active,
+    .calc-toggle-btn:active,
+    .calc-tick-btn:active,
+    .slide-seg-btn:active,
+    .billing-lbl:active {
+      transform: translateY(1px) scale(0.975);
+    }
+    .calc-toggle-btn:active .calc-switch-dot {
+      width: 20px;
+    }
+    .calc-toggle-btn[aria-checked="true"]:active .calc-switch-dot {
+      transform: translate3d(12px, 0, 0);
+    }
+    .billing-track:active .billing-knob {
+      width: 26px;
+    }
+    .billing-track[aria-checked="true"]:active .billing-knob {
+      transform: translate3d(22px, 0, 0);
+    }
+    .tpl-index-row:active {
+      background: #d9f0ec;
+      transform: translateY(1px);
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -1773,25 +1819,25 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
                 <!-- Scene 0: Build -->
                 <div class="story-scene is-active" data-story-scene="0">
                   <img class="story-art" src="/assets/scene-builder.webp" alt="Modular form builder with toggle, signature, and file upload fields" width="1120" height="840" decoding="async" />
-                  <div class="story-float-badge"><span class="story-float-dot"></span>21 fields · Classic &amp; Card layouts</div>
+                  <div class="story-caption">21 fields · Classic &amp; Card layouts</div>
                 </div>
 
                 <!-- Scene 1: Brand -->
                 <div class="story-scene" data-story-scene="1">
                   <img class="story-art" src="/assets/scene-brand.webp" alt="Custom branded form on desktop and mobile with SSL security" width="1120" height="840" loading="lazy" decoding="async" />
-                  <div class="story-float-badge"><span class="story-float-dot"></span>forms.yourcompany.com · Zero badge</div>
+                  <div class="story-caption">forms.yourcompany.com</div>
                 </div>
 
                 <!-- Scene 2: Share -->
                 <div class="story-scene" data-story-scene="2">
                   <img class="story-art" src="/assets/scene-share.webp" alt="Smartphone scanning a printed QR code next to a slide-over web form" width="1120" height="840" loading="lazy" decoding="async" />
-                  <div class="story-float-badge"><span class="story-float-dot"></span>Inline · Slide-over · Printable QR</div>
+                  <div class="story-caption">Embed anywhere · Vector QR</div>
                 </div>
 
                 <!-- Scene 3: Deliver -->
                 <div class="story-scene" data-story-scene="3">
                   <img class="story-art" src="/assets/scene-deliver.webp" alt="Submitted PDF summary gliding into an inbox tray and spreadsheet grid" width="1120" height="840" loading="lazy" decoding="async" />
-                  <div class="story-float-badge"><span class="story-float-dot"></span>Instant PDF · Sheets · 0 KB stored</div>
+                  <div class="story-caption">Instant PDF · Sheets · 0 KB stored</div>
                 </div>
               </div>
 
@@ -1807,29 +1853,37 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           <!-- Scrollable Right Product Chapters -->
           <div class="story-steps" id="story-steps">
             <article class="story-step is-active" data-story-step="0">
-              <span class="story-pill is-petrol">Form builder</span>
-              <h3 class="story-step-title">Drag, drop, and publish in minutes</h3>
+              <div class="story-step-head">
+                <span class="story-step-num">01</span>
+                <h3 class="story-step-title">Drag, drop, and publish in minutes</h3>
+              </div>
               <p class="story-step-copy">Pick a clean multi-column Classic form or a guided one-question-at-a-time Card flow. Add signatures, file uploads, and smart rules that only ask what is relevant.</p>
               <div class="story-step-meta">All 21 fields &amp; conditional logic included on every plan</div>
             </article>
 
             <article class="story-step" data-story-step="1">
-              <span class="story-pill">White-label</span>
-              <h3 class="story-step-title">Your domain, your logo, zero badge</h3>
+              <div class="story-step-head">
+                <span class="story-step-num">02</span>
+                <h3 class="story-step-title">Your domain, your logo, zero badge</h3>
+              </div>
               <p class="story-step-copy">Publish on forms.yourcompany.com with your colours, typography, and automatic SSL. No AskForms watermark from Starter upward, so clients never feel handed off.</p>
               <div class="story-step-meta">Included from Starter ($${starterMonthly} AUD/mo)</div>
             </article>
 
             <article class="story-step" data-story-step="2">
-              <span class="story-pill">Every channel</span>
-              <h3 class="story-step-title">Embed anywhere or print a QR code</h3>
+              <div class="story-step-head">
+                <span class="story-step-num">03</span>
+                <h3 class="story-step-title">Embed anywhere or print a QR code</h3>
+              </div>
               <p class="story-step-copy">Drop a slide-over drawer or inline form onto your site, send a prefilled link by email, or print a crisp vector QR code for reception desks, clinics, and event booths.</p>
               <div class="story-step-meta">Drawer · Popup · Inline embed · Vector QR</div>
             </article>
 
             <article class="story-step" data-story-step="3">
-              <span class="story-pill is-petrol">Direct delivery</span>
-              <h3 class="story-step-title">Instant PDFs straight to your inbox &amp; sheets</h3>
+              <div class="story-step-head">
+                <span class="story-step-num">04</span>
+                <h3 class="story-step-title">Instant PDFs straight to your inbox &amp; sheets</h3>
+              </div>
               <p class="story-step-copy">The moment someone hits submit, a clean PDF summary lands in your inbox and updates your spreadsheet or CRM, without customer answers ever sitting on our servers.</p>
               <div class="story-step-meta">Email PDF · Google Sheets · Webhooks · Zero storage</div>
             </article>
