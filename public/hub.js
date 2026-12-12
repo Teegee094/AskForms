@@ -81,6 +81,7 @@
 
   var hubData = null;
   var activeSlug = null;
+  var activeCategory = 'all';
   var isOpen = false;
   var inlineHost = null;
   var panelEl = null;
@@ -109,15 +110,15 @@
     var accent = getAccent();
     var headerBg = getHeaderBg();
     var headerText = getHeaderText();
-    var selectedForm = activeSlug ? forms.find(function (f) { return f.slug === activeSlug || f.id === activeSlug; }) : (forms.length === 1 ? forms[0] : null);
+    var selectedForm = activeSlug ? forms.find(function (f) { return f.slug === activeSlug || f.id === activeSlug; }) : null;
 
     var logoTag = ws.logo_url ? '<img class="afh-logo" src="' + esc(ws.logo_url) + '" alt="" />' : '';
     var headerLeft = '';
     if (selectedForm) {
-      var backHtml = forms.length > 1 ? '<button type="button" class="afh-back" data-afh-back="1" style="color:' + esc(headerText) + ';">&larr;</button>' : '';
+      var backHtml = '<button type="button" class="afh-back" data-afh-back="1" style="color:' + esc(headerText) + ';">&larr; All</button>';
       headerLeft = backHtml + logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(selectedForm.name) + '</span>';
     } else {
-      headerLeft = logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(launcherLabel || ws.brand_name || 'Forms') + '</span>';
+      headerLeft = logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(launcherLabel || ws.brand_name || 'Enquiries') + '</span>';
     }
 
     var closeBtn = isOverlay ? '<button type="button" class="afh-close" data-afh-close="1" aria-label="Close" style="color:' + esc(headerText) + ';">&times;</button>' : '';
@@ -126,16 +127,58 @@
     if (forms.length === 0) {
       bodyHtml = '<div class="afh-body" style="text-align:center;padding:36px 20px;font-size:13.5px;color:#5c7478;">No active forms published yet.</div>';
     } else if (selectedForm) {
-      var frameHeight = isOverlay ? 'height:100%;flex:1;min-height:460px;' : 'min-height:520px;';
-      bodyHtml = '<iframe class="afh-iframe" style="' + frameHeight + '" src="' + esc(selectedForm.embed_url) + '" title="' + esc(selectedForm.name) + '"></iframe>';
+      var frameHeight = isOverlay ? 'height:100%;flex:1;min-height:440px;' : 'min-height:520px;';
+      var sep = selectedForm.embed_url.indexOf('?') === -1 ? '?' : '&';
+      var frameSrc = selectedForm.embed_url + sep + 'hub=1';
+      bodyHtml = '<iframe class="afh-iframe" style="' + frameHeight + '" src="' + esc(frameSrc) + '" title="' + esc(selectedForm.name) + '"></iframe>';
     } else {
+      var cats = [];
+      forms.forEach(function (f) {
+        var c = String(f.category || '').trim();
+        if (c && cats.indexOf(c) === -1) cats.push(c);
+      });
+      var filterHtml =
+        cats.length > 1
+          ? '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px;">' +
+            '<button type="button" data-afh-cat="all" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid ' +
+            (activeCategory === 'all' ? esc(accent) : 'rgba(20,56,62,0.16)') +
+            ';background:' +
+            (activeCategory === 'all' ? esc(accent) : '#ffffff') +
+            ';color:' +
+            (activeCategory === 'all' ? '#ffffff' : '#14383e') +
+            ';">All (' + forms.length + ')</button>' +
+            cats
+              .map(function (c) {
+                var on = activeCategory === c;
+                return (
+                  '<button type="button" data-afh-cat="' + esc(c) + '" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid ' +
+                  (on ? esc(accent) : 'rgba(20,56,62,0.16)') +
+                  ';background:' +
+                  (on ? esc(accent) : '#ffffff') +
+                  ';color:' +
+                  (on ? '#ffffff' : '#14383e') +
+                  ';">' + esc(c) + '</button>'
+                );
+              })
+              .join('') +
+            '</div>'
+          : '';
+      var visibleForms =
+        activeCategory === 'all'
+          ? forms
+          : forms.filter(function (f) {
+              return String(f.category || '').trim() === activeCategory;
+            });
+
       bodyHtml =
         '<div class="afh-body" style="background:' + esc(ws.bg_color || '#f7f9fa') + ';flex:1;">' +
+        filterHtml +
         '<div class="afh-grid">' +
-        forms
+        visibleForms
           .map(function (f) {
             return (
               '<button type="button" class="afh-item" data-afh-open-form="' + esc(f.slug) + '">' +
+              (f.category && cats.length > 1 ? '<div style="font-size:11px;font-weight:600;color:#5c7478;">' + esc(f.category) + '</div>' : '') +
               '<div class="afh-item-title">' + esc(f.name) + '</div>' +
               (f.description ? '<div class="afh-item-desc">' + esc(f.description) + '</div>' : '') +
               '<div class="afh-item-cta" style="color:' + esc(accent) + ';">Open form &rarr;</div>' +
@@ -146,11 +189,9 @@
         '</div></div>';
     }
 
-    // Only render outer footer on the directory list; when a form iframe is active, the iframe renders the single anchored footer.
-    var footerHtml =
-      ws.remove_branding || selectedForm
-        ? ''
-        : '<div class="afh-foot">Powered by <a href="https://askforms.app" target="_blank" rel="noopener noreferrer">AskForms</a></div>';
+    var footerHtml = ws.remove_branding
+      ? ''
+      : '<div class="afh-foot">Powered by <a href="https://askforms.app" target="_blank" rel="noopener noreferrer">AskForms</a></div>';
 
     var scrollStyle = selectedForm ? 'overflow:hidden;' : '';
     container.innerHTML =
@@ -164,6 +205,12 @@
     container.querySelectorAll('[data-afh-open-form]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         activeSlug = btn.getAttribute('data-afh-open-form');
+        renderAll();
+      });
+    });
+    container.querySelectorAll('[data-afh-cat]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activeCategory = btn.getAttribute('data-afh-cat') || 'all';
         renderAll();
       });
     });

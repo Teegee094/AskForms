@@ -941,7 +941,8 @@ export async function onRequest(context) {
             id: f.id,
             slug,
             name: f.name || cfg.name || 'Form',
-            description: cfg.description || f.client_name || '',
+            category: f.client_name || 'General',
+            description: cfg.description || '',
             layout: cfg.layout || 'classic',
             submit_label: cfg.submitLabel || f.submit_label || 'Submit',
             field_count: visibleFields,
@@ -1115,7 +1116,7 @@ export async function onRequest(context) {
         embedded: !isDemo,
         unlocked,
         prefill: extractPrefill(url),
-        removeBranding: policy.removeBranding,
+        removeBranding: Boolean(policy.removeBranding || url.searchParams.get('hub') === '1'),
       })
     );
   }
@@ -2583,7 +2584,7 @@ export async function onRequest(context) {
       const [acctsRes, subsRes, formsRes, domsRes] = await Promise.all([
         db.prepare('SELECT id, email, org_name, password_hash, created_at FROM accounts ORDER BY created_at DESC').all(),
         db.prepare('SELECT account_id, plan, status, remove_branding, monthly_limit, usage_month, submissions_count, updated_at FROM subscriptions').all(),
-        db.prepare('SELECT id, slug, account_id, name, is_active, is_archived, forwarded_count, spam_count, created_at FROM forms ORDER BY forwarded_count DESC').all(),
+        db.prepare('SELECT id, slug, account_id, name, is_active, is_archived, forwarded_count, spam_count, delivery_ok_count, delivery_fail_count, created_at FROM forms ORDER BY forwarded_count DESC').all(),
         db.prepare('SELECT id, account_id, hostname, verified, created_at FROM domains ORDER BY created_at DESC').all(),
       ]);
 
@@ -2605,25 +2606,50 @@ export async function onRequest(context) {
       const nowMs = Date.now();
       const day7Ms = 7 * 86400 * 1000;
       const day30Ms = 30 * 86400 * 1000;
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const signupBuckets = [];
+      const signupBucketByDate = new Map();
+      for (let offset = 13; offset >= 0; offset--) {
+        const d = new Date(nowMs - offset * 86400 * 1000);
+        const yyyy = d.getUTCFullYear();
+        const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(d.getUTCDate()).padStart(2, '0');
+        const dateKey = `${yyyy}-${mm}-${dd}`;
+        const bucket = { date: dateKey, label: `${monthNames[d.getUTCMonth()]} ${d.getUTCDate()}`, count: 0 };
+        signupBuckets.push(bucket);
+        signupBucketByDate.set(dateKey, bucket);
+      }
+
       let newLast7d = 0;
       let newLast30d = 0;
       let freeCount = 0;
       let starterCount = 0;
       let unlimitedCount = 0;
       let adminCount = 0;
+      let passwordSetCount = 0;
       let monthlyForwardedTotal = 0;
       let allTimeForwardedTotal = 0;
       let allTimeSpamBlocked = 0;
+      let deliveryOkTotal = 0;
+      let deliveryFailTotal = 0;
       let totalActiveForms = 0;
       let totalArchivedForms = 0;
       const acctEmailById = new Map();
+      const alerts = [];
 
       const enrichedAccounts = accounts.map((a) => {
         acctEmailById.set(a.id, a.email);
-        const createdMs = Date.parse(String(a.created_at || '').replace(' ', 'T') + 'Z');
+        if (a.password_hash) passwordSetCount++;
+        const rawCreated = String(a.created_at || '');
+        const createdIso = rawCreated.includes('T') ? rawCreated : rawCreated.replace(' ', 'T') + (rawCreated.endsWith('Z') ? '' : 'Z');
+        const createdMs = Date.parse(createdIso);
         if (!Number.isNaN(createdMs)) {
           if (nowMs - createdMs <= day7Ms) newLast7d++;
           if (nowMs - createdMs <= day30Ms) newLast30d++;
+          const cd = new Date(createdMs);
+          const dateKey = `${cd.getUTCFullYear()}-${String(cd.getUTCMonth() + 1).padStart(2, '0')}-${String(cd.getUTCDate()).padStart(2, '0')}`;
+          const bucket = signupBucketByDate.get(dateKey);
+          if (bucket) bucket.count++;
         }
         const sub = subByAcct.get(a.id) || null;
         const policy = evaluateHostedPolicy({
@@ -2637,6 +2663,7 @@ export async function onRequest(context) {
         const activeForms = aForms.filter((f) => !f.is_archived && f.is_active !== 0);
         const archivedForms = aForms.filter((f) => f.is_archived);
         const acctAllTimeFwd = aForms.reduce((sum, f) => sum + Number(f.forwarded_count || 0), 0);
+        const acctDeliveryFails = aForms.reduce((sum, f) => sum + Number(f.delivery_fail_count || 0), 0);
 
         if (policy.isAdminTier) adminCount++;
         else if (policy.plan === 'unlimited' && policy.active) unlimitedCount++;
@@ -2646,6 +2673,30 @@ export async function onRequest(context) {
         monthlyForwardedTotal += Number(policy.used || 0);
         totalActiveForms += activeForms.length;
         totalArchivedForms += archivedForms.length;
+
+        if (!policy.isAdminTier && Number(policy.limit || 0) > 0) {
+          const ratio = Number(policy.used || 0) / Number(policy.limit);
+          if (ratio >= 0.8) {
+            alerts.push({
+              type: 'quota',
+              accountId: a.id,
+              email: a.email,
+              org_name: a.org_name || 'Workspace',
+              planLabel: policy.planLabel,
+              detail: `${Number(policy.used || 0).toLocaleString()} / ${Number(policy.limit).toLocaleString()} (${Math.round(ratio * 100)}%) monthly quota used`,
+            });
+          }
+        }
+        if (acctDeliveryFails > 0) {
+          alerts.push({
+            type: 'delivery',
+            accountId: a.id,
+            email: a.email,
+            org_name: a.org_name || 'Workspace',
+            planLabel: policy.planLabel,
+            detail: `${acctDeliveryFails.toLocaleString()} failed destination ${acctDeliveryFails === 1 ? 'delivery' : 'deliveries'}`,
+          });
+        }
 
         return {
           id: a.id,
@@ -2663,6 +2714,7 @@ export async function onRequest(context) {
           form_count: aForms.length,
           active_form_count: activeForms.length,
           all_time_forwarded: acctAllTimeFwd,
+          delivery_fail_count: acctDeliveryFails,
           domains: aDoms.map((d) => ({ id: d.id, hostname: d.hostname, verified: Boolean(d.verified) })),
           forms: aForms.slice(0, 12).map((f) => ({
             id: f.id,
@@ -2678,6 +2730,8 @@ export async function onRequest(context) {
       for (const f of formsRes?.results || []) {
         allTimeForwardedTotal += Number(f.forwarded_count || 0);
         allTimeSpamBlocked += Number(f.spam_count || 0);
+        deliveryOkTotal += Number(f.delivery_ok_count || 0);
+        deliveryFailTotal += Number(f.delivery_fail_count || 0);
       }
 
       const paidCount = starterCount + unlimitedCount;
@@ -2685,6 +2739,12 @@ export async function onRequest(context) {
       const conversionRatePct = nonAdminCount > 0 ? Math.round((paidCount / nonAdminCount) * 1000) / 10 : 0;
       const estimatedMrrAud = starterCount * 19 + unlimitedCount * 39;
       const estimatedArrAud = estimatedMrrAud * 12;
+      const totalDeliveries = deliveryOkTotal + deliveryFailTotal;
+      const deliverySuccessPct = totalDeliveries > 0 ? Math.round((deliveryOkTotal / totalDeliveries) * 1000) / 10 : 100;
+      const totalTraffic = allTimeForwardedTotal + allTimeSpamBlocked;
+      const spamBlockRatePct = totalTraffic > 0 ? Math.round((allTimeSpamBlocked / totalTraffic) * 1000) / 10 : 0;
+      const passwordAdoptionPct = accounts.length > 0 ? Math.round((passwordSetCount / accounts.length) * 100) : 0;
+      const avgFormsPerAccount = accounts.length > 0 ? Math.round((totalActiveForms / accounts.length) * 10) / 10 : 0;
 
       const topForms = (formsRes?.results || [])
         .filter((f) => !f.is_archived && f.account_id)
@@ -2696,6 +2756,8 @@ export async function onRequest(context) {
           account_email: acctEmailById.get(f.account_id) || 'Unknown',
           forwarded_count: Number(f.forwarded_count || 0),
           spam_blocked_count: Number(f.spam_count || 0),
+          delivery_ok_count: Number(f.delivery_ok_count || 0),
+          delivery_fail_count: Number(f.delivery_fail_count || 0),
         }));
 
       return jsonResp(200, {
@@ -2720,6 +2782,16 @@ export async function onRequest(context) {
           allTimeForwardedTotal,
           allTimeSpamBlocked,
         },
+        signupSeries14d: signupBuckets,
+        health: {
+          deliveryOkTotal,
+          deliveryFailTotal,
+          deliverySuccessPct,
+          spamBlockRatePct,
+          passwordAdoptionPct,
+          avgFormsPerAccount,
+        },
+        alerts: alerts.slice(0, 12),
         accounts: enrichedAccounts,
         topForms,
       });

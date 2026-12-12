@@ -205,13 +205,13 @@ export function renderPublishTab(form, state) {
   } else if (embedMode === 'hub') {
     if (hubDisplay === 'inline') {
       snippetTitle = 'Contact Hub Code (Inline Directory)';
-      snippet = `<div id="askforms-hub"></div>\n<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`;
+      snippet = `<div id="askforms-hub"></div>\n<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`;
     } else if (hubDisplay === 'drawer') {
       snippetTitle = 'Contact Hub Code (Floating Drawer)';
-      snippet = `<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
+      snippet = `<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
     } else {
       snippetTitle = 'Contact Hub Code (Always-Visible Floating Button)';
-      snippet = `<script src="${baseUrl}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="popover" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
+      snippet = `<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="popover" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
     }
   } else {
     snippetTitle = 'Floating Button Code';

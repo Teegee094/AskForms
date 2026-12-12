@@ -4,8 +4,8 @@ import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEF
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
-import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=7';
-import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=2';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=8';
+import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=3';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -252,10 +252,14 @@ function renderTopbar() {
   else if (state.view === 'partner') screenTitle = 'Partner Clients';
 
   const ws = state.workspace || {};
+  const pt = getPlanTierState();
+  const canBrandTopbar = Boolean(isDemoMode() || !pt.isHosted || !pt.isFree);
   const impersonating = Boolean(ws.license?.impersonating);
-  const brandHtml = ws.logo_url
-    ? `<img src="${escapeHtml(ws.logo_url)}" alt="${escapeHtml(ws.brand_name || 'AskForms')}" class="brand-logo-img" />`
-    : `${icons.brand}<span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`;
+  const topbarLogoBg = ws.header_color || ws.accent_color || '#14383e';
+  const brandHtml =
+    canBrandTopbar && ws.logo_url
+      ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:${escapeHtml(topbarLogoBg)};padding:3px;flex-shrink:0;overflow:hidden;"><img src="${escapeHtml(ws.logo_url)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" onerror="this.parentElement.style.display='none'" /></span><span class="brand-name">${escapeHtml(ws.brand_name || 'AskForms')}</span>`
+      : `${icons.brand}<span class="brand-name">${escapeHtml(canBrandTopbar && ws.brand_name ? ws.brand_name : 'AskForms')}</span>`;
 
   const isMobile = window.innerWidth <= 1024;
   const isExpanded = isMobile ? Boolean(state.sidebarMobileOpen) : !state.sidebarCollapsed;
@@ -1924,8 +1928,8 @@ function renderAddonDrawer(kind) {
     const accent = ws.accent_color || '#14383e';
     const snippet =
       hubMode === 'inline'
-        ? `<div id="askforms-hub"></div>\n<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`
-        : `<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="${escapeHtml(hubMode)}" data-label="${escapeHtml(hubLabel)}" data-position="${escapeHtml(hubPos)}" data-accent="${escapeHtml(accent)}" async></script>`;
+        ? `<div id="askforms-hub"></div>\n<script src="${publicBase}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`
+        : `<script src="${publicBase}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="${escapeHtml(hubMode)}" data-label="${escapeHtml(hubLabel)}" data-position="${escapeHtml(hubPos)}" data-accent="${escapeHtml(accent)}" async></script>`;
 
     return `
       <div class="drawer-header">
