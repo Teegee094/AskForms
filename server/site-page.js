@@ -295,6 +295,38 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
       to { transform: translate3d(0, -10px, 0) scale(1.03); opacity: 1; }
     }
+    /* Jimo-inspired sculptural 3D-shaded self-drawing hero ribbon */
+    .hero-ribbon-svg {
+      position: absolute;
+      top: -18px;
+      left: 50%;
+      width: min(1480px, 128vw);
+      height: auto;
+      transform: translate3d(-50%, 0, 0);
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+      will-change: transform;
+    }
+    .ribbon-stroke {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 102;
+      stroke-dashoffset: 102;
+      animation: ribbonDraw 1250ms var(--spring) 120ms forwards;
+    }
+    .ribbon-stroke-spec {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 102;
+      stroke-dashoffset: 102;
+      animation: ribbonDraw 1250ms var(--spring) 150ms forwards;
+    }
+    @keyframes ribbonDraw {
+      to { stroke-dashoffset: 0; }
+    }
     .hero-inner {
       position: relative;
       z-index: 3;
@@ -850,84 +882,264 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
     .sheen-card:hover::after { opacity: 1; }
 
-    .bento-grid {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 18px;
-    }
-    .bento-card {
+    /* ============================================================
+       EDDIE.ECO-INSPIRED OVERLAPPING SHEET + STICKY SPLIT SHOWCASE
+       ============================================================ */
+    .story-sheet {
+      position: relative;
+      z-index: 5;
       background: #ffffff;
-      border: 1px solid var(--line);
-      border-radius: 18px;
+      border-top: 1px solid var(--line);
+      border-radius: 32px 32px 0 0;
+      margin-top: -16px;
+      padding: 80px 0 92px;
+      box-shadow: 0 -22px 54px -34px rgba(12, 38, 43, 0.14);
+    }
+    .story-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 48px;
+      align-items: start;
+      margin-top: 16px;
+    }
+    .story-stage-col {
+      position: sticky;
+      top: 96px;
+    }
+    .story-stage {
+      position: relative;
+      border-radius: 26px;
+      min-height: 460px;
       padding: 28px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 20px;
-      transition: border-color 150ms ease, box-shadow 150ms ease;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: var(--petrol-deep);
+      color: #ffffff;
+      box-shadow: 0 32px 68px -32px rgba(12, 38, 43, 0.3);
+      transition: background-color 420ms var(--spring), border-color 420ms ease, box-shadow 420ms ease;
     }
-    .bento-card:hover {
-      border-color: var(--line-strong);
-      box-shadow: 0 18px 36px -28px rgba(20, 56, 62, 0.22);
+    .story-stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 36px 36px;
+      opacity: 0.9;
     }
-    .bento-7 { grid-column: span 7; }
-    .bento-5 { grid-column: span 5; }
-    .bento-dark {
-      background: var(--petrol);
-      border-color: var(--petrol);
+    .story-stage[data-scene="0"] {
+      background: linear-gradient(155deg, #0b2429 0%, #14383e 100%);
+      border-color: rgba(20, 56, 62, 0.9);
       color: #ffffff;
     }
-    .bento-dark:hover { border-color: var(--teal); }
-    .bento-wash {
-      background: var(--teal-wash);
-      border-color: #c5e6e1;
+    .story-stage[data-scene="1"] {
+      background: #f1f6f8;
+      border-color: var(--line);
+      color: var(--petrol);
     }
-    .bento-title {
-      margin: 0 0 6px;
-      font-size: 21px;
+    .story-stage[data-scene="2"] {
+      background: var(--teal-wash);
+      border-color: #bfe4de;
+      color: var(--petrol);
+    }
+    .story-stage[data-scene="3"] {
+      background: #f8fbfc;
+      border-color: var(--line);
+      color: var(--petrol);
+    }
+    .story-stage[data-scene="1"]::before,
+    .story-stage[data-scene="2"]::before,
+    .story-stage[data-scene="3"]::before {
+      background-image:
+        linear-gradient(to right, rgba(20, 56, 62, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(20, 56, 62, 0.045) 1px, transparent 1px);
+    }
+
+    .story-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 344px;
+      z-index: 2;
+    }
+    .story-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      opacity: 0;
+      transform: translate3d(0, 18px, 0) scale(0.98);
+      pointer-events: none;
+      transition: opacity 340ms ease, transform 420ms var(--spring);
+    }
+    .story-scene.is-active {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Scene 0: Live Edge Pass-Through Pipeline */
+    .sc-pipe-card {
+      background: rgba(8, 28, 32, 0.72);
+      border: 1px solid rgba(79, 209, 197, 0.24);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sc-pipe-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: rgba(240, 253, 250, 0.85);
+    }
+    .sc-pipe-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(79, 209, 197, 0.16);
+      color: var(--mint);
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+    .sc-pipe-track {
+      position: relative;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .sc-pipe-pulse {
+      position: absolute;
+      inset: 0;
+      width: 42%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0%, var(--mint) 65%, #ffffff 100%);
+      animation: pipeFlow 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes pipeFlow {
+      from { transform: translate3d(-110%, 0, 0); }
+      to { transform: translate3d(260%, 0, 0); }
+    }
+    .sc-pipe-nodes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .sc-pipe-node {
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 12px;
+      color: rgba(240, 253, 250, 0.88);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sc-pipe-node strong {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--mint);
+    }
+    .sc-zero-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: rgba(79, 209, 197, 0.12);
+      border: 1px solid rgba(79, 209, 197, 0.3);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #ffffff;
+    }
+    .sc-zero-banner strong { color: var(--mint); }
+
+    /* Scene 1: Live White-Label Browser Mockup */
+    .sc-browser {
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 22px 44px -26px rgba(12, 38, 43, 0.25);
+    }
+    .sc-browser-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #f4f8f9;
+      border-bottom: 1px solid var(--line);
+    }
+    .sc-dots { display: inline-flex; gap: 6px; }
+    .sc-dots i { width: 8px; height: 8px; border-radius: 50%; background: #c5d6dc; display: block; }
+    .sc-url-pill {
+      flex: 1;
+      text-align: center;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--petrol);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sc-browser-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sc-mock-title {
+      font-family: var(--font-display);
+      font-size: 18px;
       font-weight: 700;
       color: var(--petrol);
     }
-    .bento-dark .bento-title { color: #ffffff; }
-    .bento-copy {
-      margin: 0;
-      font-size: 14px;
-      line-height: 1.55;
-      color: var(--ink-muted);
-      max-width: 42ch;
-    }
-    .bento-dark .bento-copy { color: rgba(240, 253, 250, 0.8); }
-
-    .edge-stat-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      padding: 13px 16px;
-      border-radius: 12px;
-      background: rgba(8, 26, 30, 0.65);
-      border: 1px solid rgba(79, 209, 197, 0.2);
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      color: rgba(240, 253, 250, 0.9);
-    }
-    .edge-stat-ok { color: var(--mint); font-weight: 600; }
-
-    .domain-demo-box {
-      background: var(--bg);
+    .sc-mock-input {
+      height: 36px;
+      border-radius: 8px;
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 14px 16px;
+      background: #f8fbfc;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .sc-mock-foot {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      font-size: 11.5px;
+      color: var(--ink-muted);
     }
-    .domain-demo-url {
+    .sc-mock-badge {
       font-family: var(--font-mono);
-      font-size: 12.5px;
-      color: var(--petrol);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--teal-wash);
+      color: var(--teal-ink);
+      transition: opacity 200ms ease;
     }
+    .sc-mock-badge.is-hidden { opacity: 0; }
     .mini-switch {
       height: 30px;
       padding: 0 11px;
@@ -947,6 +1159,40 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: #ffffff;
     }
 
+    /* Scene 2: Live Conditional Logic Canvas */
+    .sc-logic-card {
+      background: #ffffff;
+      border: 1px solid #bfe4de;
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 18px 36px -24px rgba(13, 148, 136, 0.22);
+    }
+    .sc-rule-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: #f4f8f9;
+      border: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--petrol);
+    }
+    .sc-rule-pill strong { color: var(--teal-ink); }
+    .sc-rule-branch {
+      margin-left: 18px;
+      padding: 12px 14px;
+      border-left: 2px solid var(--teal);
+      background: rgba(13, 148, 136, 0.06);
+      border-radius: 0 10px 10px 0;
+      font-size: 13px;
+      color: var(--petrol);
+      font-weight: 600;
+    }
     .field-chip-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
     .field-chip {
       padding: 7px 12px;
@@ -958,15 +1204,149 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
     }
 
-    .dest-inline { display: flex; flex-wrap: wrap; gap: 8px; }
-    .dest-tag {
-      padding: 8px 13px;
-      border-radius: 9px;
-      background: var(--bg);
+    /* Scene 3: Live Stack Destination Router */
+    .sc-stack-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sc-stack-row {
+      background: #ffffff;
       border: 1px solid var(--line);
-      font-size: 13px;
-      font-weight: 600;
+      border-radius: 13px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 10px 24px -20px rgba(12, 38, 43, 0.18);
+    }
+    .sc-stack-name {
+      font-weight: 700;
+      font-size: 14px;
       color: var(--petrol);
+    }
+    .sc-stack-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--teal-ink);
+    }
+    .sc-stack-status::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--teal);
+    }
+
+    /* Bottom Scene Switcher Pills inside Sticky Stage */
+    .story-tabs {
+      position: relative;
+      z-index: 3;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .story-stage[data-scene="1"] .story-tabs,
+    .story-stage[data-scene="2"] .story-tabs,
+    .story-stage[data-scene="3"] .story-tabs {
+      border-top-color: rgba(20, 56, 62, 0.12);
+    }
+    .story-tab-btn {
+      padding: 8px 6px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(240, 253, 250, 0.65);
+      cursor: pointer;
+      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+    }
+    .story-tab-btn.is-active {
+      background: rgba(79, 209, 197, 0.18);
+      border-color: rgba(79, 209, 197, 0.45);
+      color: #ffffff;
+    }
+    .story-stage[data-scene="1"] .story-tab-btn,
+    .story-stage[data-scene="2"] .story-tab-btn,
+    .story-stage[data-scene="3"] .story-tab-btn {
+      color: var(--ink-muted);
+    }
+    .story-stage[data-scene="1"] .story-tab-btn.is-active,
+    .story-stage[data-scene="2"] .story-tab-btn.is-active,
+    .story-stage[data-scene="3"] .story-tab-btn.is-active {
+      background: var(--petrol);
+      border-color: var(--petrol);
+      color: #ffffff;
+    }
+
+    /* Right Scrollable Story Beats */
+    .story-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .story-step {
+      min-height: 290px;
+      padding: 32px 28px;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      opacity: 0.56;
+      cursor: pointer;
+      transition: opacity 280ms ease, border-color 280ms ease, box-shadow 280ms ease, transform 320ms var(--spring);
+    }
+    .story-step.is-active {
+      opacity: 1;
+      border-color: var(--teal);
+      box-shadow: 0 24px 48px -32px rgba(13, 148, 136, 0.34);
+      transform: translate3d(-4px, 0, 0);
+    }
+    .story-pill {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--teal-wash);
+      color: var(--teal-ink);
+    }
+    .story-pill.is-petrol { background: var(--petrol); color: var(--mint); }
+    .story-step-title {
+      margin: 0;
+      font-size: clamp(22px, 2.3vw, 28px);
+      font-weight: 700;
+      color: var(--petrol);
+      line-height: 1.15;
+    }
+    .story-step-copy {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.62;
+      color: var(--ink-muted);
+      max-width: 44ch;
+    }
+    .story-step-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--teal-ink);
+      font-weight: 500;
     }
 
     /* ============================================================
@@ -1277,27 +1657,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       transform: translate3d(0, 0, 0);
     }
 
-    /* Subtle architectural edge sweep on dark zero-storage bento card */
-    .bento-dark .edge-stat-row {
-      position: relative;
-      overflow: hidden;
-    }
-    .bento-dark .edge-stat-row::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(90deg, transparent 0%, rgba(79, 209, 197, 0.16) 50%, transparent 100%);
-      transform: translate3d(-100%, 0, 0);
-      pointer-events: none;
-    }
-    .reveal.is-visible .bento-dark .edge-stat-row::after {
-      animation: edgeSweep 3.4s var(--spring) 0.4s infinite;
-    }
-    @keyframes edgeSweep {
-      0%, 55% { transform: translate3d(-100%, 0, 0); }
-      100% { transform: translate3d(120%, 0, 0); }
-    }
-
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -1306,6 +1665,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         scroll-behavior: auto !important;
       }
       .ticker-track { animation: none !important; }
+      .ribbon-stroke, .ribbon-stroke-spec { stroke-dashoffset: 0 !important; }
       .js-ready .reveal:not(.is-visible),
       .js-ready .reveal [data-stagger-item] { opacity: 1; transform: none; }
     }
@@ -1317,7 +1677,11 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         border-left: 0;
         border-top: 1px solid rgba(79, 209, 197, 0.16);
       }
-      .bento-7, .bento-5 { grid-column: span 12; }
+      .story-split { grid-template-columns: 1fr; gap: 28px; }
+      .story-stage-col { position: relative; top: 0; }
+      .story-stage { min-height: 410px; }
+      .story-step { min-height: auto; padding: 24px 22px; opacity: 1; }
+      .story-step.is-active { transform: none; }
       .pricing-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 820px) {
@@ -1328,9 +1692,14 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     @media (max-width: 560px) {
       .fn-ghost { display: none; }
       .hero-cinema { padding: 104px 0 44px; }
+      .hero-ribbon-svg { opacity: 0.42; }
       .calc-pane { padding: 20px 18px; gap: 18px; }
       .calc-toggles { grid-template-columns: 1fr; }
       .calc-seg .slide-seg-btn { padding: 8px 4px; font-size: 12px; }
+      .story-sheet { border-radius: 24px 24px 0 0; padding: 52px 0 64px; }
+      .story-stage { padding: 20px 16px; min-height: 390px; }
+      .sc-pipe-nodes { grid-template-columns: 1fr; }
+      .story-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sec-band { padding: 52px 0; }
     }
   </style>
@@ -1365,6 +1734,37 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     <!-- Cohesive Editorial Hero with Choreographed Load & Scroll Motion -->
     <section class="hero-cinema" id="hero-cinema">
       <div class="hero-ambient" id="hero-ambient" aria-hidden="true"></div>
+
+      <!-- Jimo-inspired 3D-shaded self-drawing ribbon on load -->
+      <svg class="hero-ribbon-svg" id="hero-ribbon" viewBox="0 0 1440 620" aria-hidden="true">
+        <defs>
+          <linearGradient id="afRibbonGrad" x1="0%" y1="0%" x2="100%" y2="85%">
+            <stop offset="0%" stop-color="#4FD1C5" stop-opacity="0.72" />
+            <stop offset="52%" stop-color="#0D9488" stop-opacity="0.88" />
+            <stop offset="100%" stop-color="#14383E" stop-opacity="0.62" />
+          </linearGradient>
+          <linearGradient id="afRibbonSpec" x1="0%" y1="0%" x2="100%" y2="85%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
+            <stop offset="55%" stop-color="#99F6E4" stop-opacity="0.45" />
+            <stop offset="100%" stop-color="#4FD1C5" stop-opacity="0" />
+          </linearGradient>
+          <filter id="afRibbonBlur" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur stdDeviation="14" />
+          </filter>
+        </defs>
+        <!-- Soft depth shadow -->
+        <path class="ribbon-stroke" pathLength="100"
+          d="M 1180 -30 C 1190 120, 1020 155, 890 122 C 745 85, 675 215, 760 325 C 845 435, 1130 390, 1340 475"
+          stroke="rgba(13, 148, 136, 0.2)" stroke-width="54" filter="url(#afRibbonBlur)" />
+        <!-- Main 3D-shaded tubular ribbon -->
+        <path class="ribbon-stroke" pathLength="100"
+          d="M 1180 -30 C 1190 120, 1020 155, 890 122 C 745 85, 675 215, 760 325 C 845 435, 1130 390, 1340 475"
+          stroke="url(#afRibbonGrad)" stroke-width="34" />
+        <!-- Top specular sheen along the tube -->
+        <path class="ribbon-stroke-spec" pathLength="100"
+          d="M 1180 -36 C 1190 114, 1020 149, 890 116 C 745 79, 675 209, 760 319 C 845 429, 1130 384, 1340 469"
+          stroke="url(#afRibbonSpec)" stroke-width="8" />
+      </svg>
 
       <div class="af-wrap hero-inner">
         <div class="hero-masthead">
@@ -1512,64 +1912,147 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
     </div>
 
-    <!-- Cleaned-up Asymmetric Bento -->
-    <section id="features" class="sec-band reveal">
+    <!-- Eddie.eco-Inspired Overlapping Sheet + Sticky Split Showcase -->
+    <section id="features" class="story-sheet">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
             <h2 class="sec-title">Engineered to leave zero trace.</h2>
-            <p class="sec-sub">Modern form workflows without storing your customers' data.</p>
+            <p class="sec-sub">Scroll through how every submission moves from your domain straight to your stack.</p>
           </div>
         </div>
 
-        <div class="bento-grid">
-          <article class="bento-card bento-7 bento-dark">
-            <div>
-              <h3 class="bento-title">Pass-through edge execution</h3>
-              <p class="bento-copy">Validate in memory, dispatch your PDF email and signed webhook, then purge immediately.</p>
-            </div>
-            <div class="edge-stat-row">
-              <span>POST /f/intake</span>
-              <span class="edge-stat-ok">200 OK · 0 KB stored</span>
-            </div>
-          </article>
+        <div class="story-split">
+          <!-- Sticky Left Visual Stage that morphs as you scroll -->
+          <div class="story-stage-col">
+            <div class="story-stage" id="story-stage" data-scene="0">
+              <div class="story-viewport">
+                <!-- Scene 0: Pass-through edge execution -->
+                <div class="story-scene is-active" data-story-scene="0">
+                  <div class="sc-pipe-card">
+                    <div class="sc-pipe-row">
+                      <span>POST /f/intake</span>
+                      <span class="sc-pipe-badge">Edge validated</span>
+                    </div>
+                    <div class="sc-pipe-track"><div class="sc-pipe-pulse"></div></div>
+                    <div class="sc-pipe-nodes">
+                      <div class="sc-pipe-node">
+                        <strong>PDF Email</strong>
+                        <span>Resend / SMTP</span>
+                      </div>
+                      <div class="sc-pipe-node">
+                        <strong>Webhook</strong>
+                        <span>HMAC-SHA256</span>
+                      </div>
+                      <div class="sc-pipe-node">
+                        <strong>Sheets</strong>
+                        <span>Row appended</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="sc-zero-banner">
+                    <span>Server retention</span>
+                    <strong>0.00 KB · Purged in 14 ms</strong>
+                  </div>
+                </div>
 
-          <article class="bento-card bento-5 sheen-card">
-            <div>
-              <h3 class="bento-title">Your domain. Zero badge.</h3>
-              <p class="bento-copy">White-label hosting and SSL included from Starter.</p>
-            </div>
-            <div class="domain-demo-box">
-              <span class="domain-demo-url" id="demo-domain-url">forms.yourcompany.com</span>
-              <button type="button" class="mini-switch is-on" id="demo-whitelabel-toggle">White-label</button>
-            </div>
-          </article>
+                <!-- Scene 1: White-label custom domain -->
+                <div class="story-scene" data-story-scene="1">
+                  <div class="sc-browser">
+                    <div class="sc-browser-bar">
+                      <span class="sc-dots"><i></i><i></i><i></i></span>
+                      <span class="sc-url-pill" id="demo-domain-url">https://forms.yourcompany.com/intake</span>
+                      <button type="button" class="mini-switch is-on" id="demo-whitelabel-toggle">White-label</button>
+                    </div>
+                    <div class="sc-browser-body">
+                      <div class="sc-mock-title">Client Onboarding</div>
+                      <div class="sc-mock-input">Full name</div>
+                      <div class="sc-mock-input">Work email address</div>
+                      <div class="sc-mock-foot">
+                        <span>Cloudflare SSL active</span>
+                        <span class="sc-mock-badge is-hidden" id="demo-badge-pill">Powered by AskForms</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-          <article class="bento-card bento-5 bento-wash">
-            <div>
-              <h3 class="bento-title">21 fields &amp; live logic</h3>
-              <p class="bento-copy">Classic or Card layouts with show, hide, require, and routing rules.</p>
-            </div>
-            <div class="field-chip-cloud">
-              <span class="field-chip">Signature</span>
-              <span class="field-chip">File Upload</span>
-              <span class="field-chip">Input Masks</span>
-              <span class="field-chip">URL Prefill</span>
-            </div>
-          </article>
+                <!-- Scene 2: 21 fields & live logic -->
+                <div class="story-scene" data-story-scene="2">
+                  <div class="sc-logic-card">
+                    <div class="sc-rule-pill"><strong>IF</strong> <span>team_size</span> <strong>IS</strong> <span>Enterprise</span></div>
+                    <div class="sc-rule-branch">Show &amp; require: Security Review Contact + Signed NDA upload</div>
+                  </div>
+                  <div class="field-chip-cloud">
+                    <span class="field-chip">Signature Pad</span>
+                    <span class="field-chip">File Upload</span>
+                    <span class="field-chip">Input Masks</span>
+                    <span class="field-chip">URL Prefill</span>
+                    <span class="field-chip">Card &amp; Classic</span>
+                  </div>
+                </div>
 
-          <article class="bento-card bento-7 sheen-card">
-            <div>
-              <h3 class="bento-title">Direct to your existing stack</h3>
-              <p class="bento-copy">Forward responses with automatic retries straight into your tools.</p>
+                <!-- Scene 3: Direct to your existing stack -->
+                <div class="story-scene" data-story-scene="3">
+                  <div class="sc-stack-list">
+                    <div class="sc-stack-row">
+                      <span class="sc-stack-name">Resend / SMTP</span>
+                      <span class="sc-stack-status">PDF summary attached</span>
+                    </div>
+                    <div class="sc-stack-row">
+                      <span class="sc-stack-name">HMAC Webhooks</span>
+                      <span class="sc-stack-status">200 OK · Signed</span>
+                    </div>
+                    <div class="sc-stack-row">
+                      <span class="sc-stack-name">Google Sheets</span>
+                      <span class="sc-stack-status">Row appended</span>
+                    </div>
+                    <div class="sc-stack-row">
+                      <span class="sc-stack-name">Make · Zapier · n8n</span>
+                      <span class="sc-stack-status">3x retry on 5xx</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="story-tabs" role="tablist" aria-label="Architecture scenes">
+                <button type="button" class="story-tab-btn is-active" data-story-tab="0">01 Edge</button>
+                <button type="button" class="story-tab-btn" data-story-tab="1">02 Domain</button>
+                <button type="button" class="story-tab-btn" data-story-tab="2">03 Logic</button>
+                <button type="button" class="story-tab-btn" data-story-tab="3">04 Stack</button>
+              </div>
             </div>
-            <div class="dest-inline">
-              <span class="dest-tag">Resend / SMTP</span>
-              <span class="dest-tag">HMAC Webhooks</span>
-              <span class="dest-tag">Google Sheets</span>
-              <span class="dest-tag">Make · Zapier · n8n</span>
-            </div>
-          </article>
+          </div>
+
+          <!-- Scrollable Right Story Chapters -->
+          <div class="story-steps" id="story-steps">
+            <article class="story-step is-active" data-story-step="0">
+              <span class="story-pill is-petrol">Zero storage</span>
+              <h3 class="story-step-title">Pass-through edge execution</h3>
+              <p class="story-step-copy">Every submission is validated in Cloudflare Worker memory, dispatched to your destinations, and wiped immediately. Nothing sits in a vendor database.</p>
+              <div class="story-step-meta">0 bytes stored · Cloudflare edge runtime</div>
+            </article>
+
+            <article class="story-step" data-story-step="1">
+              <span class="story-pill">White-label</span>
+              <h3 class="story-step-title">Your domain. Zero badge.</h3>
+              <p class="story-step-copy">Serve forms on forms.yourcompany.com with automatic SSL and zero AskForms branding from Starter upward. Toggle the preview on the left to see the difference.</p>
+              <div class="story-step-meta">Included from Starter ($${starterMonthly} AUD/mo)</div>
+            </article>
+
+            <article class="story-step" data-story-step="2">
+              <span class="story-pill">Form builder</span>
+              <h3 class="story-step-title">21 fields &amp; conditional logic</h3>
+              <p class="story-step-copy">Build multi-column Classic or step-by-step Card flows with show, hide, require, and routing rules, plus signatures, file uploads, masks, and URL prefill.</p>
+              <div class="story-step-meta">All 21 fields available on every tier</div>
+            </article>
+
+            <article class="story-step" data-story-step="3">
+              <span class="story-pill is-petrol">Routing</span>
+              <h3 class="story-step-title">Direct to your existing stack</h3>
+              <p class="story-step-copy">Attach pure-JS PDF summaries to emails, sign webhooks with HMAC-SHA256, append rows to Google Sheets, or trigger Make, Zapier, and n8n with automatic retries.</p>
+              <div class="story-step-meta">HMAC-SHA256 signatures · 3x exponential retry</div>
+            </article>
+          </div>
         </div>
       </div>
     </section>
@@ -1786,14 +2269,41 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     (function () {
       var prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      // 1. Unified Scroll Choreography (Floating Header, Hero Depth & Scroll Progress)
+      // 1. Unified Scroll Choreography (Floating Header, Hero Depth, Ribbon Parallax & Sticky Story Sync)
       var navEl = document.getElementById('floating-nav');
       var heroEl = document.getElementById('hero-cinema');
       var heroAmbientEl = document.getElementById('hero-ambient');
+      var heroRibbonEl = document.getElementById('hero-ribbon');
       var calcWrapEl = document.getElementById('calc-stage-wrap');
       var calcStageEl = document.getElementById('calc-stage');
       var progEl = document.getElementById('scroll-progress-line');
+      var storyStageEl = document.getElementById('story-stage');
+      var storyStepEls = Array.prototype.slice.call(document.querySelectorAll('[data-story-step]'));
+      var storySceneEls = Array.prototype.slice.call(document.querySelectorAll('[data-story-scene]'));
+      var storyTabEls = Array.prototype.slice.call(document.querySelectorAll('[data-story-tab]'));
+      var activeStoryIdx = 0;
       var ticking = false;
+
+      function setStoryScene(idx) {
+        var next = Math.max(0, Math.min(3, Number(idx) || 0));
+        if (next === activeStoryIdx && storyStageEl && storyStageEl.getAttribute('data-scene') === String(next)) return;
+        activeStoryIdx = next;
+        if (storyStageEl) storyStageEl.setAttribute('data-scene', String(next));
+        storySceneEls.forEach(function (el) { el.classList.toggle('is-active', Number(el.getAttribute('data-story-scene')) === next); });
+        storyStepEls.forEach(function (el) { el.classList.toggle('is-active', Number(el.getAttribute('data-story-step')) === next); });
+        storyTabEls.forEach(function (el) { el.classList.toggle('is-active', Number(el.getAttribute('data-story-tab')) === next); });
+      }
+
+      storyTabEls.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setStoryScene(Number(btn.getAttribute('data-story-tab')));
+        });
+      });
+      storyStepEls.forEach(function (step) {
+        step.addEventListener('click', function () {
+          setStoryScene(Number(step.getAttribute('data-story-step')));
+        });
+      });
 
       function updateScrollMotion() {
         ticking = false;
@@ -1811,10 +2321,30 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           if (heroAmbientEl) {
             heroAmbientEl.style.transform = 'translate3d(0, ' + (p * 42).toFixed(1) + 'px, 0)';
           }
+          if (heroRibbonEl) {
+            heroRibbonEl.style.transform = 'translate3d(-50%, ' + (p * 34).toFixed(1) + 'px, 0)';
+          }
           if (calcWrapEl) {
             var lift = p * -16;
             var sc = 1 - p * 0.022;
             calcWrapEl.style.transform = 'translate3d(0, ' + lift.toFixed(1) + 'px, 0) scale(' + sc.toFixed(4) + ')';
+          }
+        }
+        if (storyStepEls.length && window.innerWidth > 1040) {
+          var focusY = window.innerHeight * 0.44;
+          var bestIdx = activeStoryIdx;
+          var bestDist = Infinity;
+          for (var i = 0; i < storyStepEls.length; i++) {
+            var r = storyStepEls[i].getBoundingClientRect();
+            var mid = r.top + r.height * 0.5;
+            var d = Math.abs(mid - focusY);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          if (bestDist < window.innerHeight * 0.65) {
+            setStoryScene(bestIdx);
           }
         }
       }
@@ -2172,14 +2702,16 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // 10. Interactive White-Label Toggle inside Bento 2
+      // 10. Interactive White-Label Toggle inside Sticky Scene 1
       var wlBtn = document.getElementById('demo-whitelabel-toggle');
       var wlDomain = document.getElementById('demo-domain-url');
+      var wlBadge = document.getElementById('demo-badge-pill');
       if (wlBtn) {
         wlBtn.addEventListener('click', function () {
           var on = wlBtn.classList.toggle('is-on');
           wlBtn.textContent = on ? 'White-label' : 'Free badge';
-          if (wlDomain) wlDomain.textContent = on ? 'forms.yourcompany.com' : 'askforms.app/f/intake';
+          if (wlDomain) wlDomain.textContent = on ? 'https://forms.yourcompany.com/intake' : 'https://askforms.app/f/intake';
+          if (wlBadge) wlBadge.classList.toggle('is-hidden', on);
         });
       }
 
