@@ -1,4 +1,4 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=10';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=11';
 import { icons } from './icons.js?v=7';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
@@ -1267,6 +1267,16 @@ function renderWorkspaceView(shouldAnimate) {
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                       <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
                       <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
+                    </div>
+                  </div>
+                  <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
+                    <div class="field-label">${state.hostedAccount.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
+                    <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;">
+                      ${state.hostedAccount.account?.hasPassword ? 'You can sign in with either your password or a magic link.' : 'Signed in via magic link. Set a password anytime to enable direct email + password login.'}
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <input class="input" id="hosted-password-input" type="password" minlength="8" placeholder="New password (8+ characters)" style="flex:1;min-width:200px;" autocomplete="new-password" />
+                      <button type="button" class="btn btn-secondary btn-sm" data-save-hosted-password="1">${state.hostedAccount.account?.hasPassword ? 'Update Password' : 'Set Password'}</button>
                     </div>
                   </div>
                 </section>`;
@@ -3056,6 +3066,26 @@ document.addEventListener('click', async (e) => {
       state.hostedAccount = await api.getHostedAccount();
       render();
       showToast('Custom domain added');
+    } catch (err) {
+      showToast(err.message);
+    }
+    return;
+  }
+
+  const saveHostedPwBtn = e.target.closest('[data-save-hosted-password]');
+  if (saveHostedPwBtn) {
+    const input = document.getElementById('hosted-password-input');
+    const pw = String(input?.value || '');
+    if (pw.length < 8) {
+      showToast('Password must be at least 8 characters');
+      return;
+    }
+    try {
+      await api.setHostedPassword(pw);
+      if (input) input.value = '';
+      state.hostedAccount = await api.getHostedAccount();
+      render();
+      showToast('Account password saved');
     } catch (err) {
       showToast(err.message);
     }

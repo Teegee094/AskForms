@@ -342,6 +342,20 @@ export function getAccountById(id) {
   return db.prepare('SELECT * FROM accounts WHERE id = ? LIMIT 1').get(id) || null;
 }
 
+export function hasFreeAccountForDomain(domain) {
+  const clean = String(domain || '').trim().toLowerCase();
+  if (!clean) return false;
+  const row = db
+    .prepare(`
+      SELECT a.id FROM accounts a
+      JOIN subscriptions s ON s.account_id = a.id
+      WHERE LOWER(a.email) LIKE ? AND LOWER(s.plan) = 'free'
+      LIMIT 1
+    `)
+    .get(`%@${clean}`);
+  return Boolean(row);
+}
+
 export function upsertHostedAccount({ id, email, passwordHash, orgName = 'Workspace' }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanId = String(id || `acc_${crypto.randomBytes(6).toString('hex')}`);

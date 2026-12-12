@@ -339,6 +339,7 @@ export const api = {
     return request('/api/channels/test', { method: 'POST', body: JSON.stringify({ channelId, cfg }) });
   },
   getHostedAccount: async () => (IS_DEMO_MODE ? { isHosted: false } : request('/api/hosted/account')),
+  setHostedPassword: (newPassword) => request('/api/hosted/password', { method: 'POST', body: JSON.stringify({ newPassword }) }),
   addHostedDomain: (hostname) => request('/api/hosted/domains', { method: 'POST', body: JSON.stringify({ hostname }) }),
   deleteHostedDomain: (id) => request(`/api/hosted/domains/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   toggleBrandingAddon: (remove_branding) => request('/api/hosted/branding-addon', { method: 'POST', body: JSON.stringify({ remove_branding }) }),

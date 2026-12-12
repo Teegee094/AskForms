@@ -30,7 +30,16 @@ import {
   renderAdminResetPage,
   renderAdminSetupPage,
 } from '../core/admin-pages.js';
-import { currentUsageMonth, evaluateHostedPolicy, getHostedPlanConfig, validateCustomHostname } from '../core/hosted.js';
+import {
+  createMagicLinkToken,
+  currentUsageMonth,
+  evaluateHostedPolicy,
+  extractEmailDomain,
+  getHostedPlanConfig,
+  isDisposableEmailDomain,
+  validateCustomHostname,
+  verifyMagicLinkToken,
+} from '../core/hosted.js';
 import {
   buildCloudflareDeployUrl,
   createDeliveryToken,
@@ -1419,6 +1428,156 @@ export async function onRequest(context) {
     );
   }
 
+  if (pathname === '/api/hosted/magic-link' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const email = String(body.email || '').trim().toLowerCase();
+    const domain = extractEmailDomain(email);
+    if (!domain) {
+      return jsonResp(400, { error: 'Enter a valid email address.' });
+    }
+    if (isDisposableEmailDomain(domain)) {
+      return jsonResp(400, { error: 'Please use a real work or personal email address.' });
+    }
+
+    const orgFallback = domain.split('.')[0] || 'Workspace';
+    const orgName = String(body.orgName || body.holder || orgFallback).trim() || 'Workspace';
+    const nonce = randomId('ml', 12);
+
+    let acc = await db.prepare('SELECT * FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(email).first().catch(() => null);
+    if (acc) {
+      await db.prepare('UPDATE accounts SET reset_nonce = ? WHERE id = ?').bind(nonce, acc.id).run();
+    } else {
+      // Enforce 1 Free account per email domain
+      const domainFreeExists = await db
+        .prepare(`
+          SELECT a.id FROM accounts a
+          JOIN subscriptions s ON s.account_id = a.id
+          WHERE LOWER(a.email) LIKE ? AND LOWER(s.plan) = 'free'
+          LIMIT 1
+        `)
+        .bind(`%@${domain}`)
+        .first()
+        .catch(() => null);
+      if (domainFreeExists) {
+        return jsonResp(409, {
+          error: `A free workspace already exists for @${domain}. Each domain is limited to 1 free account. Sign in with your existing email or choose Starter.`,
+        });
+      }
+
+      const accId = randomId('acc', 6);
+      await db
+        .prepare(`INSERT INTO accounts (id, email, password_hash, org_name, session_version, reset_nonce) VALUES (?, ?, '', ?, 1, ?)`)
+        .bind(accId, email, orgName, nonce)
+        .run();
+
+      const planCfg = getHostedPlanConfig('free');
+      const subId = randomId('sub', 6);
+      const month = currentUsageMonth();
+      await db
+        .prepare(`
+          INSERT INTO subscriptions (
+            id, account_id, stripe_customer_id, stripe_subscription_id, plan, status,
+            remove_branding, monthly_limit, submissions_count, usage_month, updated_at
+          ) VALUES (?, ?, '', '', 'free', 'active', 0, ?, 0, ?, datetime('now'))
+        `)
+        .bind(subId, accId, planCfg.monthlyLimit, month)
+        .run();
+
+      acc = await db.prepare('SELECT * FROM accounts WHERE id = ?').bind(accId).first();
+    }
+
+    const magicToken = await createMagicLinkToken(
+      { email: acc.email, accountId: acc.id, nonce, sv: Number(acc.session_version || 1) },
+      sessionSecret
+    );
+    const magicUrl = `${baseUrl}/auth/magic?token=${encodeURIComponent(magicToken)}`;
+
+    const ws = await getWorkspace(db, '', env);
+    const smtpRelayUrl = await getSetting(db, 'smtp_relay_url', env.SMTP_RELAY_URL || '');
+    const apiKey = ws.resend_api_key || env.RESEND_API_KEY || '';
+    const provider =
+      ws.email_provider && ws.email_provider !== 'local'
+        ? ws.email_provider
+        : apiKey
+          ? 'resend'
+          : smtpRelayUrl
+            ? 'smtp_relay'
+            : '';
+
+    let emailed = false;
+    if (provider) {
+      const brandName = ws.brand_name || 'AskForms';
+      const sendRes = await dispatchEmailStateless(
+        {
+          provider,
+          apiKey,
+          smtpRelayUrl,
+          from: `${brandName} <${ws.mail_from || env.MAIL_FROM || 'onboarding@resend.dev'}>`,
+          to: acc.email,
+        },
+        {
+          subject: `Sign in to ${brandName}`,
+          html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#14383e;"><h2 style="margin:0 0 10px;">Your ${brandName} sign-in link</h2><p style="margin:0 0 18px;line-height:1.55;">Click the button below within 15 minutes to open your workspace. You can set a password anytime inside Brand &amp; Hosting.</p><p style="margin:0 0 18px;"><a href="${magicUrl}" style="display:inline-block;padding:12px 22px;background:#14383e;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600;">Open Workspace</a></p><p style="font-size:12.5px;color:#5f737d;word-break:break-all;">Or paste this link: ${magicUrl}</p></div>`,
+          text: `Sign in to ${brandName} within 15 minutes: ${magicUrl}`,
+        }
+      ).catch(() => ({ ok: false }));
+      emailed = Boolean(sendRes?.ok);
+    }
+
+    if (!emailed && !baseUrl.includes('127.0.0.1') && !baseUrl.includes('localhost')) {
+      return jsonResp(503, { error: 'Email delivery is not configured yet. Please contact support or try again shortly.' });
+    }
+
+    return jsonResp(200, {
+      ok: true,
+      emailed,
+      message: `We sent a 15-minute sign-in link to ${acc.email}. Check your inbox to open your workspace.`,
+      ...(!emailed && (baseUrl.includes('127.0.0.1') || baseUrl.includes('localhost')) ? { debugMagicUrl: magicUrl } : {}),
+    });
+  }
+
+  if (pathname === '/auth/magic' && method === 'GET') {
+    const rawToken = String(url.searchParams.get('token') || '').trim();
+    let validAccount = null;
+    if (rawToken) {
+      const unverified = await verifyToken(rawToken, sessionSecret);
+      if (unverified?.purpose === 'magic_login' && unverified.accountId) {
+        const acc = await db.prepare('SELECT * FROM accounts WHERE id = ? LIMIT 1').bind(unverified.accountId).first().catch(() => null);
+        if (acc && acc.reset_nonce) {
+          const verified = await verifyMagicLinkToken(rawToken, sessionSecret, acc.reset_nonce);
+          if (verified && Number(verified.sv || 1) === Number(acc.session_version || 1)) {
+            validAccount = acc;
+          }
+        }
+      }
+    }
+
+    if (!validAccount) {
+      return htmlResp(
+        400,
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired | AskForms</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#eef4f6;color:#14383e;font-family:Inter,system-ui,sans-serif;padding:24px}.box{max-width:420px;background:#fff;border:1px solid #d5e2e8;border-radius:16px;padding:28px;text-align:center}a{display:inline-block;margin-top:16px;padding:10px 18px;border-radius:10px;background:#14383e;color:#fff;text-decoration:none;font-weight:600;font-size:14px}</style></head><body><div class="box"><h1 style="margin:0 0 8px;font-size:20px;">Sign-in link expired</h1><p style="margin:0;color:#4a616b;font-size:14px;line-height:1.5;">This magic link has already been used or expired after 15 minutes. Request a fresh link to open your workspace.</p><a href="/#pricing">Request a new link</a></div></body></html>`
+      );
+    }
+
+    await db.prepare(`UPDATE accounts SET reset_nonce = '' WHERE id = ?`).bind(validAccount.id).run();
+    const nextSession = {
+      role: 'tenant',
+      accountId: validAccount.id,
+      email: validAccount.email,
+      holder: validAccount.org_name || validAccount.email,
+      domain: '',
+      sv: Number(validAccount.session_version || 1),
+    };
+    const sessionToken = await createAdminSessionToken(nextSession, sessionSecret);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: '/app',
+        'Set-Cookie': buildAdminSessionCookie(sessionToken, baseUrl),
+      },
+    });
+  }
+
   if (pathname === '/api/license/checkout' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
     const cleanDomain = normalizeDomain(body.domain);
@@ -1632,12 +1791,46 @@ export async function onRequest(context) {
     if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
       return jsonResp(200, { isHosted: false });
     }
-    const acc = await db.prepare('SELECT id, email, org_name, created_at FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first();
-    if (!acc) return jsonResp(404, { error: 'Hosted account not found.' });
+    const accRow = await db.prepare('SELECT id, email, org_name, password_hash, created_at FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first();
+    if (!accRow) return jsonResp(404, { error: 'Hosted account not found.' });
+    const acc = { id: accRow.id, email: accRow.email, org_name: accRow.org_name, created_at: accRow.created_at, hasPassword: Boolean(accRow.password_hash) };
     const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(acc.id).first();
     const { results: doms } = await db.prepare('SELECT * FROM domains WHERE account_id = ? ORDER BY created_at DESC').bind(acc.id).all();
     const policy = evaluateHostedPolicy({ formAccountId: acc.id, subscription: sub, workspace: await getWorkspace(db, '', env) });
     return jsonResp(200, { isHosted: true, account: acc, subscription: sub, domains: doms || [], policy });
+  }
+
+  if (pathname === '/api/hosted/password' && method === 'POST') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(403, { error: 'Hosted account required.' });
+    }
+    const body = await request.json().catch(() => ({}));
+    const newPassword = String(body.newPassword || body.password || '');
+    if (newPassword.length < 8) {
+      return jsonResp(400, { error: 'Password must be at least 8 characters.' });
+    }
+    const acc = await db.prepare('SELECT * FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first();
+    if (!acc) return jsonResp(404, { error: 'Hosted account not found.' });
+    const nextSv = Number(acc.session_version || 1) + 1;
+    const pwHash = await hashSecret(newPassword);
+    await db
+      .prepare(`UPDATE accounts SET password_hash = ?, session_version = ?, reset_nonce = '' WHERE id = ?`)
+      .bind(pwHash, nextSv, acc.id)
+      .run();
+    const nextSession = {
+      role: 'tenant',
+      accountId: acc.id,
+      email: acc.email,
+      holder: acc.org_name || acc.email,
+      domain: '',
+      sv: nextSv,
+    };
+    const token = await createAdminSessionToken(nextSession, sessionSecret);
+    return jsonResp(
+      200,
+      { ok: true, hasPassword: true },
+      { 'Set-Cookie': buildAdminSessionCookie(token, baseUrl) }
+    );
   }
 
   if (pathname === '/api/hosted/domains' && method === 'POST') {

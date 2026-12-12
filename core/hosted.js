@@ -3,6 +3,59 @@
  * Zero Node-only imports — runs identically on Cloudflare Workers and Node 22+.
  */
 
+import { signToken, timingSafeEqual, verifyToken } from './crypto.js';
+
+export const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com',
+  'tempmail.com',
+  'temp-mail.org',
+  'guerrillamail.com',
+  'guerrillamail.org',
+  '10minutemail.com',
+  'yopmail.com',
+  'trashmail.com',
+  'sharklasers.com',
+  'getnada.com',
+  'dispostable.com',
+  'maildrop.cc',
+  'fakeinbox.com',
+  'throwawaymail.com',
+  'mohmal.com',
+]);
+
+export function extractEmailDomain(rawEmail = '') {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return '';
+  return email.split('@')[1] || '';
+}
+
+export function isDisposableEmailDomain(domain = '') {
+  return DISPOSABLE_EMAIL_DOMAINS.has(String(domain || '').trim().toLowerCase());
+}
+
+export async function createMagicLinkToken({ email = '', accountId = '', nonce = '', sv = 1 }, secret) {
+  return signToken(
+    {
+      purpose: 'magic_login',
+      email: String(email || '').trim().toLowerCase(),
+      accountId: String(accountId || ''),
+      nonce: String(nonce || ''),
+      sv: Number(sv || 1),
+    },
+    secret,
+    900 // 15 minutes
+  );
+}
+
+export async function verifyMagicLinkToken(token, secret, expectedNonce = '') {
+  const payload = await verifyToken(String(token || ''), secret);
+  if (!payload || payload.purpose !== 'magic_login') return null;
+  if (!expectedNonce || !payload.nonce || !timingSafeEqual(String(payload.nonce), String(expectedNonce))) {
+    return null;
+  }
+  return payload;
+}
+
 export function currentUsageMonth(now = new Date()) {
   const iso = (now instanceof Date ? now : new Date(now)).toISOString();
   return iso.slice(0, 7);

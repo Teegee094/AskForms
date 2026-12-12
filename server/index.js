@@ -23,6 +23,7 @@ import {
   getSetting,
   getSubscriptionByAccountId,
   getWorkspaceConfig,
+  hasFreeAccountForDomain,
   hydrateFormRow,
   incrementAdminSessionVersion,
   incrementHostedSubmissionCount,
@@ -62,7 +63,15 @@ import {
   renderAdminResetPage,
   renderAdminSetupPage,
 } from '../core/admin-pages.js';
-import { evaluateHostedPolicy, getHostedPlanConfig, validateCustomHostname } from '../core/hosted.js';
+import {
+  createMagicLinkToken,
+  evaluateHostedPolicy,
+  extractEmailDomain,
+  getHostedPlanConfig,
+  isDisposableEmailDomain,
+  validateCustomHostname,
+  verifyMagicLinkToken,
+} from '../core/hosted.js';
 import {
   createDeliveryToken,
   createStripeCheckoutSession,
@@ -1059,6 +1068,122 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
+    if (pathname === '/api/hosted/magic-link' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const domain = extractEmailDomain(email);
+      if (!domain) return sendJson(res, 400, { error: 'Enter a valid email address.' });
+      if (isDisposableEmailDomain(domain)) {
+        return sendJson(res, 400, { error: 'Please use a real work or personal email address.' });
+      }
+      const orgFallback = domain.split('.')[0] || 'Workspace';
+      const orgName = String(body.orgName || body.holder || orgFallback).trim() || 'Workspace';
+      const nonce = randomId('ml', 12);
+
+      let acc = getAccountByEmail(email);
+      if (acc) {
+        setHostedAccountResetNonce(acc.id, nonce);
+      } else {
+        if (hasFreeAccountForDomain(domain)) {
+          return sendJson(res, 409, {
+            error: `A free workspace already exists for @${domain}. Each domain is limited to 1 free account. Sign in with your existing email or choose Starter.`,
+          });
+        }
+        acc = upsertHostedAccount({ email, passwordHash: '', orgName });
+        setHostedAccountResetNonce(acc.id, nonce);
+        const planCfg = getHostedPlanConfig('free');
+        upsertSubscription({
+          accountId: acc.id,
+          stripeCustomerId: '',
+          stripeSubscriptionId: '',
+          plan: 'free',
+          status: 'active',
+          removeBranding: false,
+          monthlyLimit: planCfg.monthlyLimit,
+        });
+      }
+
+      const magicToken = await createMagicLinkToken(
+        { email: acc.email, accountId: acc.id, nonce, sv: Number(acc.session_version || 1) },
+        sessionSecret
+      );
+      const magicUrl = `${BASE_URL}/auth/magic?token=${encodeURIComponent(magicToken)}`;
+      const ws = getWorkspaceConfig('');
+      const smtpRelayUrl = getSetting('smtp_relay_url', process.env.SMTP_RELAY_URL || '');
+      const apiKey = getSetting('resend_api_key', process.env.RESEND_API_KEY || '');
+      const provider =
+        ws.email_provider && ws.email_provider !== 'local'
+          ? ws.email_provider
+          : apiKey
+            ? 'resend'
+            : smtpRelayUrl
+              ? 'smtp_relay'
+              : '';
+      let emailed = false;
+      if (provider) {
+        const brandName = ws.brand_name || 'AskForms';
+        const sendRes = await dispatchEmailStateless(
+          {
+            provider,
+            apiKey,
+            smtpRelayUrl,
+            from: `${brandName} <${ws.mail_from || process.env.MAIL_FROM || 'onboarding@resend.dev'}>`,
+            to: acc.email,
+          },
+          {
+            subject: `Sign in to ${brandName}`,
+            html: `<p>Sign in to ${brandName}: <a href="${magicUrl}">${magicUrl}</a></p>`,
+            text: `Sign in to ${brandName} within 15 minutes: ${magicUrl}`,
+          }
+        ).catch(() => ({ ok: false }));
+        emailed = Boolean(sendRes?.ok);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        emailed,
+        message: `We sent a 15-minute sign-in link to ${acc.email}. Check your inbox to open your workspace.`,
+        ...(!emailed && (BASE_URL.includes('127.0.0.1') || BASE_URL.includes('localhost')) ? { debugMagicUrl: magicUrl } : {}),
+      });
+    }
+
+    if (pathname === '/auth/magic' && method === 'GET') {
+      const rawToken = String(url.searchParams.get('token') || '').trim();
+      let validAccount = null;
+      if (rawToken) {
+        const unverified = await verifyToken(rawToken, sessionSecret);
+        if (unverified?.purpose === 'magic_login' && unverified.accountId) {
+          const acc = getAccountById(unverified.accountId);
+          if (acc && acc.reset_nonce) {
+            const verified = await verifyMagicLinkToken(rawToken, sessionSecret, acc.reset_nonce);
+            if (verified && Number(verified.sv || 1) === Number(acc.session_version || 1)) {
+              validAccount = acc;
+            }
+          }
+        }
+      }
+      if (!validAccount) {
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<h1>Sign-in link expired</h1><p><a href="/#pricing">Request a new link</a></p>');
+        return;
+      }
+      setHostedAccountResetNonce(validAccount.id, '');
+      const nextSession = {
+        role: 'tenant',
+        accountId: validAccount.id,
+        email: validAccount.email,
+        holder: validAccount.org_name || validAccount.email,
+        domain: '',
+        sv: Number(validAccount.session_version || 1),
+      };
+      const sessionToken = await createAdminSessionToken(nextSession, sessionSecret);
+      res.writeHead(302, {
+        Location: '/app',
+        'Set-Cookie': buildAdminSessionCookie(sessionToken, BASE_URL),
+      });
+      res.end();
+      return;
+    }
+
     // Legacy Checkout endpoints
     if (pathname === '/api/license/checkout' && method === 'POST') {
       const body = await readJsonBody(req);
@@ -1177,11 +1302,33 @@ const server = http.createServer(async (req, res) => {
       const policy = evaluateHostedPolicy({ formAccountId: acc.id, subscription: sub, workspace: getWorkspaceConfig() });
       return sendJson(res, 200, {
         isHosted: true,
-        account: { id: acc.id, email: acc.email, org_name: acc.org_name, created_at: acc.created_at },
+        account: { id: acc.id, email: acc.email, org_name: acc.org_name, created_at: acc.created_at, hasPassword: Boolean(acc.password_hash) },
         subscription: sub,
         domains: doms,
         policy,
       });
+    }
+
+    if (pathname === '/api/hosted/password' && method === 'POST') {
+      if (nodeSession?.role !== 'tenant' || !nodeSession.accountId) {
+        return sendJson(res, 403, { error: 'Hosted account required.' });
+      }
+      const body = await readJsonBody(req);
+      const newPassword = String(body.newPassword || body.password || '');
+      if (newPassword.length < 8) return sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
+      const acc = getAccountById(nodeSession.accountId);
+      if (!acc) return sendJson(res, 404, { error: 'Hosted account not found.' });
+      const updated = updateHostedAccountPassword(acc.id, await hashSecret(newPassword));
+      const nextSession = {
+        role: 'tenant',
+        accountId: acc.id,
+        email: acc.email,
+        holder: acc.org_name || acc.email,
+        domain: '',
+        sv: Number(updated?.session_version || Number(acc.session_version || 1) + 1),
+      };
+      const token = await createAdminSessionToken(nextSession, sessionSecret);
+      return sendJson(res, 200, { ok: true, hasPassword: true }, { 'Set-Cookie': buildAdminSessionCookie(token, BASE_URL) });
     }
 
     if (pathname === '/api/hosted/domains' && method === 'POST') {

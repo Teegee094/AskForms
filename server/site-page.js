@@ -21,17 +21,15 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   const templateCardsHtml = templates
     .map(
       (tpl) => `
-        <article class="tpl-card">
-          <div>
+        <article class="tpl-row">
+          <div class="tpl-meta">
+            <span class="tpl-cat">${escapeHtml(tpl.category)}</span>
             <h3 class="tpl-title">${escapeHtml(tpl.name)}</h3>
             <p class="tpl-desc">${escapeHtml(tpl.tagline)}</p>
           </div>
-          <div class="tpl-footer">
-            <span class="tag">${escapeHtml(tpl.category)}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-launch-tpl="${escapeHtml(tpl.id)}" data-launch-title="${escapeHtml(tpl.name)}">
-              Preview Form
-            </button>
-          </div>
+          <button type="button" class="af-btn af-btn-outline af-btn-sm" data-launch-tpl="${escapeHtml(tpl.id)}" data-launch-title="${escapeHtml(tpl.name)}">
+            Preview
+          </button>
         </article>
       `
     )
@@ -42,283 +40,582 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AskForms | Zero-Storage Forms You Own Forever</title>
+  <title>AskForms | Zero-Storage Forms</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
   <link rel="alternate icon" href="/favicon.ico?v=3" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     ${SHARED_SITE_CSS}
-    @keyframes heroGlow {
-      0%, 100% { transform: translate(0, 0) scale(1); }
-      50% { transform: translate(-18px, 14px) scale(1.06); }
-    }
-    .hero-section { padding: 12px 0 24px; }
-    .hero-frame {
-      position: relative;
-      overflow: hidden;
-      background: linear-gradient(135deg, var(--petrol-deep) 0%, var(--petrol) 58%, var(--petrol-mid) 100%);
-      border-radius: var(--radius-hero);
-      padding: clamp(32px, 4.4vw, 56px);
-      color: var(--white);
-      display: grid;
-      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
-      gap: clamp(28px, 4vw, 48px);
-      align-items: center;
-      box-shadow: 0 28px 64px -20px rgba(12, 38, 43, 0.32);
-    }
-    .hero-ambient-orb {
-      position: absolute;
-      top: -120px;
-      right: -80px;
-      width: 520px;
-      height: 520px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(79, 209, 197, 0.24) 0%, transparent 68%);
-      pointer-events: none;
-      animation: heroGlow 9s ease-in-out infinite;
-    }
-    .hero-frame > div:not(.hero-ambient-orb) { position: relative; z-index: 2; min-width: 0; max-width: 100%; }
-    .hero-frame h1 {
-      margin: 0 0 16px;
-      font-size: clamp(32px, 3.8vw, 48px);
-      font-weight: 600;
-      letter-spacing: -0.035em;
-      line-height: 1.08;
-      color: #ffffff;
-    }
-    .hero-copy {
-      margin: 0 0 26px;
-      font-size: clamp(15.5px, 1.25vw, 17.5px);
-      font-weight: 400;
-      color: rgba(240, 253, 250, 0.86);
-      max-width: 54ch;
-      line-height: 1.6;
-    }
-    .hero-ctas {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 22px;
-    }
-    .btn-hero-primary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 46px;
-      padding: 0 22px;
-      border-radius: var(--radius-pill);
-      background: var(--mint);
-      color: var(--petrol-deep);
-      font-size: 14px;
-      font-weight: 700;
-      border: 0;
-      text-decoration: none;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.18s ease, transform 0.18s var(--ease-out);
-    }
-    .btn-hero-primary:hover { background: var(--mint-hover); transform: translateY(-1px); }
-    .btn-hero-secondary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 46px;
-      padding: 0 20px;
-      border-radius: var(--radius-pill);
-      background: rgba(255, 255, 255, 0.12);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      font-size: 14px;
-      font-weight: 500;
-      text-decoration: none;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.18s ease, transform 0.18s var(--ease-out);
-    }
-    .btn-hero-secondary:hover { background: rgba(255, 255, 255, 0.2); transform: translateY(-1px); }
-    .hero-reassurance {
-      display: flex;
-      gap: 18px;
-      flex-wrap: wrap;
-      font-size: 13px;
-      color: rgba(230, 255, 250, 0.82);
+
+    :root {
+      --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --canvas-soft: #f6f9fa;
+      --line: #d7e3e8;
+      --line-strong: #b8ccd4;
+      --petrol: #14383e;
+      --petrol-hover: #0e2a2f;
+      --teal: #0d9488;
+      --teal-ink: #0f766e;
+      --teal-wash: #eef8f7;
+      --ink: #102a30;
+      --ink-muted: #466069;
     }
 
-    .hero-showcase {
-      position: relative;
-      z-index: 2;
+    body {
+      font-family: var(--font-body);
+      background: var(--canvas-soft);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .price-num {
+      font-family: var(--font-display);
+      letter-spacing: -0.03em;
+    }
+
+    .af-container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    .af-container-wide {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Architectural buttons (rounded-lg, not pill-everywhere) */
+    .af-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+    .af-btn:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+    .af-btn-primary {
+      background: var(--petrol);
+      color: #ffffff;
+    }
+    .af-btn-primary:hover {
+      background: var(--petrol-hover);
+    }
+    .af-btn-teal {
+      background: var(--teal);
+      color: #ffffff;
+    }
+    .af-btn-teal:hover {
+      background: var(--teal-ink);
+    }
+    .af-btn-outline {
+      background: #ffffff;
+      color: var(--petrol);
+      border-color: var(--line-strong);
+    }
+    .af-btn-outline:hover {
+      background: #eef4f6;
+      border-color: var(--petrol);
+    }
+    .af-btn-sm {
+      height: 36px;
+      padding: 0 14px;
+      font-size: 13px;
+      border-radius: 8px;
+    }
+
+    /* Hero: Asymmetric editorial split, zero glassmorphism blobs */
+    .hero-band {
+      padding: 44px 0 56px;
+      border-bottom: 1px solid var(--line);
+      background: #ffffff;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+      gap: 48px;
+      align-items: center;
+    }
+    .hero-col {
+      min-width: 0;
+      max-width: 100%;
+    }
+    .hero-h1 {
+      margin: 0 0 18px;
+      font-size: clamp(36px, 4.4vw, 56px);
+      font-weight: 700;
+      line-height: 1.04;
+      color: var(--petrol);
+      max-width: 14ch;
+    }
+    .hero-lead {
+      margin: 0 0 28px;
+      font-size: 16.5px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+      max-width: 48ch;
+    }
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+    .hero-facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 22px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .hero-facts span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .hero-facts span::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--teal);
+      flex-shrink: 0;
+    }
+
+    /* Live Preview Stage */
+    .hero-stage {
       min-width: 0;
       max-width: 100%;
       overflow: hidden;
-      background: rgba(255, 255, 255, 0.1);
-      backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 26px;
-      padding: 16px;
+      background: var(--canvas-soft);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 20px 44px -28px rgba(20, 56, 62, 0.22);
     }
-    .hero-showcase-bar {
+    .hero-stage-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 10px 12px;
-      margin-bottom: 12px;
-      padding: 0 4px;
-      color: #ffffff;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
     }
-    .mode-pills {
+    .stage-url {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .stage-tabs {
       display: inline-flex;
-      background: rgba(255, 255, 255, 0.12);
+      gap: 2px;
       padding: 3px;
-      border-radius: 9999px;
-      gap: 4px;
+      background: var(--canvas-soft);
+      border: 1px solid var(--line);
+      border-radius: 9px;
     }
-    .mode-pill {
-      padding: 6px 14px;
-      border-radius: 9999px;
+    .stage-tab {
+      padding: 5px 11px;
       border: 0;
+      border-radius: 6px;
       background: transparent;
-      color: rgba(255, 255, 255, 0.88);
+      color: var(--ink-muted);
       font: inherit;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
+      transition: background-color 140ms ease, color 140ms ease;
     }
-    .mode-pill.active { background: #ffffff; color: var(--petrol-deep); }
-    .hero-preview-card {
+    .stage-tab.active {
       background: #ffffff;
-      border-radius: 18px;
-      overflow: hidden;
-      box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.3);
+      color: var(--petrol);
+      box-shadow: 0 1px 2px rgba(16, 42, 48, 0.08);
     }
-    .hero-iframe { width: 100%; height: 400px; border: 0; display: block; background: #ffffff; }
+    .hero-iframe {
+      width: 100%;
+      height: 410px;
+      border: 0;
+      display: block;
+      background: #ffffff;
+    }
 
-    .sec { padding: 48px 0; }
-    .sec-head { margin-bottom: 24px; }
-    .sec-head h2 { margin: 0 0 8px; font-size: clamp(24px, 3vw, 32px); font-weight: 700; letter-spacing: -0.025em; color: var(--petrol); }
-    .sec-head p { margin: 0; color: var(--muted); font-size: 15.5px; max-width: 640px; }
+    /* Editorial Ledger (Replaces repetitive 4-box grid) */
+    .ledger-band {
+      padding: 48px 0;
+      border-bottom: 1px solid var(--line);
+      background: var(--canvas-soft);
+    }
+    .ledger-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--line);
+    }
+    .ledger-item {
+      padding: 24px 22px 6px 0;
+      border-right: 1px solid var(--line);
+      margin-right: 22px;
+    }
+    .ledger-item:last-child {
+      border-right: 0;
+      margin-right: 0;
+      padding-right: 0;
+    }
+    .ledger-num {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--teal-ink);
+      margin-bottom: 10px;
+    }
+    .ledger-item h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--petrol);
+    }
+    .ledger-item p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
 
-    .pillars-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-    .pillar-card h3 { margin: 0 0 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; color: var(--petrol); }
-    .pillar-card p { margin: 0; color: var(--ink-sub); font-size: 14.5px; }
-
+    /* Sections */
+    .sec-band {
+      padding: 64px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .sec-band.is-white {
+      background: #ffffff;
+    }
     .sec-head-row {
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 16px;
+      gap: 20px;
       flex-wrap: wrap;
-      margin-bottom: 24px;
+      margin-bottom: 28px;
     }
-    .sec-head-row .sec-head { margin-bottom: 0; }
+    .sec-title {
+      margin: 0;
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 700;
+      color: var(--petrol);
+      line-height: 1.12;
+    }
+    .sec-sub {
+      margin: 8px 0 0;
+      font-size: 15px;
+      color: var(--ink-muted);
+      max-width: 52ch;
+    }
+
+    /* Segmented Switch */
     .seg-switch {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       padding: 4px;
-      border-radius: 9999px;
-      background: #ffffff;
-      border: 1px solid var(--border);
-      box-shadow: var(--shadow-sm);
+      border-radius: 10px;
+      background: var(--canvas-soft);
+      border: 1px solid var(--line);
     }
     .seg-switch-btn {
-      padding: 7px 14px;
-      border-radius: 9999px;
+      padding: 8px 15px;
+      border-radius: 7px;
       border: 0;
       background: transparent;
-      color: var(--muted);
-      font: inherit;
+      color: var(--ink-muted);
+      font-family: var(--font-body);
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.15s ease, color 0.15s ease;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
     .seg-switch-btn.active {
       background: var(--petrol);
       color: #ffffff;
     }
-    .save-pill {
-      display: inline-block;
-      margin-left: 5px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--teal-pill-bg);
-      color: var(--teal-ink);
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .seg-switch-btn.active .save-pill {
-      background: rgba(255, 255, 255, 0.2);
-      color: #ffffff;
+    .seg-switch-btn:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 1px;
     }
 
-    .compare-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 18px; background: #ffffff; box-shadow: var(--shadow-sm); }
-    .compare-table { width: 100%; border-collapse: collapse; min-width: 780px; }
-    .compare-table th, .compare-table td {
+    /* Comparison Table */
+    .compare-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #ffffff;
+    }
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 740px;
+      font-variant-numeric: tabular-nums;
+    }
+    .compare-table th,
+    .compare-table td {
       padding: 14px 16px;
       text-align: left;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
+      border-bottom: 1px solid var(--line);
       font-size: 13.5px;
-    }
-    .compare-table tr:last-child td { border-bottom: 0; }
-    .compare-table th { background: var(--canvas); font-weight: 700; color: var(--ink); }
-    .compare-col-highlight { background: #f4fbfa; }
-    .compare-table th.compare-col-highlight { background: var(--teal-pill-bg); color: var(--teal-ink); }
-    .compare-note { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
-
-    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
-    .price-card { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
-    .price-top h3 { margin: 0 0 6px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-    .price-num { font-size: 36px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin: 14px 0 4px; font-variant-numeric: tabular-nums; color: var(--petrol); }
-    .price-period { font-size: 14px; font-weight: 600; color: var(--muted); }
-    .price-sub { font-size: 12.5px; font-weight: 600; color: var(--teal-ink); min-height: 18px; margin-bottom: 8px; }
-    .price-list { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--ink-sub); }
-    .price-list li::before { content: "✓ "; color: var(--teal-ink); font-weight: 700; }
-    .tier-form { display: flex; flex-direction: column; gap: 9px; padding-top: 16px; border-top: 1px solid var(--border); }
-    .tier-form input {
-      width: 100%;
-      height: 40px;
-      padding: 0 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      font: inherit;
-      font-size: 13.5px;
-      background: #ffffff;
       color: var(--ink);
     }
-    .tier-err { display: none; font-size: 12.5px; color: #b91c1c; font-weight: 500; }
+    .compare-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .compare-table th {
+      background: var(--canvas-soft);
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+    .compare-col-highlight {
+      background: var(--teal-wash);
+    }
+    .compare-table th.compare-col-highlight {
+      background: #dff2ef;
+      color: var(--petrol);
+      font-weight: 700;
+    }
+    .compare-note {
+      margin: 12px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
 
-    .tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
-    .tpl-card {
+    /* 3-Tier Architectural Pricing Ledger */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      align-items: stretch;
+    }
+    .price-card {
       background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      min-height: 176px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 26px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 14px;
-      box-shadow: var(--shadow-sm);
+      gap: 24px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }
-    .tpl-title { margin: 0 0 6px; font-size: 16px; font-weight: 700; color: var(--ink); }
-    .tpl-desc { margin: 0; font-size: 13.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .tpl-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--canvas); }
+    .price-card.is-featured {
+      border-color: var(--teal);
+      box-shadow: 0 18px 36px -24px rgba(13, 148, 136, 0.35);
+    }
+    .price-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .price-name {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--petrol);
+    }
+    .price-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--teal-ink);
+      background: var(--teal-wash);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+    .price-num {
+      margin: 16px 0 4px;
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--petrol);
+      font-variant-numeric: tabular-nums;
+    }
+    .price-period {
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .price-tagline {
+      margin: 6px 0 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+    .price-list {
+      list-style: none;
+      padding: 18px 0 0;
+      margin: 18px 0 0;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+    .price-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .price-list li::before {
+      content: "✓";
+      color: var(--teal-ink);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .tier-form {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    .tier-form input {
+      width: 100%;
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      background: #ffffff;
+      color: var(--ink);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .tier-form input:focus {
+      outline: none;
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+    }
+    .tier-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+    .tier-err {
+      display: none;
+      font-size: 12.5px;
+      color: #b91c1c;
+      font-weight: 500;
+    }
+    .tier-ok {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--teal-wash);
+      border: 1px solid #b5e4de;
+      font-size: 13px;
+      color: var(--petrol);
+      line-height: 1.45;
+    }
+
+    /* Templates Showcase */
+    .tpl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .tpl-row {
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      transition: border-color 140ms ease;
+    }
+    .tpl-row:hover {
+      border-color: var(--petrol);
+    }
+    .tpl-cat {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--teal-ink);
+      margin-bottom: 6px;
+    }
+    .tpl-title {
+      margin: 0 0 6px;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--petrol);
+    }
+    .tpl-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    /* Smooth 60fps single-fire section reveals */
+    .reveal {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      transition: opacity 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .js-ready .reveal:not(.is-visible) {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .js-ready .reveal:not(.is-visible) {
+        opacity: 1;
+        transform: none;
+      }
+    }
 
     @media (max-width: 1040px) {
-      .hero-frame {
-        grid-template-columns: 1fr;
-        border-radius: 30px;
-        padding: clamp(24px, 4.5vw, 40px);
-      }
-      .pillars-grid, .pricing-grid, .tpl-grid { grid-template-columns: 1fr; }
+      .hero-grid { grid-template-columns: 1fr; gap: 32px; }
+      .ledger-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+      .ledger-item { border-right: 0; margin-right: 0; padding-right: 0; }
+      .pricing-grid, .tpl-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .hero-band { padding: 28px 0 40px; }
+      .ledger-grid { grid-template-columns: 1fr; }
+      .sec-band { padding: 48px 0; }
     }
   </style>
 </head>
@@ -326,269 +623,267 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   ${renderSharedSiteNav({ active: 'home' })}
 
   <main>
-    <section class="hero-section">
-      <div class="container">
-        <div class="hero-frame">
-          <div class="hero-ambient-orb" aria-hidden="true"></div>
-          <div>
-            <h1>Fast, white-label forms that never store your responses.</h1>
-            <p class="hero-copy">
-              Zero submission storage at the Cloudflare edge, Classic and Card layouts, conditional logic, PDF attachments, custom domains, and HMAC-signed webhooks at a fraction of Jotform, Typeform, or Fillout pricing.
+    <!-- Hero -->
+    <section class="hero-band">
+      <div class="af-container-wide">
+        <div class="hero-grid">
+          <div class="hero-col">
+            <h1 class="hero-h1">Forms that never store your data.</h1>
+            <p class="hero-lead">
+              Zero-retention forms served on your own domain. Build in Classic or Card flow, validate at the edge, and forward straight to email, Sheets, or signed webhooks.
             </p>
-            <div class="hero-ctas">
-              <a class="btn-hero-primary" href="#pricing">Start Free ($0)</a>
-              <a class="btn-hero-secondary" href="#compare">Compare Competitors</a>
-              <a class="btn-hero-secondary" href="/app?demo=1">Open Demo Studio</a>
+            <div class="hero-actions">
+              <a class="af-btn af-btn-primary" href="#pricing">Start free</a>
+              <a class="af-btn af-btn-outline" href="/app?demo=1">Open demo studio</a>
             </div>
-            <div class="hero-reassurance">
-              <span>✓ Zero submission storage</span>
-              <span>✓ White-label from $${starterMonthly} AUD/mo</span>
-              <span>✓ Custom domain included</span>
+            <div class="hero-facts">
+              <span>Zero submission storage</span>
+              <span>White-label from $${starterMonthly} AUD/mo</span>
+              <span>Custom domain included</span>
             </div>
           </div>
 
-          <div class="hero-showcase" aria-label="Interactive Live Form Preview">
-            <div class="hero-showcase-bar">
-              <span style="font-size:13.5px;font-weight:600;">Live Embed Preview</span>
-              <div class="mode-pills" role="group" aria-label="Switch live form layout">
-                <button type="button" class="mode-pill active" data-hero-form="template-quote">Classic Form</button>
-                <button type="button" class="mode-pill" data-hero-form="template-appointment">Appointment Flow</button>
+          <div class="hero-stage" aria-label="Interactive Live Form Preview">
+            <div class="hero-stage-bar">
+              <span class="stage-url">forms.yourcompany.com</span>
+              <div class="stage-tabs" role="group" aria-label="Switch live form layout">
+                <button type="button" class="stage-tab active" data-hero-form="template-quote">Classic</button>
+                <button type="button" class="stage-tab" data-hero-form="template-appointment">Appointment</button>
               </div>
             </div>
-            <div class="hero-preview-card">
-              <iframe id="hero-preview-frame" class="hero-iframe" src="/embed/${escapeHtml(defaultFormId)}" title="AskForms live preview"></iframe>
-            </div>
+            <iframe id="hero-preview-frame" class="hero-iframe" src="/embed/${escapeHtml(defaultFormId)}" title="AskForms live preview"></iframe>
           </div>
         </div>
       </div>
     </section>
 
-    <div class="wrap">
-
-    <!-- 4 Positioning Pillars -->
-    <section id="features" class="sec">
-      <div class="sec-head">
-        <h2>Built strictly for fast, private business forms</h2>
-        <p>Every workflow your team needs to collect intake details, files, and signatures cleanly, with zero submission databases on third-party servers.</p>
-      </div>
-      <div class="pillars-grid">
-        <article class="card pillar-card">
-          <h3>We Never Store Your Form Data.</h3>
-          <p>Submissions validate at the Cloudflare edge and pass directly to your email (with PDF summaries &amp; file uploads), Google Sheets, Make, Zapier, n8n, or CRM webhook, then disappear from memory.</p>
-        </article>
-        <article class="card pillar-card">
-          <h3>White-Label &amp; Custom Domain From $${starterMonthly}/mo.</h3>
-          <p>Point <code class="mono">forms.yourcompany.com</code> with automatic SSL and zero AskForms branding on Starter and Unlimited plans. No Enterprise paywall required.</p>
-        </article>
-        <article class="card pillar-card">
-          <h3>Just Forms. Zero Bloat.</h3>
-          <p>No end-of-year sale popups, no AI copilot pills covering save buttons, and no Tables, Apps, or Boards bundled into your workspace.</p>
-        </article>
-        <article class="card pillar-card">
-          <h3>Predictable Edge Scale Without Meter Traps.</h3>
-          <p>Start free with 250 monthly submissions, move to Starter for 2,500 white-label submissions, or unlock Unlimited submissions and 5 custom domains for $${unlimitedMonthly} AUD/mo.</p>
-        </article>
+    <!-- Editorial Ledger -->
+    <section id="features" class="ledger-band reveal">
+      <div class="af-container">
+        <div class="ledger-grid">
+          <div class="ledger-item">
+            <span class="ledger-num">01</span>
+            <h2>Zero storage</h2>
+            <p>Submissions validate at the edge and pass straight to your email, Sheets, or webhook, then vanish.</p>
+          </div>
+          <div class="ledger-item">
+            <span class="ledger-num">02</span>
+            <h2>Your domain</h2>
+            <p>Map <code class="mono">forms.yourdomain.com</code> with automatic SSL and zero branding from Starter.</p>
+          </div>
+          <div class="ledger-item">
+            <span class="ledger-num">03</span>
+            <h2>Just forms</h2>
+            <p>21 field types, conditional logic, PDF summaries, signatures, and QR codes without suite bloat.</p>
+          </div>
+          <div class="ledger-item">
+            <span class="ledger-num">04</span>
+            <h2>Edge delivery</h2>
+            <p>Global Cloudflare speed with Turnstile bot protection, rate limiting, and HMAC webhook retries.</p>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- Interactive Competitor Comparison -->
-    <section id="compare" class="sec">
-      <div class="sec-head-row">
-        <div class="sec-head">
-          <h2>Compare AskForms by tier</h2>
-          <p>Toggle between Free, Starter, and Unlimited to see how AskForms stacks up against Jotform, Typeform, Fillout, and Tally.</p>
-        </div>
-        <div class="seg-switch" role="group" aria-label="Select comparison tier">
-          <button type="button" class="seg-switch-btn" data-compare-tier="free">Free ($0)</button>
-          <button type="button" class="seg-switch-btn active" data-compare-tier="starter">Starter ($${starterMonthly}/mo)</button>
-          <button type="button" class="seg-switch-btn" data-compare-tier="unlimited">Unlimited ($${unlimitedMonthly}/mo)</button>
-        </div>
-      </div>
-      <div class="compare-wrap">
-        <table class="compare-table" id="competitor-compare-table">
-          <thead>
-            <tr>
-              <th>Dimension</th>
-              <th class="compare-col-highlight" id="cmp-head-askforms">AskForms Starter</th>
-              <th id="cmp-head-jotform">Jotform Bronze</th>
-              <th id="cmp-head-typeform">Typeform Basic</th>
-              <th id="cmp-head-fillout">Fillout Starter</th>
-              <th id="cmp-head-tally">Tally Pro</th>
-            </tr>
-          </thead>
-          <tbody id="competitor-compare-body">
-            <tr>
-              <td><strong>Monthly Price (AUD)</strong></td>
-              <td class="compare-col-highlight"><strong>$${starterMonthly} AUD/mo</strong></td>
-              <td>~$60 AUD/mo ($39 USD)</td>
-              <td>~$60 AUD/mo ($39 USD)</td>
-              <td>~$29 AUD/mo ($19 USD)</td>
-              <td>~$44 AUD/mo ($29 USD)</td>
-            </tr>
-            <tr>
-              <td><strong>Annual Price (AUD)</strong></td>
-              <td class="compare-col-highlight"><strong>$${starterAnnual} AUD/yr</strong> (save 13%)</td>
-              <td>~$628 AUD/yr ($408 USD)</td>
-              <td>~$517 AUD/yr ($336 USD)</td>
-              <td>~$277 AUD/yr ($180 USD)</td>
-              <td>~$446 AUD/yr ($290 USD)</td>
-            </tr>
-            <tr>
-              <td><strong>Active Forms</strong></td>
-              <td class="compare-col-highlight"><strong>Unlimited</strong></td>
-              <td>25 forms</td>
-              <td>Unlimited</td>
-              <td>Unlimited</td>
-              <td>Unlimited</td>
-            </tr>
-            <tr>
-              <td><strong>Monthly Submissions</strong></td>
-              <td class="compare-col-highlight"><strong>2,500 / mo</strong></td>
-              <td>1,000 / mo</td>
-              <td>100 / mo</td>
-              <td>2,000 / mo</td>
-              <td>Unlimited (fair use)</td>
-            </tr>
-            <tr>
-              <td><strong>Remove Branding</strong></td>
-              <td class="compare-col-highlight"><strong>Included</strong></td>
-              <td>Included</td>
-              <td>Locked to Plus (~$120/mo)</td>
-              <td>Locked to Pro (~$75/mo)</td>
-              <td>Included</td>
-            </tr>
-            <tr>
-              <td><strong>Custom Domain</strong></td>
-              <td class="compare-col-highlight"><strong>1 custom domain + SSL</strong></td>
-              <td>Enterprise only</td>
-              <td>Enterprise only</td>
-              <td>Locked to Business (~$137/mo)</td>
-              <td>Included</td>
-            </tr>
-            <tr>
-              <td><strong>Submission Data Storage</strong></td>
-              <td class="compare-col-highlight"><strong>Zero storage (pass-through)</strong></td>
-              <td>Stored on vendor servers</td>
-              <td>Stored on vendor servers</td>
-              <td>Stored on vendor servers</td>
-              <td>Stored on vendor servers</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="compare-note">Competitor AUD equivalents converted from published USD list prices (~1.54 AUD/USD). AskForms never stores respondent submission payloads on our servers.</p>
-    </section>
-
-    <!-- 3-Tier Hosted Subscription Pricing -->
-    <section id="pricing" class="sec">
-      <div class="sec-head-row">
-        <div class="sec-head">
-          <h2>Simple subscription pricing</h2>
-          <p>Start free with zero credit card required, or upgrade for white-label branding, custom domains, and unlimited scale.</p>
-        </div>
-        <div class="seg-switch" role="group" aria-label="Select billing cycle">
-          <button type="button" class="seg-switch-btn active" data-billing-interval="month">Monthly</button>
-          <button type="button" class="seg-switch-btn" data-billing-interval="year">Annual <span class="save-pill">Save up to 15%</span></button>
-        </div>
-      </div>
-
-      <div class="pricing-grid">
-        <!-- T0: Free -->
-        <article class="card price-card">
+    <section id="compare" class="sec-band is-white reveal">
+      <div class="af-container">
+        <div class="sec-head-row">
           <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <h3 style="margin:0;">Free</h3>
-              <span class="tag">Starter Sandbox</span>
-            </div>
-            <div class="price-num">$0 <span class="price-period">/ month</span></div>
-            <div class="price-sub">Free forever, no card required</div>
-            <p style="margin:0;color:var(--muted);font-size:13.5px;">Launch real pass-through forms in minutes on askforms.app.</p>
-            <ul class="price-list">
-              <li>Up to 3 active forms</li>
-              <li>250 monthly forwarded submissions</li>
-              <li>Classic + Card layouts &amp; all 21 field types</li>
-              <li>Conditional logic, webhooks, Google Sheets &amp; QR codes</li>
-              <li>Hosted on <code class="mono">askforms.app/f/...</code> with AskForms badge</li>
-            </ul>
+            <h2 class="sec-title">Compare by tier</h2>
+            <p class="sec-sub">Switch tiers to compare AskForms against Jotform, Typeform, Fillout, and Tally.</p>
           </div>
-          <form id="signup-free-form" class="tier-form">
-            <input name="orgName" type="text" placeholder="Organization name" required />
-            <input name="email" type="email" placeholder="Work email address" required />
-            <input name="password" type="password" minlength="8" placeholder="Create password (8+ chars)" required />
-            <button type="submit" class="btn btn-secondary" style="width:100%;">Start Free ($0)</button>
-            <div class="tier-err" id="free-signup-err"></div>
-          </form>
-        </article>
+          <div class="seg-switch" role="group" aria-label="Select comparison tier">
+            <button type="button" class="seg-switch-btn" data-compare-tier="free">Free</button>
+            <button type="button" class="seg-switch-btn active" data-compare-tier="starter">Starter</button>
+            <button type="button" class="seg-switch-btn" data-compare-tier="unlimited">Unlimited</button>
+          </div>
+        </div>
 
-        <!-- T1: Starter -->
-        <article class="card price-card" style="border-color:#0d9488;box-shadow:0 16px 34px -18px rgba(13,148,136,0.28);">
-          <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <h3 style="margin:0;">Starter</h3>
-              <span class="tag tag-teal">Most Popular</span>
-            </div>
-            <div class="price-num">
-              <span id="starter-price-num">$${starterMonthly}</span> AUD
-              <span class="price-period" id="starter-price-period">/ month</span>
-            </div>
-            <div class="price-sub" id="starter-price-sub">Or $${starterAnnual} AUD/year (save $${starterMonthly * 12 - starterAnnual})</div>
-            <p style="margin:0;color:var(--muted);font-size:13.5px;">White-label forms on your own domain for growing teams.</p>
-            <ul class="price-list">
-              <li>Unlimited active forms</li>
-              <li>2,500 monthly forwarded submissions (zero storage)</li>
-              <li><strong>Zero AskForms branding</strong> included</li>
-              <li><strong>1 custom domain</strong> (<code class="mono">forms.yourdomain.com</code>) + SSL</li>
-              <li>Email PDF summaries, file uploads, password gate &amp; Turnstile</li>
-            </ul>
-          </div>
-          <form id="checkout-starter-form" class="tier-form">
-            <input name="holder" type="text" placeholder="Organization name" required />
-            <input name="email" type="email" placeholder="Work email address" required />
-            <button id="starter-checkout-btn" type="submit" class="btn btn-primary" style="width:100%;">Start Starter ($${starterMonthly} AUD/mo)</button>
-            <div class="tier-err" id="starter-checkout-err"></div>
-          </form>
-        </article>
-
-        <!-- T2: Unlimited -->
-        <article class="card price-card">
-          <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <h3 style="margin:0;">Unlimited</h3>
-              <span class="tag">Agencies &amp; Scale</span>
-            </div>
-            <div class="price-num">
-              <span id="unlimited-price-num">$${unlimitedMonthly}</span> AUD
-              <span class="price-period" id="unlimited-price-period">/ month</span>
-            </div>
-            <div class="price-sub" id="unlimited-price-sub">Or $${unlimitedAnnual} AUD/year (save $${unlimitedMonthly * 12 - unlimitedAnnual})</div>
-            <p style="margin:0;color:var(--muted);font-size:13.5px;">Unmetered submission flow and multi-brand custom domains.</p>
-            <ul class="price-list">
-              <li>Unlimited active forms</li>
-              <li><strong>Unlimited submissions</strong> (50,000/mo fair-use policy)</li>
-              <li><strong>Zero AskForms branding</strong> included</li>
-              <li><strong>Up to 5 custom domains</strong> with automatic SSL</li>
-              <li>Priority HMAC webhook retries &amp; multi-destination routing</li>
-            </ul>
-          </div>
-          <form id="checkout-unlimited-form" class="tier-form">
-            <input name="holder" type="text" placeholder="Organization name" required />
-            <input name="email" type="email" placeholder="Work email address" required />
-            <button id="unlimited-checkout-btn" type="submit" class="btn btn-teal" style="width:100%;">Start Unlimited ($${unlimitedMonthly} AUD/mo)</button>
-            <div class="tier-err" id="unlimited-checkout-err"></div>
-          </form>
-        </article>
+        <div class="compare-wrap">
+          <table class="compare-table" id="competitor-compare-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th class="compare-col-highlight" id="cmp-head-askforms">AskForms Starter</th>
+                <th id="cmp-head-jotform">Jotform Bronze</th>
+                <th id="cmp-head-typeform">Typeform Basic</th>
+                <th id="cmp-head-fillout">Fillout Starter</th>
+                <th id="cmp-head-tally">Tally Pro</th>
+              </tr>
+            </thead>
+            <tbody id="competitor-compare-body">
+              <tr>
+                <td><strong>Monthly (AUD)</strong></td>
+                <td class="compare-col-highlight"><strong>$${starterMonthly} / mo</strong></td>
+                <td>~$60 / mo</td>
+                <td>~$60 / mo</td>
+                <td>~$29 / mo</td>
+                <td>~$44 / mo</td>
+              </tr>
+              <tr>
+                <td><strong>Yearly (AUD)</strong></td>
+                <td class="compare-col-highlight"><strong>$${starterAnnual} / yr</strong></td>
+                <td>~$628 / yr</td>
+                <td>~$517 / yr</td>
+                <td>~$277 / yr</td>
+                <td>~$446 / yr</td>
+              </tr>
+              <tr>
+                <td><strong>Active forms</strong></td>
+                <td class="compare-col-highlight"><strong>Unlimited</strong></td>
+                <td>25</td>
+                <td>Unlimited</td>
+                <td>Unlimited</td>
+                <td>Unlimited</td>
+              </tr>
+              <tr>
+                <td><strong>Submissions / mo</strong></td>
+                <td class="compare-col-highlight"><strong>2,500</strong></td>
+                <td>1,000</td>
+                <td>100</td>
+                <td>2,000</td>
+                <td>Unlimited</td>
+              </tr>
+              <tr>
+                <td><strong>Zero branding</strong></td>
+                <td class="compare-col-highlight"><strong>Included</strong></td>
+                <td>Included</td>
+                <td>Plus (~$120/mo)</td>
+                <td>Pro (~$75/mo)</td>
+                <td>Included</td>
+              </tr>
+              <tr>
+                <td><strong>Custom domain</strong></td>
+                <td class="compare-col-highlight"><strong>1 domain</strong></td>
+                <td>Enterprise only</td>
+                <td>Enterprise only</td>
+                <td>Business (~$137/mo)</td>
+                <td>Included</td>
+              </tr>
+              <tr>
+                <td><strong>Response storage</strong></td>
+                <td class="compare-col-highlight"><strong>Zero storage</strong></td>
+                <td>Vendor servers</td>
+                <td>Vendor servers</td>
+                <td>Vendor servers</td>
+                <td>Vendor servers</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="compare-note">Competitor AUD figures converted from published USD list prices (~1.54 AUD/USD).</p>
       </div>
     </section>
 
-    <!-- Live Interactive Template Showcase -->
-    <section class="sec">
-      <div class="sec-head">
-        <h2>Interactive starter templates</h2>
-        <p>Click any template to test Classic multi-step layout, validation masks, and slide-over embedding.</p>
+    <!-- 3-Tier Pricing -->
+    <section id="pricing" class="sec-band reveal">
+      <div class="af-container">
+        <div class="sec-head-row">
+          <div>
+            <h2 class="sec-title">Pricing</h2>
+            <p class="sec-sub">Start with a free magic-link workspace, or upgrade when you need your own domain.</p>
+          </div>
+          <div class="seg-switch" role="group" aria-label="Select billing cycle">
+            <button type="button" class="seg-switch-btn active" data-billing-interval="month">Monthly</button>
+            <button type="button" class="seg-switch-btn" data-billing-interval="year">Yearly</button>
+          </div>
+        </div>
+
+        <div class="pricing-grid">
+          <!-- T0: Free (Magic Link Only) -->
+          <article class="price-card">
+            <div>
+              <div class="price-head">
+                <h3 class="price-name">Free</h3>
+              </div>
+              <div class="price-num">$0 <span class="price-period">/ month</span></div>
+              <p class="price-tagline">Try AskForms on live forms with no credit card.</p>
+              <ul class="price-list">
+                <li>Up to 3 active forms</li>
+                <li>250 submissions / mo</li>
+                <li>All 21 fields, logic, webhooks &amp; Sheets</li>
+                <li>Hosted on askforms.app with badge</li>
+              </ul>
+            </div>
+            <form id="signup-free-form" class="tier-form">
+              <label for="free-email" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Work email</label>
+              <input id="free-email" name="email" type="email" placeholder="Work email address" required autocomplete="email" />
+              <button type="submit" class="af-btn af-btn-outline" style="width:100%;">Send magic link</button>
+              <div class="tier-hint">1 free account per domain. Set a password anytime inside the app.</div>
+              <div class="tier-ok" id="free-signup-ok"></div>
+              <div class="tier-err" id="free-signup-err"></div>
+            </form>
+          </article>
+
+          <!-- T1: Starter -->
+          <article class="price-card is-featured">
+            <div>
+              <div class="price-head">
+                <h3 class="price-name">Starter</h3>
+                <span class="price-badge">Popular</span>
+              </div>
+              <div class="price-num">
+                <span id="starter-price-num">$${starterMonthly}</span> AUD
+                <span class="price-period" id="starter-price-period">/ month</span>
+              </div>
+              <p class="price-tagline">White-label forms on your own domain.</p>
+              <ul class="price-list">
+                <li>Unlimited active forms</li>
+                <li>2,500 submissions / mo</li>
+                <li>Zero branding + 1 custom domain</li>
+                <li>PDF emails, uploads, password gate &amp; Turnstile</li>
+              </ul>
+            </div>
+            <form id="checkout-starter-form" class="tier-form">
+              <input name="holder" type="text" placeholder="Organization name" required />
+              <input name="email" type="email" placeholder="Work email address" required autocomplete="email" />
+              <button id="starter-checkout-btn" type="submit" class="af-btn af-btn-primary" style="width:100%;">Start Starter</button>
+              <div class="tier-err" id="starter-checkout-err"></div>
+            </form>
+          </article>
+
+          <!-- T2: Unlimited -->
+          <article class="price-card">
+            <div>
+              <div class="price-head">
+                <h3 class="price-name">Unlimited</h3>
+              </div>
+              <div class="price-num">
+                <span id="unlimited-price-num">$${unlimitedMonthly}</span> AUD
+                <span class="price-period" id="unlimited-price-period">/ month</span>
+              </div>
+              <p class="price-tagline">High-volume routing across multiple domains.</p>
+              <ul class="price-list">
+                <li>Unlimited active forms</li>
+                <li>Unlimited submissions (50k fair use)</li>
+                <li>Zero branding + 5 custom domains</li>
+                <li>Priority HMAC webhook retries</li>
+              </ul>
+            </div>
+            <form id="checkout-unlimited-form" class="tier-form">
+              <input name="holder" type="text" placeholder="Organization name" required />
+              <input name="email" type="email" placeholder="Work email address" required autocomplete="email" />
+              <button id="unlimited-checkout-btn" type="submit" class="af-btn af-btn-teal" style="width:100%;">Start Unlimited</button>
+              <div class="tier-err" id="unlimited-checkout-err"></div>
+            </form>
+          </article>
+        </div>
       </div>
-      <div class="tpl-grid">${templateCardsHtml}</div>
     </section>
-    </div>
+
+    <!-- Starter Templates -->
+    <section id="templates" class="sec-band is-white reveal" style="border-bottom:0;">
+      <div class="af-container">
+        <div class="sec-head-row">
+          <div>
+            <h2 class="sec-title">Starter templates</h2>
+            <p class="sec-sub">Open any template to test multi-step layout, masks, and slide-over embedding.</p>
+          </div>
+        </div>
+        <div class="tpl-grid">${templateCardsHtml}</div>
+      </div>
+    </section>
   </main>
 
   ${renderSharedSiteFooter()}
@@ -596,6 +891,20 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   <script src="/widget.js" data-form="${escapeHtml(defaultFormId)}" data-mode="drawer" data-launcher="false" async></script>
   <script>
     (function () {
+      // Single-fire scroll reveal (respects prefers-reduced-motion)
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+        document.documentElement.classList.add('js-ready');
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.08 });
+        document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+      }
+
       var frame = document.getElementById('hero-preview-frame');
       document.querySelectorAll('[data-hero-form]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -616,42 +925,42 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // Interactive Competitor Comparison Matrix by Tier
+      // Interactive Competitor Matrix by Tier
       var COMPARE_DATA = {
         free: {
           headers: ['AskForms Free', 'Jotform Starter', 'Typeform Free', 'Fillout Free', 'Tally Free'],
           rows: [
-            ['Monthly Price (AUD)', '$0', '$0', '$0', '$0', '$0'],
-            ['Annual Price (AUD)', '$0', '$0', '$0', '$0', '$0'],
-            ['Active Forms', '3 forms', '5 forms', 'Unlimited (10 Q max)', 'Unlimited', 'Unlimited'],
-            ['Monthly Submissions', '250 / mo', '100 / mo', '10 / mo', '1,000 / mo', 'Unlimited (fair use)'],
-            ['Remove Branding', 'Upgrade to Starter ($${starterMonthly}/mo)', 'Upgrade to Bronze (~$60/mo)', 'Upgrade to Plus (~$120/mo)', 'Upgrade to Pro (~$75/mo)', 'Upgrade to Pro (~$44/mo)'],
-            ['Custom Domain', 'Upgrade to Starter ($${starterMonthly}/mo)', 'Enterprise only', 'Enterprise only', 'Business (~$137/mo)', 'Upgrade to Pro (~$44/mo)'],
-            ['Submission Data Storage', 'Zero storage (pass-through)', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers']
+            ['Monthly (AUD)', '$0', '$0', '$0', '$0', '$0'],
+            ['Yearly (AUD)', '$0', '$0', '$0', '$0', '$0'],
+            ['Active forms', '3', '5', 'Unlimited (10 Q max)', 'Unlimited', 'Unlimited'],
+            ['Submissions / mo', '250', '100', '10', '1,000', 'Unlimited'],
+            ['Zero branding', 'Starter ($${starterMonthly}/mo)', 'Bronze (~$60/mo)', 'Plus (~$120/mo)', 'Pro (~$75/mo)', 'Pro (~$44/mo)'],
+            ['Custom domain', 'Starter ($${starterMonthly}/mo)', 'Enterprise only', 'Enterprise only', 'Business (~$137/mo)', 'Pro (~$44/mo)'],
+            ['Response storage', 'Zero storage', 'Vendor servers', 'Vendor servers', 'Vendor servers', 'Vendor servers']
           ]
         },
         starter: {
           headers: ['AskForms Starter', 'Jotform Bronze', 'Typeform Basic', 'Fillout Starter', 'Tally Pro'],
           rows: [
-            ['Monthly Price (AUD)', '$${starterMonthly} AUD/mo', '~$60 AUD/mo ($39 USD)', '~$60 AUD/mo ($39 USD)', '~$29 AUD/mo ($19 USD)', '~$44 AUD/mo ($29 USD)'],
-            ['Annual Price (AUD)', '$${starterAnnual} AUD/yr (save 13%)', '~$628 AUD/yr ($408 USD)', '~$517 AUD/yr ($336 USD)', '~$277 AUD/yr ($180 USD)', '~$446 AUD/yr ($290 USD)'],
-            ['Active Forms', 'Unlimited', '25 forms', 'Unlimited', 'Unlimited', 'Unlimited'],
-            ['Monthly Submissions', '2,500 / mo', '1,000 / mo', '100 / mo', '2,000 / mo', 'Unlimited (fair use)'],
-            ['Remove Branding', 'Included', 'Included', 'Locked to Plus (~$120/mo)', 'Locked to Pro (~$75/mo)', 'Included'],
-            ['Custom Domain', '1 custom domain + SSL', 'Enterprise only', 'Enterprise only', 'Locked to Business (~$137/mo)', 'Included'],
-            ['Submission Data Storage', 'Zero storage (pass-through)', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers']
+            ['Monthly (AUD)', '$${starterMonthly} / mo', '~$60 / mo', '~$60 / mo', '~$29 / mo', '~$44 / mo'],
+            ['Yearly (AUD)', '$${starterAnnual} / yr', '~$628 / yr', '~$517 / yr', '~$277 / yr', '~$446 / yr'],
+            ['Active forms', 'Unlimited', '25', 'Unlimited', 'Unlimited', 'Unlimited'],
+            ['Submissions / mo', '2,500', '1,000', '100', '2,000', 'Unlimited'],
+            ['Zero branding', 'Included', 'Included', 'Plus (~$120/mo)', 'Pro (~$75/mo)', 'Included'],
+            ['Custom domain', '1 domain', 'Enterprise only', 'Enterprise only', 'Business (~$137/mo)', 'Included'],
+            ['Response storage', 'Zero storage', 'Vendor servers', 'Vendor servers', 'Vendor servers', 'Vendor servers']
           ]
         },
         unlimited: {
           headers: ['AskForms Unlimited', 'Jotform Silver', 'Typeform Plus', 'Fillout Business', 'Tally Pro'],
           rows: [
-            ['Monthly Price (AUD)', '$${unlimitedMonthly} AUD/mo', '~$75 AUD/mo ($49 USD)', '~$120 AUD/mo ($79 USD)', '~$137 AUD/mo ($89 USD)', '~$44 AUD/mo ($29 USD)'],
-            ['Annual Price (AUD)', '$${unlimitedAnnual} AUD/yr (save 15%)', '~$720 AUD/yr ($468 USD)', '~$1,035 AUD/yr ($672 USD)', '~$1,386 AUD/yr ($900 USD)', '~$446 AUD/yr ($290 USD)'],
-            ['Active Forms', 'Unlimited', '50 forms', 'Unlimited', 'Unlimited', 'Unlimited'],
-            ['Monthly Submissions', 'Unlimited (50k/mo fair use)', '2,500 / mo', '1,000 / mo', 'Unlimited', 'Unlimited (fair use)'],
-            ['Remove Branding', 'Included', 'Included', 'Included', 'Included', 'Included'],
-            ['Custom Domain', 'Up to 5 custom domains + SSL', 'Enterprise only', 'Enterprise only', 'Included', 'Included'],
-            ['Submission Data Storage', 'Zero storage (pass-through)', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers']
+            ['Monthly (AUD)', '$${unlimitedMonthly} / mo', '~$75 / mo', '~$120 / mo', '~$137 / mo', '~$44 / mo'],
+            ['Yearly (AUD)', '$${unlimitedAnnual} / yr', '~$720 / yr', '~$1,035 / yr', '~$1,386 / yr', '~$446 / yr'],
+            ['Active forms', 'Unlimited', '50', 'Unlimited', 'Unlimited', 'Unlimited'],
+            ['Submissions / mo', 'Unlimited (50k fair use)', '2,500', '1,000', 'Unlimited', 'Unlimited'],
+            ['Zero branding', 'Included', 'Included', 'Included', 'Included', 'Included'],
+            ['Custom domain', '5 domains', 'Enterprise only', 'Enterprise only', 'Included', 'Included'],
+            ['Response storage', 'Zero storage', 'Vendor servers', 'Vendor servers', 'Vendor servers', 'Vendor servers']
           ]
         }
       };
@@ -689,7 +998,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // Billing Interval Toggle (Monthly vs Annual)
+      // Clean Monthly / Yearly Toggle (no % badges or monthly-equivalent math)
       var billingInterval = 'month';
       var starterMonthly = ${starterMonthly};
       var starterAnnual = ${starterAnnual};
@@ -700,26 +1009,13 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         var isYear = billingInterval === 'year';
         var sNum = document.getElementById('starter-price-num');
         var sPer = document.getElementById('starter-price-period');
-        var sSub = document.getElementById('starter-price-sub');
-        var sBtn = document.getElementById('starter-checkout-btn');
         var uNum = document.getElementById('unlimited-price-num');
         var uPer = document.getElementById('unlimited-price-period');
-        var uSub = document.getElementById('unlimited-price-sub');
-        var uBtn = document.getElementById('unlimited-checkout-btn');
 
         if (sNum) sNum.textContent = '$' + (isYear ? starterAnnual : starterMonthly);
         if (sPer) sPer.textContent = isYear ? '/ year' : '/ month';
-        if (sSub) sSub.textContent = isYear
-          ? 'Save $' + (starterMonthly * 12 - starterAnnual) + ' AUD/yr (~$' + (starterAnnual / 12).toFixed(2) + '/mo)'
-          : 'Or $' + starterAnnual + ' AUD/year (save $' + (starterMonthly * 12 - starterAnnual) + ')';
-        if (sBtn) sBtn.textContent = 'Start Starter ($' + (isYear ? starterAnnual + ' AUD/yr' : starterMonthly + ' AUD/mo') + ')';
-
         if (uNum) uNum.textContent = '$' + (isYear ? unlimitedAnnual : unlimitedMonthly);
         if (uPer) uPer.textContent = isYear ? '/ year' : '/ month';
-        if (uSub) uSub.textContent = isYear
-          ? 'Save $' + (unlimitedMonthly * 12 - unlimitedAnnual) + ' AUD/yr (~$' + (unlimitedAnnual / 12).toFixed(2) + '/mo)'
-          : 'Or $' + unlimitedAnnual + ' AUD/year (save $' + (unlimitedMonthly * 12 - unlimitedAnnual) + ')';
-        if (uBtn) uBtn.textContent = 'Start Unlimited ($' + (isYear ? unlimitedAnnual + ' AUD/yr' : unlimitedMonthly + ' AUD/mo') + ')';
       }
 
       document.querySelectorAll('[data-billing-interval]').forEach(function (btn) {
@@ -730,38 +1026,39 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // Free Tier Instant Signup
+      // Free Tier Magic Link Login (1 free account per domain)
       var freeForm = document.getElementById('signup-free-form');
       if (freeForm) {
         freeForm.addEventListener('submit', async function (e) {
           e.preventDefault();
           var errEl = document.getElementById('free-signup-err');
+          var okEl = document.getElementById('free-signup-ok');
           var btn = freeForm.querySelector('button[type="submit"]');
           if (errEl) errEl.style.display = 'none';
+          if (okEl) okEl.style.display = 'none';
           btn.disabled = true;
-          btn.textContent = 'Creating workspace...';
+          btn.textContent = 'Sending link...';
           try {
             var fd = new FormData(freeForm);
-            var res = await fetch('/api/hosted/signup', {
+            var res = await fetch('/api/hosted/magic-link', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                plan: 'free',
-                orgName: fd.get('orgName') || '',
-                email: fd.get('email') || '',
-                password: fd.get('password') || ''
-              })
+              body: JSON.stringify({ email: fd.get('email') || '' })
             });
             var data = await res.json().catch(function () { return {}; });
-            if (!res.ok || !data.ok) throw new Error(data.error || 'Could not create free workspace.');
-            window.location.href = '/app';
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Could not send sign-in link.');
+            if (okEl) {
+              okEl.textContent = data.message || 'Check your inbox for your sign-in link.';
+              okEl.style.display = 'block';
+            }
+            btn.textContent = 'Link sent';
           } catch (err) {
             if (errEl) {
               errEl.textContent = err.message;
               errEl.style.display = 'block';
             }
             btn.disabled = false;
-            btn.textContent = 'Start Free ($0)';
+            btn.textContent = 'Send magic link';
           }
         });
       }
