@@ -2111,29 +2111,32 @@ code, pre, .mono { font-family: var(--font-mono); }
   .header-brand-btn .brand-name { display: none; }
 }
 
-/* Sidebar Plan Upgrade CTA (Expanded + Collapsed Icon Rail) */
-.sidebar-upgrade-wrap {
-  padding: 10px 12px 6px;
-}
-.sidebar-upgrade-card {
-  background: #f4f8f9;
-  border: 1px solid #cfe0e5;
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
+/* Sidebar Plan Upgrade CTA pinned inside .sidebar-footer */
+.sidebar-footer.has-upgrade {
   flex-direction: column;
-  gap: 6px;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  background: #f8fbfc;
 }
-.sidebar-upgrade-plan {
+.sidebar-footer-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.sidebar-footer-plan-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--brand-petrol);
-  letter-spacing: -0.01em;
 }
-.sidebar-upgrade-meta {
-  font-size: 11.5px;
+.sidebar-footer-meta {
+  font-size: 11px;
   color: var(--ink-muted);
-  margin-bottom: 4px;
 }
 .sidebar-upgrade-btn {
   width: 100%;
@@ -2155,14 +2158,19 @@ code, pre, .mono { font-family: var(--font-mono); }
 .sidebar-upgrade-rail-btn:hover {
   background: #0d9488;
 }
-.app-shell.sidebar-collapsed .sidebar-upgrade-wrap {
-  padding: 8px 6px;
+@media (min-width: 1025px) {
+  .app-shell.sidebar-collapsed .sidebar-footer.has-upgrade {
+    padding: 10px 6px;
+    align-items: center;
+  }
+  .app-shell.sidebar-collapsed .sidebar-footer.has-upgrade .sidebar-footer-plan-row,
+  .app-shell.sidebar-collapsed .sidebar-footer.has-upgrade .sidebar-upgrade-btn {
+    display: none;
+  }
+  .app-shell.sidebar-collapsed .sidebar-footer.has-upgrade .sidebar-upgrade-rail-btn {
+    display: flex;
+  }
 }
-.app-shell.sidebar-collapsed .sidebar-upgrade-card {
-  display: none;
-}
-.app-shell.sidebar-collapsed .sidebar-upgrade-rail-btn {
-  display: flex;
-}
+
 
 

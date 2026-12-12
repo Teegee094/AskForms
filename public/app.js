@@ -24,6 +24,8 @@ const els = {
   content: document.getElementById('content'),
   drawerBackdrop: document.getElementById('drawer-backdrop'),
   drawer: document.getElementById('drawer'),
+  modalBackdrop: document.getElementById('modal-backdrop'),
+  modal: document.getElementById('modal'),
   toastContainer: document.getElementById('toast-container'),
 };
 
@@ -492,30 +494,31 @@ function renderSidebar() {
     ? `${pt.planLabel} Plan`
     : 'Self-Hosted Edge';
 
-  let upgradeCardHtml = '';
-  if (pt.isHosted && !pt.isUnlimited) {
-    const nextPlan = pt.isFree ? 'starter' : 'unlimited';
-    const nextLabel = pt.isFree ? 'Upgrade to Starter' : 'Upgrade to Unlimited';
-    const summaryText = pt.isFree
-      ? `${pt.activeFormsCount}/${pt.maxForms} forms &middot; ${pt.used}/${pt.limit} mo`
-      : `${pt.used.toLocaleString()}/${pt.limit.toLocaleString()} mo &middot; ${pt.domainsCount}/${pt.maxDomains} domain`;
-    upgradeCardHtml = `
-      <div class="sidebar-upgrade-wrap">
-        <div class="sidebar-upgrade-card">
-          <div class="sidebar-upgrade-plan">${escapeHtml(pt.planLabel)} Plan</div>
-          <div class="sidebar-upgrade-meta tabular-nums">${summaryText}</div>
-          <button type="button" class="btn btn-primary btn-sm sidebar-upgrade-btn" data-open-upgrade="${nextPlan}">
-            ${nextLabel}
-          </button>
-        </div>
-        <button type="button" class="sidebar-upgrade-rail-btn" data-open-upgrade="${nextPlan}" title="${nextLabel}" aria-label="${nextLabel}">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
-        </button>
-      </div>
-    `;
-  }
+  const showUpgrade = pt.isHosted && !pt.isUnlimited;
+  const nextPlan = pt.isFree ? 'starter' : 'unlimited';
+  const nextLabel = pt.isFree ? 'Upgrade to Starter' : 'Upgrade to Unlimited';
+  const summaryText = pt.isFree
+    ? `${pt.activeFormsCount}/${pt.maxForms} forms &middot; ${pt.used}/${pt.limit} mo`
+    : pt.isStarter
+    ? `${pt.used.toLocaleString()}/${pt.limit.toLocaleString()} mo`
+    : '';
 
-  const footerHtml = `${upgradeCardHtml}<div class="sidebar-footer" title="${modeLabel}"><span class="form-dot"></span><span>${modeLabel}</span></div>`;
+  const footerHtml = `
+    <div class="sidebar-footer ${showUpgrade ? 'has-upgrade' : ''}" title="${modeLabel}">
+      <div class="sidebar-footer-plan-row">
+        <span class="sidebar-footer-plan-left"><span class="form-dot"></span><span class="sidebar-footer-label">${escapeHtml(modeLabel)}</span></span>
+        ${summaryText ? `<span class="sidebar-footer-meta tabular-nums">${summaryText}</span>` : ''}
+      </div>
+      ${
+        showUpgrade
+          ? `<button type="button" class="btn btn-primary btn-sm sidebar-upgrade-btn" data-open-upgrade="${nextPlan}">${nextLabel}</button>
+             <button type="button" class="sidebar-upgrade-rail-btn" data-open-upgrade="${nextPlan}" title="${nextLabel}" aria-label="${nextLabel}">
+               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+             </button>`
+          : ''
+      }
+    </div>
+  `;
   const railToggleBtnHtml = `
     <button type="button" id="sidebar-rail-collapse-btn" class="sidebar-rail-toggle-btn" data-action="toggle-sidebar" aria-expanded="${String(!state.sidebarCollapsed)}" aria-label="${state.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}" title="${state.sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}">
       ${icons.panelLeft}
