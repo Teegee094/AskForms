@@ -571,21 +571,21 @@ export function renderPublicFormPage({
        </div>`
     : '';
 
-  const brandBannerInner = theme.logoUrl
-    ? `<img src="${escapeHtml(theme.logoUrl)}" alt="${escapeHtml(theme.brandName)}" style="max-height:28px;max-width:170px;object-fit:contain;display:block;" />`
-    : `<span class="af-brand-bar-name">${escapeHtml(theme.brandName)}</span>`;
-
-  const brandBannerHtml =
-    theme.logoUrl || showHeader
-      ? `<div class="af-brand-banner">${brandBannerInner}</div>`
-      : '';
-
-  const formHeaderHtml = showHeader
-    ? `<div class="af-form-head">
-         <h1 class="af-form-title">${escapeHtml(form.name)}</h1>
-         ${config.description ? `<p class="af-form-desc">${escapeHtml(config.description)}</p>` : ''}
+  const brandBannerHtml = !embedded
+    ? `<div class="af-brand-banner">
+         <div class="af-brand-banner-left">
+           ${theme.logoUrl ? `<img src="${escapeHtml(theme.logoUrl)}" alt="${escapeHtml(theme.brandName)}" style="max-height:28px;max-width:140px;object-fit:contain;display:block;border-radius:4px;" />` : ''}
+           <span class="af-brand-bar-name">${escapeHtml(form.name)}</span>
+         </div>
        </div>`
     : '';
+
+  const formHeaderHtml =
+    !embedded && config.description
+      ? `<div class="af-form-head">
+           <p class="af-form-desc" style="margin-top:0;">${escapeHtml(config.description)}</p>
+         </div>`
+      : '';
 
   const titleScaleCss =
     theme.typeScale === 'compact'
@@ -625,7 +625,7 @@ export function renderPublicFormPage({
       padding: 0;
       height: ${embedded ? '100%' : 'auto'};
       overflow: ${embedded ? 'hidden' : 'visible'};
-      background: ${embedded ? 'transparent' : theme.bg};
+      background: ${embedded ? theme.surface : theme.bg};
       color: ${theme.ink};
       font-family: ${theme.bodyFont};
       -webkit-font-smoothing: antialiased;
@@ -639,7 +639,7 @@ export function renderPublicFormPage({
     .af-scroll-area {
       flex: 1 1 auto;
       min-height: 0;
-      ${embedded ? `overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px ${!removeBranding ? '56px' : '16px'};` : `padding: 36px 18px ${!removeBranding ? '72px' : '32px'};`}
+      ${embedded ? `overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 0 ${!removeBranding ? '46px' : '0'};` : `padding: 36px 18px ${!removeBranding ? '72px' : '32px'};`}
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -649,15 +649,15 @@ export function renderPublicFormPage({
       flex: 0 0 auto;
       max-width: ${embedded ? '100%' : theme.maxWidth};
       background: ${theme.surface};
-      border: 1px solid ${theme.border};
-      border-radius: ${theme.cardRadius};
+      border: ${embedded ? '0' : `1px solid ${theme.border}`};
+      border-radius: ${embedded ? '0' : theme.cardRadius};
       overflow: hidden;
       padding: 0;
       margin: 0;
       box-shadow: ${embedded ? 'none' : '0 10px 30px -10px rgba(20, 56, 62, 0.08)'};
     }
     .af-brand-banner {
-      padding: ${embedded ? '14px 20px' : '16px 36px'};
+      padding: 18px 36px;
       background: ${theme.headerBg};
       color: ${theme.headerText};
       display: flex;
@@ -665,17 +665,24 @@ export function renderPublicFormPage({
       justify-content: space-between;
       gap: 12px;
     }
+    .af-brand-banner-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
     .af-brand-bar-name {
       font-family: ${theme.headingFont};
-      font-size: 15px;
+      font-size: ${titleScaleCss};
       font-weight: ${theme.headingWeight};
       letter-spacing: ${theme.tracking};
+      line-height: 1.2;
       color: ${theme.headerText};
     }
     .af-card-body {
-      padding: ${embedded ? '20px' : '30px 36px 34px'};
+      padding: ${embedded ? '20px 22px 24px' : '28px 36px 34px'};
     }
-    .af-form-head { margin-bottom: 22px; }
+    .af-form-head { margin-bottom: 18px; }
     .af-form-title {
       margin: 0;
       font-family: ${theme.headingFont};

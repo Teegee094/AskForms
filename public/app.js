@@ -1556,7 +1556,16 @@ function renderWorkspaceView(shouldAnimate) {
         </section>
 
         <section class="card card-padded">
-          <h2 class="section-title">Colours &amp; Canvas</h2>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <h2 class="section-title" style="margin:0;">Colours &amp; Canvas</h2>
+            <span style="font-size:12px;color:var(--ink-muted);">
+              ${
+                (Array.isArray(ws.brand_palette) && ws.brand_palette.length > 0) || (state.brandAnalysisResult?.palette?.length > 0)
+                  ? 'Presets from your scanned website'
+                  : 'AskForms brand presets'
+              }
+            </span>
+          </div>
           ${(() => {
             const cHeader = ws.header_color || activeAccent;
             const cHeaderText = ws.header_text_color || '#ffffff';
@@ -1565,9 +1574,32 @@ function renderWorkspaceView(shouldAnimate) {
             const cField = ws.field_color || '#ffffff';
             const cSurface = ws.surface_color || '#ffffff';
             const cBg = activeBg;
+
+            const askformsDefaultPalette = ['#14383e', '#0d262b', '#4fd1c5', '#2c7a7b', '#f7f9fa', '#eef4f6', '#ffffff'];
+            const rawSitePalette =
+              (state.brandAnalysisResult?.palette?.length ? state.brandAnalysisResult.palette : null) ||
+              (Array.isArray(ws.brand_palette) && ws.brand_palette.length ? ws.brand_palette : null);
+            const presetSwatches = rawSitePalette
+              ? Array.from(
+                  new Set([
+                    ...rawSitePalette.map((h) => String(h).toLowerCase()),
+                    String(state.brandAnalysisResult?.bg_color || ws.bg_color || '#eef4f6').toLowerCase(),
+                    '#ffffff',
+                    '#14383e',
+                  ])
+                ).slice(0, 8)
+              : askformsDefaultPalette;
+
             const colorRow = (id, name, label, val) => `
               <div class="field-group" style="margin-bottom:0;">
                 <label class="field-label" for="${id}">${label}</label>
+                <div class="swatch-row" style="margin-bottom:7px;flex-wrap:wrap;">
+                  ${presetSwatches
+                    .map(
+                      (hex) => `<button type="button" class="swatch-btn ${String(val).toLowerCase() === hex ? 'active' : ''}" data-preset-color-target="${id}" data-preset-color-hex="${escapeHtml(hex)}" style="background:${escapeHtml(hex)};border:1px solid rgba(20,56,62,0.2);" title="${escapeHtml(hex)}"></button>`
+                    )
+                    .join('')}
+                </div>
                 <div style="display:flex;align-items:center;gap:8px;">
                   <input type="color" class="color-picker-native" data-color-pair="${id}" id="${id}-picker" value="${escapeHtml(val)}" aria-label="${label}" />
                   <input class="input mono" data-color-hex="${id}" id="${id}" name="${name}" value="${escapeHtml(val)}" style="flex:1;min-width:96px;" pattern="^#[0-9a-fA-F]{6}$" />
@@ -1575,7 +1607,7 @@ function renderWorkspaceView(shouldAnimate) {
               </div>
             `;
             return `
-              <div class="form-grid-2" style="gap:14px;">
+              <div class="form-grid-2" style="gap:16px 18px;">
                 ${colorRow('ws-header-color', 'header_color', 'Header Colour', cHeader)}
                 ${colorRow('ws-header-text', 'header_text_color', 'Header Font Colour', cHeaderText)}
                 ${colorRow('ws-accent', 'accent_color', 'Button Colour', cBtn)}
@@ -3072,6 +3104,7 @@ document.addEventListener('click', async (e) => {
       field_color: b.field_color || '#ffffff',
       surface_color: b.surface_color || '#ffffff',
       bg_color: b.bg_color || '#eef4f6',
+      brand_palette: Array.isArray(b.palette) ? b.palette : [],
       font_preset: b.font_preset || 'minimal',
       radius_preset: b.radius_preset || 'soft',
       button_shape: b.button_shape || 'pill',
@@ -3087,6 +3120,21 @@ document.addEventListener('click', async (e) => {
       render();
       showToast(err.message || 'Applied to preview');
     }
+    return;
+  }
+
+  const presetSwatchBtn = e.target.closest('[data-preset-color-target]');
+  if (presetSwatchBtn) {
+    const targetId = presetSwatchBtn.getAttribute('data-preset-color-target');
+    const hex = presetSwatchBtn.getAttribute('data-preset-color-hex');
+    const hexEl = document.getElementById(targetId);
+    const pickerEl = document.getElementById(`${targetId}-picker`);
+    if (hexEl) hexEl.value = hex;
+    if (pickerEl) pickerEl.value = hex;
+    document
+      .querySelectorAll(`[data-preset-color-target="${targetId}"]`)
+      .forEach((btn) => btn.classList.toggle('active', btn === presetSwatchBtn));
+    syncBrandPreviewFromDom();
     return;
   }
 

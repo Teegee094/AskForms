@@ -91,6 +91,14 @@
     return accentOverride || (hubData && hubData.workspace && hubData.workspace.accent_color) || '#14383e';
   }
 
+  function getHeaderBg() {
+    return (hubData && hubData.workspace && hubData.workspace.header_color) || accentOverride || (hubData && hubData.workspace && hubData.workspace.accent_color) || '#14383e';
+  }
+
+  function getHeaderText() {
+    return (hubData && hubData.workspace && hubData.workspace.header_text_color) || '#ffffff';
+  }
+
   function renderInnerHtml(container, isOverlay) {
     if (!hubData) {
       container.innerHTML = '<div class="afh-body" style="text-align:center;padding:32px;font-size:13px;color:#5c7478;">Loading forms...</div>';
@@ -99,18 +107,20 @@
     var ws = hubData.workspace || {};
     var forms = Array.isArray(hubData.forms) ? hubData.forms : [];
     var accent = getAccent();
+    var headerBg = getHeaderBg();
+    var headerText = getHeaderText();
     var selectedForm = activeSlug ? forms.find(function (f) { return f.slug === activeSlug || f.id === activeSlug; }) : (forms.length === 1 ? forms[0] : null);
 
+    var logoTag = ws.logo_url ? '<img class="afh-logo" src="' + esc(ws.logo_url) + '" alt="" />' : '';
     var headerLeft = '';
-    if (selectedForm && forms.length > 1) {
-      headerLeft = '<button type="button" class="afh-back" data-afh-back="1">&larr; All Forms</button><span class="afh-title">' + esc(selectedForm.name) + '</span>';
+    if (selectedForm) {
+      var backHtml = forms.length > 1 ? '<button type="button" class="afh-back" data-afh-back="1" style="color:' + esc(headerText) + ';">&larr;</button>' : '';
+      headerLeft = backHtml + logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(selectedForm.name) + '</span>';
     } else {
-      headerLeft =
-        (ws.logo_url ? '<img class="afh-logo" src="' + esc(ws.logo_url) + '" alt="" />' : '') +
-        '<span class="afh-title">' + esc(ws.brand_name || launcherLabel) + '</span>';
+      headerLeft = logoTag + '<span class="afh-title" style="color:' + esc(headerText) + ';">' + esc(launcherLabel || ws.brand_name || 'Forms') + '</span>';
     }
 
-    var closeBtn = isOverlay ? '<button type="button" class="afh-close" data-afh-close="1" aria-label="Close">&times;</button>' : '';
+    var closeBtn = isOverlay ? '<button type="button" class="afh-close" data-afh-close="1" aria-label="Close" style="color:' + esc(headerText) + ';">&times;</button>' : '';
 
     var bodyHtml = '';
     if (forms.length === 0) {
@@ -136,16 +146,19 @@
         '</div></div>';
     }
 
-    var footerHtml = ws.remove_branding
-      ? ''
-      : '<div class="afh-foot">Powered by <a href="https://askforms.app" target="_blank" rel="noopener noreferrer">AskForms</a></div>';
+    // Only render outer footer on the directory list; when a form iframe is active, the iframe renders the single anchored footer.
+    var footerHtml =
+      ws.remove_branding || selectedForm
+        ? ''
+        : '<div class="afh-foot">Powered by <a href="https://askforms.app" target="_blank" rel="noopener noreferrer">AskForms</a></div>';
 
+    var scrollStyle = selectedForm ? 'overflow:hidden;' : '';
     container.innerHTML =
-      '<div class="afh-head" style="background:' + esc(accent) + ';">' +
+      '<div class="afh-head" style="background:' + esc(headerBg) + ';color:' + esc(headerText) + ';">' +
       '<div class="afh-head-left">' + headerLeft + '</div>' +
       closeBtn +
       '</div>' +
-      '<div class="afh-panel-scroll">' + bodyHtml + '</div>' +
+      '<div class="afh-panel-scroll" style="' + scrollStyle + '">' + bodyHtml + '</div>' +
       footerHtml;
 
     container.querySelectorAll('[data-afh-open-form]').forEach(function (btn) {
