@@ -1135,34 +1135,37 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
     }
 
-    /* Right Scrollable Story Beats (clean editorial hierarchy, zero pills) */
+    /* Right Scrollable Story Beats (tonal surface elevation, zero AI left-stripes) */
     .story-steps {
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 16px;
     }
     .story-step {
-      min-height: 280px;
-      padding: 30px 28px;
-      border-radius: 18px;
-      border: 1px solid var(--line);
-      border-left: 3px solid transparent;
-      background: #ffffff;
+      min-height: 270px;
+      padding: 32px 30px;
+      border-radius: 22px;
+      border: 1px solid transparent;
+      background: transparent;
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 12px;
-      opacity: 0.56;
+      opacity: 0.48;
       cursor: pointer;
-      transition: opacity 260ms ease, border-color 240ms ease, box-shadow 260ms ease, transform 220ms var(--spring);
+      transition: opacity 280ms ease, background-color 280ms ease, border-color 280ms ease, box-shadow 280ms ease, transform 240ms var(--spring);
+    }
+    .story-step:hover:not(.is-active) {
+      opacity: 0.76;
+      background: rgba(244, 248, 249, 0.55);
     }
     .story-step:active { transform: translateY(1px) scale(0.99); }
     .story-step.is-active {
       opacity: 1;
-      border-color: var(--line-strong);
-      border-left-color: var(--teal);
-      box-shadow: 0 22px 44px -32px rgba(13, 148, 136, 0.3);
-      transform: translate3d(-4px, 0, 0);
+      background: #f4f8f9;
+      border-color: var(--line);
+      box-shadow: 0 20px 44px -32px rgba(12, 38, 43, 0.16);
+      transform: translate3d(0, 0, 0);
     }
     .story-step-head {
       display: flex;
@@ -1173,8 +1176,12 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-family: var(--font-mono);
       font-size: 13px;
       font-weight: 600;
-      color: var(--teal-ink);
+      color: var(--ink-muted);
       flex-shrink: 0;
+      transition: color 220ms ease;
+    }
+    .story-step.is-active .story-step-num {
+      color: var(--teal);
     }
     .story-step-title {
       margin: 0;
@@ -1193,7 +1200,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .story-step-meta {
       padding-top: 12px;
       margin-top: 4px;
-      border-top: 1px solid var(--line);
+      border-top: 1px solid rgba(20, 56, 62, 0.09);
       font-family: var(--font-mono);
       font-size: 12px;
       color: var(--ink-muted);
