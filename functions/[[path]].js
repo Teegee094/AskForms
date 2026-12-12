@@ -337,6 +337,15 @@ function sanitizeWorkspaceForClient(ws) {
   return safe;
 }
 
+function escapeHtml(str = '') {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderBrandedAuthEmailHtml({ brandName = 'AskForms', logoUrl = '', title = '', body = '', ctaLabel = '', ctaUrl = '' }) {
   const safeBrand = escapeHtml(brandName);
   const safeTitle = escapeHtml(title);
