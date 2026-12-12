@@ -37,7 +37,7 @@ const WEBHOOK_PRESETS = [
     sub: 'Incoming Block Webhook',
     desc: 'Post formatted enquiry summaries straight into your team Slack channel.',
     format: 'slack',
-    placeholder: 'https://hooks.slack.com/services/T000/B000/...',
+    placeholder: 'Paste your Slack incoming webhook URL',
     icon: icons.chat,
   },
   {
@@ -46,7 +46,7 @@ const WEBHOOK_PRESETS = [
     sub: 'Channel Embed Webhook',
     desc: 'Deliver rich embed cards to any Discord server channel with field breakdowns.',
     format: 'discord',
-    placeholder: 'https://discord.com/api/webhooks/...',
+    placeholder: 'Paste your Discord channel webhook URL',
     icon: icons.chat,
   },
   {
@@ -55,7 +55,7 @@ const WEBHOOK_PRESETS = [
     sub: 'MessageCard Connector',
     desc: 'Send structured MessageCard alerts into a Microsoft Teams channel.',
     format: 'teams',
-    placeholder: 'https://outlook.office.com/webhook/...',
+    placeholder: 'Paste your Microsoft Teams connector URL',
     icon: icons.chat,
   },
   {
@@ -64,7 +64,7 @@ const WEBHOOK_PRESETS = [
     sub: 'Bot Message Webhook',
     desc: 'Route concise form alert messages to a Telegram bot webhook endpoint.',
     format: 'telegram',
-    placeholder: 'https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=...',
+    placeholder: 'Paste your Telegram bot webhook URL',
     icon: icons.send,
   },
 ];

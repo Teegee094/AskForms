@@ -10,12 +10,12 @@ export function isDemoMode() {
 const DEMO_STORAGE_KEY = 'askforms_demo_studio_v4';
 
 const DEMO_CHANNEL_DEFS = [
-  { id: 'email_resend', name: 'Email (Resend)', cost: 'Free (3,000/mo)', description: 'Formatted emails with Reply-To and PDF summary.', fields: [{ key: 'to', label: 'Recipient Email', placeholder: 'owner@yourdomain.com.au', type: 'email' }, { key: 'apiKey', label: 'Resend API Key', placeholder: 're_xxxxxxxxx', type: 'password' }] },
+  { id: 'email_resend', name: 'Email (Resend)', cost: 'Free (3,000/mo)', description: 'Formatted emails with Reply-To and PDF summary.', fields: [{ key: 'to', label: 'Recipient Email', placeholder: 'owner@yourdomain.com.au', type: 'email' }, { key: 'apiKey', label: 'Resend API Key', placeholder: 'Enter Resend API key', type: 'text' }] },
   { id: 'ntfy', name: 'ntfy Push', cost: 'Free Open Source', description: 'Instant iOS & Android push alerts via ntfy.sh.', fields: [{ key: 'topic', label: 'ntfy Topic Name', placeholder: 'askforms-alerts', type: 'text' }] },
-  { id: 'telegram', name: 'Telegram', cost: 'Free', description: 'Push alerts directly to your Telegram chat.', fields: [{ key: 'botToken', label: 'Bot Token', placeholder: '123456:ABC-DEF...', type: 'password' }, { key: 'chatId', label: 'Chat ID', placeholder: '-1001234567890', type: 'text' }] },
-  { id: 'discord', name: 'Discord', cost: 'Free', description: 'Rich embed notification cards posted into Discord.', fields: [{ key: 'webhookUrl', label: 'Webhook URL', placeholder: 'https://discord.com/api/webhooks/...', type: 'url' }] },
-  { id: 'slack', name: 'Slack', cost: 'Free', description: 'Clean enquiry summary cards sent straight into Slack.', fields: [{ key: 'webhookUrl', label: 'Incoming Webhook URL', placeholder: 'https://hooks.slack.com/services/...', type: 'url' }] },
-  { id: 'teams', name: 'Microsoft Teams', cost: 'Free', description: 'Cards posted directly into Microsoft Teams channels.', fields: [{ key: 'webhookUrl', label: 'Teams Webhook URL', placeholder: 'https://outlook.office.com/webhook/...', type: 'url' }] },
+  { id: 'telegram', name: 'Telegram', cost: 'Free', description: 'Push alerts directly to your Telegram chat.', fields: [{ key: 'botToken', label: 'Bot Token', placeholder: 'Enter Telegram bot token', type: 'text' }, { key: 'chatId', label: 'Chat ID', placeholder: 'Enter numeric chat ID', type: 'text' }] },
+  { id: 'discord', name: 'Discord', cost: 'Free', description: 'Rich embed notification cards posted into Discord.', fields: [{ key: 'webhookUrl', label: 'Webhook URL', placeholder: 'Paste Discord webhook URL', type: 'url' }] },
+  { id: 'slack', name: 'Slack', cost: 'Free', description: 'Clean enquiry summary cards sent straight into Slack.', fields: [{ key: 'webhookUrl', label: 'Incoming Webhook URL', placeholder: 'Paste Slack webhook URL', type: 'url' }] },
+  { id: 'teams', name: 'Microsoft Teams', cost: 'Free', description: 'Cards posted directly into Microsoft Teams channels.', fields: [{ key: 'webhookUrl', label: 'Teams Webhook URL', placeholder: 'Paste Teams webhook URL', type: 'url' }] },
 ];
 
 function createDefaultDemoStore() {
@@ -136,7 +136,6 @@ export const api = {
     if (IS_DEMO_MODE) return { authEnabled: false, authenticated: true, demoMode: true, emergencyResetActive: false, workspace: loadDemoStore().workspace };
     return request('/api/auth/status');
   },
-  login: (password, domain = '', email = '') => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password, domain, email }) }),
   logout: () => (IS_DEMO_MODE ? Promise.resolve({ ok: true }) : request('/api/auth/logout', { method: 'POST' })),
   bootstrap: async () => {
     if (IS_DEMO_MODE) {
