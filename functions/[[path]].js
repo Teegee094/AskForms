@@ -336,6 +336,57 @@ function sanitizeWorkspaceForClient(ws) {
   return safe;
 }
 
+function renderBrandedAuthEmailHtml({ brandName = 'AskForms', logoUrl = '', title = '', body = '', ctaLabel = '', ctaUrl = '' }) {
+  const safeBrand = escapeHtml(brandName);
+  const safeTitle = escapeHtml(title);
+  const safeBody = escapeHtml(body);
+  const safeCta = escapeHtml(ctaLabel);
+  const safeUrl = escapeHtml(ctaUrl);
+  const safeLogo = escapeHtml(logoUrl);
+  return `<!doctype html>
+<html lang="en">
+<body style="margin:0;padding:0;background:#f4f8f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:#14383e;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f8f9;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #d8e3e8;border-radius:16px;padding:28px 28px 24px;">
+          <tr>
+            <td style="padding-bottom:18px;border-bottom:1px solid #e6eff2;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  ${safeLogo ? `<td style="padding-right:10px;vertical-align:middle;"><img src="${safeLogo}" alt="${safeBrand}" width="32" height="32" style="display:block;width:32px;height:32px;border-radius:8px;border:0;" /></td>` : ''}
+                  <td style="vertical-align:middle;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:#0c262b;">${safeBrand}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:22px;">
+              <h2 style="margin:0 0 10px;font-size:21px;line-height:1.25;letter-spacing:-0.02em;color:#0c262b;">${safeTitle}</h2>
+              <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#3e525c;">${safeBody}</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+                <tr>
+                  <td style="background:#14383e;border-radius:10px;">
+                    <a href="${safeUrl}" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-size:14.5px;font-weight:600;">${safeCta}</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;font-size:12.5px;line-height:1.55;color:#5f737d;word-break:break-all;">Or paste this link into your browser:<br /><a href="${safeUrl}" style="color:#0d9488;text-decoration:underline;">${safeUrl}</a></p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:20px;margin-top:20px;border-top:1px solid #eef4f6;font-size:12px;color:#7a8e98;">
+              Sent by ${safeBrand} &middot; If you did not request this email, you can safely ignore it.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 async function hydrateForm(db, form, includeSecrets = false) {
   if (!form) return null;
   const legacyHooks = (await db.prepare('SELECT * FROM webhooks WHERE form_id = ? ORDER BY created_at DESC').bind(form.id).all().catch(() => ({ results: [] }))).results || [];
@@ -1078,6 +1129,7 @@ export async function onRequest(context) {
                 : '';
       if (provider) {
         const brandName = ws.brand_name || 'AskForms';
+        const emailLogo = ws.logo_url || `${baseUrl}/apple-touch-icon.png?v=3`;
         await dispatchEmailStateless(
           {
             provider,
@@ -1092,7 +1144,14 @@ export async function onRequest(context) {
           },
           {
             subject: `Reset your ${brandName} admin password`,
-            html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#14383e;"><h2>Password reset request</h2><p>Use this single-use link within 15 minutes to reset your ${brandName} password:</p><p><a href="${resetUrl}" style="display:inline-block;padding:12px 20px;background:#14383e;color:#ffffff;border-radius:9999px;text-decoration:none;font-weight:600;">Choose New Password</a></p><p style="font-size:13px;color:#5f737d;">Or paste this link: ${resetUrl}</p></div>`,
+            html: renderBrandedAuthEmailHtml({
+              brandName,
+              logoUrl: emailLogo,
+              title: 'Password reset request',
+              body: `Use this single-use link within 15 minutes to reset your ${brandName} password.`,
+              ctaLabel: 'Choose New Password',
+              ctaUrl: resetUrl,
+            }),
             text: `Reset your ${brandName} password within 15 minutes: ${resetUrl}`,
           }
         ).catch(() => {});
@@ -1527,6 +1586,7 @@ export async function onRequest(context) {
     let sendErr = '';
     if (provider) {
       const brandName = ws.brand_name || 'AskForms';
+      const emailLogo = ws.logo_url || `${baseUrl}/apple-touch-icon.png?v=3`;
       const sendRes = await dispatchEmailStateless(
         {
           provider,
@@ -1541,7 +1601,14 @@ export async function onRequest(context) {
         },
         {
           subject: `Sign in to ${brandName}`,
-          html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#14383e;"><h2 style="margin:0 0 10px;">Your ${brandName} sign-in link</h2><p style="margin:0 0 18px;line-height:1.55;">Click the button below within 15 minutes to open your workspace. You can set a password anytime inside Brand &amp; Hosting.</p><p style="margin:0 0 18px;"><a href="${magicUrl}" style="display:inline-block;padding:12px 22px;background:#14383e;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600;">Open Workspace</a></p><p style="font-size:12.5px;color:#5f737d;word-break:break-all;">Or paste this link: ${magicUrl}</p></div>`,
+          html: renderBrandedAuthEmailHtml({
+            brandName,
+            logoUrl: emailLogo,
+            title: `Your ${brandName} sign-in link`,
+            body: 'Click the button below within 15 minutes to open your workspace. You can set a password anytime inside Brand & Hosting.',
+            ctaLabel: 'Open Workspace',
+            ctaUrl: magicUrl,
+          }),
           text: `Sign in to ${brandName} within 15 minutes: ${magicUrl}`,
         }
       ).catch((err) => ({ ok: false, error: err?.message || 'Email send failed' }));
