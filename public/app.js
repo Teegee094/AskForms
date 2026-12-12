@@ -4,7 +4,7 @@ import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEF
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
-import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=8';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
 import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=3';
 
 const SETTINGS_NAV_ITEMS = [
@@ -1941,10 +1941,14 @@ function renderAddonDrawer(kind) {
     const hubLabel = state.addonsHubLabel || 'Contact Us';
     const hubPos = state.addonsHubPos || 'right';
     const accent = ws.accent_color || '#14383e';
+    const isCustomTrigger = hubMode === 'button' || hubMode === 'button-modal';
+    const triggerOverlayMode = hubMode === 'button-modal' ? 'modal' : 'drawer';
     const snippet =
       hubMode === 'inline'
         ? `<div id="askforms-hub"></div>\n<script src="${publicBase}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`
-        : `<script src="${publicBase}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="${escapeHtml(hubMode)}" data-label="${escapeHtml(hubLabel)}" data-position="${escapeHtml(hubPos)}" data-accent="${escapeHtml(accent)}" async></script>`;
+        : isCustomTrigger
+          ? `<!-- 1. Add data-askforms-hub-open to any existing button or link -->\n<button data-askforms-hub-open>${escapeHtml(hubLabel)}</button>\n\n<!-- 2. Paste once before </body> -->\n<script src="${publicBase}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="${triggerOverlayMode}" data-launcher="false" data-accent="${escapeHtml(accent)}" async></script>`
+          : `<script src="${publicBase}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="${escapeHtml(hubMode)}" data-label="${escapeHtml(hubLabel)}" data-position="${escapeHtml(hubPos)}" data-accent="${escapeHtml(accent)}" async></script>`;
 
     return `
       <div class="drawer-header">
@@ -1960,11 +1964,13 @@ function renderAddonDrawer(kind) {
           <select class="select" id="addons-hub-mode" data-addons-hub-mode="1">
             <option value="popover" ${hubMode === 'popover' ? 'selected' : ''}>Floating Contact Button (Always visible corner popup)</option>
             <option value="drawer" ${hubMode === 'drawer' ? 'selected' : ''}>Floating Button + Slide-Over Drawer</option>
-            <option value="inline" ${hubMode === 'inline' ? 'selected' : ''}>Inline Form Directory (embedded in a page)</option>
+            <option value="button" ${hubMode === 'button' ? 'selected' : ''}>Attach to Your Existing Button (Slide-Over Drawer)</option>
+            <option value="button-modal" ${hubMode === 'button-modal' ? 'selected' : ''}>Attach to Your Existing Button (Centered Modal)</option>
+            <option value="inline" ${hubMode === 'inline' ? 'selected' : ''}>Inline Form Directory (Embedded in a page)</option>
           </select>
         </div>
         ${
-          hubMode !== 'inline'
+          hubMode !== 'inline' && !isCustomTrigger
             ? `<div class="form-grid-2">
                 <div class="field-group" style="margin:0;">
                   <label class="field-label" for="addons-hub-label">Floating Button Text</label>
@@ -1988,7 +1994,11 @@ function renderAddonDrawer(kind) {
           <pre class="code-block" style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(snippet)}</pre>
         </div>
         <div style="font-size:12.5px;color:var(--ink-muted);line-height:1.5;">
-          Paste this snippet before your website's closing <code class="mono">&lt;/body&gt;</code> tag (or inside a Custom HTML block). It automatically inherits your Brand Kit colours, logo, and active forms.
+          ${
+            isCustomTrigger
+              ? `Add the <code class="mono">data-askforms-hub-open</code> attribute to any existing button or link on your website (no floating launcher is shown). You can also use <code class="mono">data-askforms-hub-open="form-slug"</code> to jump straight to a specific form.`
+              : `Paste this snippet before your website's closing <code class="mono">&lt;/body&gt;</code> tag (or inside a Custom HTML block). It automatically inherits your Brand Kit colours, logo, and active forms.`
+          }
         </div>
       </div>
     `;

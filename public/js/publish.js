@@ -209,6 +209,12 @@ export function renderPublishTab(form, state) {
     } else if (hubDisplay === 'drawer') {
       snippetTitle = 'Contact Hub Code (Floating Drawer)';
       snippet = `<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
+    } else if (hubDisplay === 'button') {
+      snippetTitle = 'Contact Hub Code (Attach to Your Existing Button)';
+      snippet = `<!-- 1. Add data-askforms-hub-open to any button or link on your site -->\n<button data-askforms-hub-open>Contact Us</button>\n\n<!-- 2. Paste once before </body> -->\n<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-launcher="false" data-accent="${escapeHtml(accent)}" async></script>`;
+    } else if (hubDisplay === 'button-modal') {
+      snippetTitle = 'Contact Hub Code (Existing Button + Centered Modal)';
+      snippet = `<!-- 1. Add data-askforms-hub-open to any button or link on your site -->\n<button data-askforms-hub-open>Contact Us</button>\n\n<!-- 2. Paste once before </body> -->\n<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="modal" data-launcher="false" data-accent="${escapeHtml(accent)}" async></script>`;
     } else {
       snippetTitle = 'Contact Hub Code (Always-Visible Floating Button)';
       snippet = `<script src="${baseUrl}/hub.js?v=2" data-workspace="${escapeHtml(workspaceId)}" data-mode="popover" data-label="Contact Us" data-accent="${escapeHtml(accent)}" async></script>`;
@@ -301,9 +307,11 @@ export function renderPublishTab(form, state) {
                   embedMode === 'hub'
                     ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
                         <span style="font-size:12.5px;color:var(--ink-secondary);"><strong>Auto-updating Hub:</strong> Paste once and any new or edited form appears automatically.</span>
-                        <select class="select" data-publish-hub-select="1" style="width:auto;min-width:220px;height:34px;font-size:12.5px;">
+                        <select class="select" data-publish-hub-select="1" style="width:auto;min-width:250px;height:34px;font-size:12.5px;">
                           <option value="popover" ${hubDisplay === 'popover' ? 'selected' : ''}>Floating Contact Button (Always visible)</option>
                           <option value="drawer" ${hubDisplay === 'drawer' ? 'selected' : ''}>Floating Button + Slide-Over Drawer</option>
+                          <option value="button" ${hubDisplay === 'button' ? 'selected' : ''}>Attach to Existing Button (Slide-Over Drawer)</option>
+                          <option value="button-modal" ${hubDisplay === 'button-modal' ? 'selected' : ''}>Attach to Existing Button (Centered Modal)</option>
                           <option value="inline" ${hubDisplay === 'inline' ? 'selected' : ''}>Inline Form Directory (Inside a page)</option>
                         </select>
                       </div>`
