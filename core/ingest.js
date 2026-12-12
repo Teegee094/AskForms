@@ -361,8 +361,236 @@ export function renderNotificationEmailText({ form, fields, attachments = [], me
   return lines.join('\n');
 }
 
+function extractBareEmail(addr = '') {
+  const m = String(addr || '').match(/<([^>]+)>/);
+  return (m ? m[1] : String(addr || '')).trim();
+}
+
+function utf8ToBase64(str = '') {
+  const bytes = new TextEncoder().encode(String(str));
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function wrapBase64(b64 = '') {
+  return String(b64).replace(/\s+/g, '').replace(/(.{76})/g, '$1\r\n');
+}
+
+function encodeHeaderValue(val = '') {
+  const s = String(val || '').replace(/[\r\n]+/g, ' ').trim();
+  if (/^[\x20-\x7E]*$/.test(s)) return s;
+  return `=?UTF-8?B?${utf8ToBase64(s)}?=`;
+}
+
+function buildMimeMessage({ from, toList, ccList, replyTo, subject, text, html, attachments = [] }) {
+  const fromBare = extractBareEmail(from) || 'noreply@askforms.app';
+  const domain = fromBare.split('@')[1] || 'askforms.app';
+  const msgId = `<${Date.now()}.${Math.random().toString(36).slice(2, 10)}@${domain}>`;
+  const altBoundary = `af_alt_${Math.random().toString(36).slice(2, 12)}`;
+  const mixBoundary = `af_mix_${Math.random().toString(36).slice(2, 12)}`;
+
+  const headers = [
+    `From: ${from}`,
+    `To: ${toList.join(', ')}`,
+    ...(ccList.length > 0 ? [`Cc: ${ccList.join(', ')}`] : []),
+    ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
+    `Subject: ${encodeHeaderValue(subject || 'AskForms Notification')}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${msgId}`,
+    `MIME-Version: 1.0`,
+  ];
+
+  const plainBody = text || String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const altPart = [
+    `--${altBoundary}`,
+    `Content-Type: text/plain; charset="UTF-8"`,
+    `Content-Transfer-Encoding: base64`,
+    ``,
+    wrapBase64(utf8ToBase64(plainBody)),
+    ...(html
+      ? [
+          `--${altBoundary}`,
+          `Content-Type: text/html; charset="UTF-8"`,
+          `Content-Transfer-Encoding: base64`,
+          ``,
+          wrapBase64(utf8ToBase64(html)),
+        ]
+      : []),
+    `--${altBoundary}--`,
+  ].join('\r\n');
+
+  let body;
+  if (attachments.length > 0) {
+    headers.push(`Content-Type: multipart/mixed; boundary="${mixBoundary}"`);
+    const parts = [
+      `--${mixBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      ``,
+      altPart,
+    ];
+    for (const att of attachments) {
+      const safeName = String(att.filename || 'attachment.bin').replace(/["\r\n]/g, '_');
+      const ct = att.contentType || 'application/octet-stream';
+      parts.push(
+        `--${mixBoundary}`,
+        `Content-Type: ${ct}; name="${safeName}"`,
+        `Content-Disposition: attachment; filename="${safeName}"`,
+        `Content-Transfer-Encoding: base64`,
+        ``,
+        wrapBase64(att.base64 || '')
+      );
+    }
+    parts.push(`--${mixBoundary}--`);
+    body = parts.join('\r\n');
+  } else {
+    headers.push(`Content-Type: multipart/alternative; boundary="${altBoundary}"`);
+    body = altPart;
+  }
+
+  return `${headers.join('\r\n')}\r\n\r\n${body}`;
+}
+
+async function sendViaSmtps({ host, port = 465, user, pass, from, toList, ccList, replyTo, payload }) {
+  if (!host || !user || !pass) {
+    return { ok: false, status: 0, provider: 'smtp', error: 'Missing SMTP host, username, or password.' };
+  }
+  const fromAddr = extractBareEmail(from) || user;
+  const rcpts = [...toList, ...ccList].map(extractBareEmail).filter(Boolean);
+  if (rcpts.length === 0) {
+    return { ok: false, status: 0, provider: 'smtp', error: 'No valid SMTP recipients.' };
+  }
+  const mime = buildMimeMessage({
+    from,
+    toList,
+    ccList,
+    replyTo: payload.replyTo,
+    subject: payload.subject,
+    text: payload.text,
+    html: payload.html,
+    attachments: payload.attachments || [],
+  });
+  const stuffed = mime.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
+  const authToken = utf8ToBase64(`\u0000${user}\u0000${pass}`);
+  const ehloHost = (fromAddr.split('@')[1] || 'askforms.app').replace(/[^a-zA-Z0-9.-]/g, '');
+
+  // Use Cloudflare Workers built-in TCP/TLS sockets when available
+  let cfConnect = null;
+  try {
+    const mod = await import('cloudflare:sockets');
+    if (typeof mod?.connect === 'function') cfConnect = mod.connect;
+  } catch {}
+
+  if (cfConnect) {
+    const socket = cfConnect({ hostname: host, port: Number(port) || 465 }, { secureTransport: 'on', allowHalfOpen: false });
+    const reader = socket.readable.getReader();
+    const writer = socket.writable.getWriter();
+    const dec = new TextDecoder();
+    const enc = new TextEncoder();
+    let buf = '';
+
+    const readReply = async () => {
+      while (true) {
+        const lines = buf.split('\r\n');
+        for (let i = 0; i < lines.length - 1; i++) {
+          const line = lines[i];
+          if (/^\d{3} /.test(line)) {
+            const consumed = lines.slice(0, i + 1).join('\r\n') + '\r\n';
+            buf = buf.slice(consumed.length);
+            return { code: Number(line.slice(0, 3)), line };
+          }
+        }
+        const { value, done } = await reader.read();
+        if (done) throw new Error('SMTP connection closed unexpectedly');
+        buf += dec.decode(value, { stream: true });
+      }
+    };
+
+    const sendCmd = async (cmd, expectedCodes) => {
+      await writer.write(enc.encode(`${cmd}\r\n`));
+      const rep = await readReply();
+      if (!expectedCodes.includes(rep.code)) {
+        throw new Error(`SMTP ${rep.code}: ${rep.line}`);
+      }
+      return rep;
+    };
+
+    try {
+      const greet = await readReply();
+      if (greet.code !== 220) throw new Error(`SMTP greeting ${greet.code}: ${greet.line}`);
+      await sendCmd(`EHLO ${ehloHost}`, [250]);
+      await sendCmd(`AUTH PLAIN ${authToken}`, [235]);
+      await sendCmd(`MAIL FROM:<${fromAddr}>`, [250]);
+      for (const r of rcpts) {
+        await sendCmd(`RCPT TO:<${r}>`, [250, 251]);
+      }
+      await sendCmd('DATA', [354]);
+      await writer.write(enc.encode(`${stuffed}\r\n.\r\n`));
+      const dataRep = await readReply();
+      if (dataRep.code !== 250) throw new Error(`SMTP DATA ${dataRep.code}: ${dataRep.line}`);
+      await writer.write(enc.encode('QUIT\r\n')).catch(() => {});
+      return { ok: true, status: 250, provider: 'smtp', error: '' };
+    } finally {
+      try { reader.releaseLock(); } catch {}
+      try { writer.releaseLock(); } catch {}
+      try { await socket.close(); } catch {}
+    }
+  }
+
+  // Fallback for Node.js runtime (local dev / tests)
+  const tlsSpec = 'node:' + 'tls';
+  const tlsMod = await import(tlsSpec);
+  return new Promise((resolve) => {
+    const sock = tlsMod.connect({ host, port: Number(port) || 465, servername: host });
+    let buf = '';
+    let settled = false;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      try { sock.end(); } catch {}
+      resolve(res);
+    };
+    const steps = [
+      { expect: [220], send: () => `EHLO ${ehloHost}\r\n` },
+      { expect: [250], send: () => `AUTH PLAIN ${authToken}\r\n` },
+      { expect: [235], send: () => `MAIL FROM:<${fromAddr}>\r\n` },
+      ...rcpts.map((r) => ({ expect: [250, 251], send: () => `RCPT TO:<${r}>\r\n` })),
+      { expect: [250, 251], send: () => `DATA\r\n` },
+      { expect: [354], send: () => `${stuffed}\r\n.\r\n` },
+      { expect: [250], send: () => `QUIT\r\n`, done: true },
+    ];
+    let stepIdx = 0;
+    sock.setTimeout(15000, () => finish({ ok: false, status: 0, provider: 'smtp', error: 'SMTP timeout' }));
+    sock.on('error', (err) => finish({ ok: false, status: 0, provider: 'smtp', error: err.message }));
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      while (true) {
+        const idx = buf.indexOf('\r\n');
+        if (idx === -1) break;
+        const line = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        if (!/^\d{3} /.test(line)) continue;
+        const code = Number(line.slice(0, 3));
+        const cur = steps[stepIdx];
+        if (!cur) return;
+        if (!cur.expect.includes(code)) {
+          return finish({ ok: false, status: code, provider: 'smtp', error: `SMTP ${code}: ${line}` });
+        }
+        sock.write(cur.send());
+        stepIdx += 1;
+        if (cur.done) {
+          return finish({ ok: true, status: 250, provider: 'smtp', error: '' });
+        }
+      }
+    });
+  });
+}
+
 export async function dispatchEmailStateless(emailCfg = {}, payload = {}) {
-  const provider = emailCfg.provider || 'resend';
+  const provider = emailCfg.provider || (emailCfg.smtpHost ? 'smtp' : 'resend');
   const toList = String(emailCfg.to || '')
     .split(',')
     .map((s) => s.trim())
@@ -376,10 +604,24 @@ export async function dispatchEmailStateless(emailCfg = {}, payload = {}) {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const from = emailCfg.from || 'AskForms <onboarding@resend.dev>';
+  const from = emailCfg.from || 'AskForms <noreply@askforms.app>';
   const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
 
   try {
+    if (provider === 'smtp') {
+      return await sendViaSmtps({
+        host: emailCfg.smtpHost,
+        port: emailCfg.smtpPort || 465,
+        user: emailCfg.smtpUser,
+        pass: emailCfg.smtpPass,
+        from,
+        toList,
+        ccList,
+        replyTo: payload.replyTo,
+        payload,
+      });
+    }
+
     if (provider === 'postmark') {
       if (!emailCfg.apiKey) return { ok: false, status: 0, error: 'Missing Postmark server token.' };
       const res = await fetch('https://api.postmarkapp.com/email', {
@@ -708,7 +950,14 @@ export async function processStatelessSubmission({
   const emailCfg = config.destinations?.email || {};
   const resendEnvKey = String(env.RESEND_API_KEY || workspace.resend_api_key || '').trim();
   const effectiveApiKey = emailCfg.apiKey || resendEnvKey;
-  const effectiveFrom = emailCfg.from || `${workspace.brand_name || 'AskForms'} <${workspace.mail_from || 'onboarding@resend.dev'}>`;
+  const smtpHost = String(emailCfg.smtpHost || env.SMTP_HOST || '').trim();
+  const smtpPort = Number(emailCfg.smtpPort || env.SMTP_PORT || 465);
+  const smtpUser = String(emailCfg.smtpUser || env.SMTP_USER || '').trim();
+  const smtpPass = String(emailCfg.smtpPass || env.SMTP_PASS || '').trim();
+  const hasSmtp = Boolean(smtpHost && smtpUser && smtpPass);
+  const hasEmailTransport = Boolean(effectiveApiKey || emailCfg.smtpRelayUrl || hasSmtp);
+  const effectiveProvider = emailCfg.provider || (effectiveApiKey ? 'resend' : emailCfg.smtpRelayUrl ? 'smtp_relay' : hasSmtp ? 'smtp' : 'resend');
+  const effectiveFrom = emailCfg.from || `${workspace.brand_name || 'AskForms'} <${workspace.mail_from || env.MAIL_FROM || 'noreply@askforms.app'}>`;
 
   const shouldGeneratePdf = Boolean(
     (emailCfg.enabled && emailCfg.attachPdf) ||
@@ -740,7 +989,7 @@ export async function processStatelessSubmission({
   const allEmailTargets = [];
   if (emailCfg.enabled && primaryRecipients) {
     allEmailTargets.push(primaryRecipients);
-  } else if (!emailCfg.enabled && primaryRecipients && effectiveApiKey) {
+  } else if (!emailCfg.enabled && primaryRecipients && hasEmailTransport) {
     allEmailTargets.push(primaryRecipients);
   }
   for (const routedEmail of logic.routedEmails || []) {
@@ -749,7 +998,7 @@ export async function processStatelessSubmission({
 
   const replyTo = String(rawValues._replyto || cleanFields.email || '').trim();
 
-  if (allEmailTargets.length > 0 && (effectiveApiKey || emailCfg.smtpRelayUrl)) {
+  if (allEmailTargets.length > 0 && hasEmailTransport) {
     const rawSubj = String(rawValues._subject || emailCfg.subject || `New submission: ${form.name}`);
     const resolvedSubj = interpolateFieldTokens(rawSubj, cleanFields, meta).trim() || `New submission: ${form.name}`;
 
@@ -787,7 +1036,12 @@ export async function processStatelessSubmission({
       dispatchEmailStateless(
         {
           ...emailCfg,
+          provider: effectiveProvider,
           apiKey: effectiveApiKey,
+          smtpHost,
+          smtpPort,
+          smtpUser,
+          smtpPass,
           from: effectiveFrom,
           to: allEmailTargets.join(', '),
           cc: String(rawValues._cc || emailCfg.cc || ''),
@@ -814,7 +1068,7 @@ export async function processStatelessSubmission({
   // 2. Autoresponder Email
   const autoCfg = config.destinations?.autoresponder || {};
   const autoEmailAddr = String(cleanFields[autoCfg.emailField || 'email'] || replyTo || '').trim();
-  if (autoCfg.enabled && autoEmailAddr.includes('@') && (effectiveApiKey || emailCfg.smtpRelayUrl)) {
+  if (autoCfg.enabled && autoEmailAddr.includes('@') && hasEmailTransport) {
     const autoSubj = interpolateFieldTokens(autoCfg.subject || 'We received your submission', cleanFields, meta);
     const autoBody = interpolateFieldTokens(autoCfg.body || 'Thank you for your response.', cleanFields, meta);
     const autoHtml = `<div style="font-family:Inter,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#14383e;background:#ffffff;border:1px solid #d8e3e8;border-radius:12px;">
@@ -827,7 +1081,12 @@ export async function processStatelessSubmission({
       dispatchEmailStateless(
         {
           ...emailCfg,
+          provider: effectiveProvider,
           apiKey: effectiveApiKey,
+          smtpHost,
+          smtpPort,
+          smtpUser,
+          smtpPass,
           from: effectiveFrom,
           to: autoEmailAddr,
           cc: '',

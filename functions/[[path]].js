@@ -1059,23 +1059,35 @@ export async function onRequest(context) {
       const resetToken = await createEmailResetToken(tokenPayload, sessionSecret);
       const resetUrl = `${baseUrl}/admin/reset?token=${encodeURIComponent(resetToken)}`;
       const ws = await getWorkspace(db, '', env);
-      const smtpRelayUrl = await getSetting(db, 'smtp_relay_url', '');
+      const smtpRelayUrl = await getSetting(db, 'smtp_relay_url', env.SMTP_RELAY_URL || '');
+      const smtpHost = String(env.SMTP_HOST || '').trim();
+      const smtpPort = Number(env.SMTP_PORT || 465);
+      const smtpUser = String(env.SMTP_USER || '').trim();
+      const smtpPass = String(env.SMTP_PASS || '').trim();
+      const hasSmtp = Boolean(smtpHost && smtpUser && smtpPass);
+      const apiKey = ws.resend_api_key || env.RESEND_API_KEY || '';
       const provider =
         ws.email_provider && ws.email_provider !== 'local'
           ? ws.email_provider
-          : ws.resend_api_key
+          : apiKey
             ? 'resend'
             : smtpRelayUrl
               ? 'smtp_relay'
-              : '';
+              : hasSmtp
+                ? 'smtp'
+                : '';
       if (provider) {
         const brandName = ws.brand_name || 'AskForms';
         await dispatchEmailStateless(
           {
             provider,
-            apiKey: ws.resend_api_key || env.RESEND_API_KEY || '',
+            apiKey,
             smtpRelayUrl,
-            from: `${brandName} <${ws.mail_from || 'onboarding@resend.dev'}>`,
+            smtpHost,
+            smtpPort,
+            smtpUser,
+            smtpPass,
+            from: `${brandName} <${ws.mail_from || env.MAIL_FROM || 'noreply@askforms.app'}>`,
             to: tokenPayload.email,
           },
           {
@@ -1494,6 +1506,11 @@ export async function onRequest(context) {
 
     const ws = await getWorkspace(db, '', env);
     const smtpRelayUrl = await getSetting(db, 'smtp_relay_url', env.SMTP_RELAY_URL || '');
+    const smtpHost = String(env.SMTP_HOST || '').trim();
+    const smtpPort = Number(env.SMTP_PORT || 465);
+    const smtpUser = String(env.SMTP_USER || '').trim();
+    const smtpPass = String(env.SMTP_PASS || '').trim();
+    const hasSmtp = Boolean(smtpHost && smtpUser && smtpPass);
     const apiKey = ws.resend_api_key || env.RESEND_API_KEY || '';
     const provider =
       ws.email_provider && ws.email_provider !== 'local'
@@ -1502,9 +1519,12 @@ export async function onRequest(context) {
           ? 'resend'
           : smtpRelayUrl
             ? 'smtp_relay'
-            : '';
+            : hasSmtp
+              ? 'smtp'
+              : '';
 
     let emailed = false;
+    let sendErr = '';
     if (provider) {
       const brandName = ws.brand_name || 'AskForms';
       const sendRes = await dispatchEmailStateless(
@@ -1512,7 +1532,11 @@ export async function onRequest(context) {
           provider,
           apiKey,
           smtpRelayUrl,
-          from: `${brandName} <${ws.mail_from || env.MAIL_FROM || 'onboarding@resend.dev'}>`,
+          smtpHost,
+          smtpPort,
+          smtpUser,
+          smtpPass,
+          from: `${brandName} <${ws.mail_from || env.MAIL_FROM || 'noreply@askforms.app'}>`,
           to: acc.email,
         },
         {
@@ -1520,12 +1544,17 @@ export async function onRequest(context) {
           html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#14383e;"><h2 style="margin:0 0 10px;">Your ${brandName} sign-in link</h2><p style="margin:0 0 18px;line-height:1.55;">Click the button below within 15 minutes to open your workspace. You can set a password anytime inside Brand &amp; Hosting.</p><p style="margin:0 0 18px;"><a href="${magicUrl}" style="display:inline-block;padding:12px 22px;background:#14383e;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600;">Open Workspace</a></p><p style="font-size:12.5px;color:#5f737d;word-break:break-all;">Or paste this link: ${magicUrl}</p></div>`,
           text: `Sign in to ${brandName} within 15 minutes: ${magicUrl}`,
         }
-      ).catch(() => ({ ok: false }));
+      ).catch((err) => ({ ok: false, error: err?.message || 'Email send failed' }));
       emailed = Boolean(sendRes?.ok);
+      if (!emailed) sendErr = String(sendRes?.error || '');
     }
 
     if (!emailed && !baseUrl.includes('127.0.0.1') && !baseUrl.includes('localhost')) {
-      return jsonResp(503, { error: 'Email delivery is not configured yet. Please contact support or try again shortly.' });
+      return jsonResp(503, {
+        error: provider
+          ? `Unable to deliver sign-in email (${sendErr || 'mail server rejected request'}). Please try again shortly.`
+          : 'Email delivery is not configured yet. Please contact support or try again shortly.',
+      });
     }
 
     return jsonResp(200, {
