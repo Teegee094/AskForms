@@ -62,7 +62,7 @@ import {
   renderAdminResetPage,
   renderAdminSetupPage,
 } from '../core/admin-pages.js';
-import { evaluateHostedPolicy, validateCustomHostname } from '../core/hosted.js';
+import { evaluateHostedPolicy, getHostedPlanConfig, validateCustomHostname } from '../core/hosted.js';
 import {
   createDeliveryToken,
   createStripeCheckoutSession,
@@ -1035,14 +1035,18 @@ const server = http.createServer(async (req, res) => {
         passwordHash: await hashSecret(password),
         orgName,
       });
+      const isFreeSignup = String(body.plan || '').trim().toLowerCase() === 'free';
+      const planCfg = getHostedPlanConfig(isFreeSignup ? 'free' : body.plan || 'starter');
       const sub = upsertSubscription({
         accountId: acc.id,
         stripeCustomerId: String(body.stripeCustomerId || ''),
         stripeSubscriptionId: String(body.stripeSubscriptionId || ''),
-        plan: 'hosted_starter',
+        plan: planCfg.id,
         status: 'active',
-        removeBranding: Boolean(body.removeBranding ?? body.remove_branding),
-        monthlyLimit: Math.max(1, Number(body.monthlyLimit || process.env.HOSTED_MONTHLY_LIMIT || 2500)),
+        removeBranding: isFreeSignup ? false : Boolean(body.removeBranding ?? body.remove_branding),
+        monthlyLimit: isFreeSignup
+          ? planCfg.monthlyLimit
+          : Math.max(1, Number(body.monthlyLimit || process.env.HOSTED_MONTHLY_LIMIT || planCfg.monthlyLimit)),
       });
 
       const nextSession = { role: 'tenant', accountId: acc.id, email: acc.email, holder: acc.org_name, domain: '', sv: 1 };

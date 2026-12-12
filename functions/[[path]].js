@@ -30,7 +30,7 @@ import {
   renderAdminResetPage,
   renderAdminSetupPage,
 } from '../core/admin-pages.js';
-import { currentUsageMonth, evaluateHostedPolicy, validateCustomHostname } from '../core/hosted.js';
+import { currentUsageMonth, evaluateHostedPolicy, getHostedPlanConfig, validateCustomHostname } from '../core/hosted.js';
 import {
   buildCloudflareDeployUrl,
   createDeliveryToken,
@@ -1144,6 +1144,7 @@ export async function onRequest(context) {
     const body = await request.json().catch(() => ({}));
     const result = await createStripeCheckoutSession({
       plan: body.plan,
+      interval: body.interval,
       domain: body.domain,
       holder: body.holder,
       email: body.email,
@@ -1172,7 +1173,7 @@ export async function onRequest(context) {
     if (event.type === 'checkout.session.completed') {
       const sess = event.data?.object || {};
       const meta = sess.metadata || {};
-      if (meta.plan === 'hosted') {
+      if (meta.plan === 'hosted' || meta.plan === 'starter' || meta.plan === 'unlimited') {
         const email = String(meta.email || sess.customer_details?.email || '').trim().toLowerCase();
         if (email && email.includes('@')) {
           let acc = await db.prepare('SELECT * FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(email).first().catch(() => null);
@@ -1185,19 +1186,25 @@ export async function onRequest(context) {
               .run();
             acc = await db.prepare('SELECT * FROM accounts WHERE id = ?').bind(accId).first();
           }
+          const planCfg = getHostedPlanConfig(meta.tier || meta.plan);
           const subId = randomId('sub', 6);
           const month = currentUsageMonth();
+          const rbFlag = meta.remove_branding !== undefined
+            ? (meta.remove_branding === 'true' ? 1 : 0)
+            : (planCfg.removeBranding ? 1 : 0);
           await db
             .prepare(`
               INSERT INTO subscriptions (
                 id, account_id, stripe_customer_id, stripe_subscription_id, plan, status,
                 remove_branding, monthly_limit, submissions_count, usage_month, updated_at
-              ) VALUES (?, ?, ?, ?, 'hosted_starter', 'active', ?, ?, 0, ?, datetime('now'))
+              ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 0, ?, datetime('now'))
               ON CONFLICT(account_id) DO UPDATE SET
                 stripe_customer_id = CASE WHEN excluded.stripe_customer_id != '' THEN excluded.stripe_customer_id ELSE subscriptions.stripe_customer_id END,
                 stripe_subscription_id = CASE WHEN excluded.stripe_subscription_id != '' THEN excluded.stripe_subscription_id ELSE subscriptions.stripe_subscription_id END,
+                plan = excluded.plan,
                 status = 'active',
                 remove_branding = excluded.remove_branding,
+                monthly_limit = excluded.monthly_limit,
                 updated_at = datetime('now')
             `)
             .bind(
@@ -1205,8 +1212,9 @@ export async function onRequest(context) {
               acc.id,
               String(sess.customer || ''),
               String(sess.subscription || ''),
-              meta.remove_branding === 'true' ? 1 : 0,
-              Number(env.HOSTED_MONTHLY_LIMIT || 2500),
+              planCfg.id,
+              rbFlag,
+              planCfg.monthlyLimit,
               month
             )
             .run();
@@ -1373,21 +1381,26 @@ export async function onRequest(context) {
       .run();
 
     const subId = randomId('sub', 6);
-    const monthlyLimit = Math.max(1, Number(body.monthlyLimit || env.HOSTED_MONTHLY_LIMIT || 2500));
-    const removeBranding = Boolean(body.removeBranding ?? body.remove_branding);
+    const isFreeSignup = String(body.plan || '').trim().toLowerCase() === 'free';
+    const planCfg = getHostedPlanConfig(isFreeSignup ? 'free' : body.plan || 'starter');
+    const monthlyLimit = isFreeSignup
+      ? planCfg.monthlyLimit
+      : Math.max(1, Number(body.monthlyLimit || env.HOSTED_MONTHLY_LIMIT || planCfg.monthlyLimit));
+    const removeBranding = isFreeSignup ? false : Boolean(body.removeBranding ?? body.remove_branding);
     const month = currentUsageMonth();
     await db
       .prepare(`
         INSERT INTO subscriptions (
           id, account_id, stripe_customer_id, stripe_subscription_id, plan, status,
           remove_branding, monthly_limit, submissions_count, usage_month, updated_at
-        ) VALUES (?, ?, ?, ?, 'hosted_starter', 'active', ?, ?, 0, ?, datetime('now'))
+        ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 0, ?, datetime('now'))
       `)
       .bind(
         subId,
         accId,
         String(body.stripeCustomerId || ''),
         String(body.stripeSubscriptionId || ''),
+        planCfg.id,
         removeBranding ? 1 : 0,
         monthlyLimit,
         month
@@ -1630,6 +1643,18 @@ export async function onRequest(context) {
   if (pathname === '/api/hosted/domains' && method === 'POST') {
     if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
       return jsonResp(403, { error: 'Hosted account required.' });
+    }
+    const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first();
+    const policy = evaluateHostedPolicy({ formAccountId: edgeSession.accountId, subscription: sub });
+    const domCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM domains WHERE account_id = ?').bind(edgeSession.accountId).first();
+    const currentDomains = Number(domCountRow?.cnt || 0);
+    if (policy.maxDomains !== null && currentDomains >= policy.maxDomains) {
+      return jsonResp(403, {
+        error:
+          policy.maxDomains === 0
+            ? 'Custom domains require Starter (1 domain) or Unlimited (up to 5 domains).'
+            : `Your ${policy.planLabel} plan supports up to ${policy.maxDomains} custom domain${policy.maxDomains === 1 ? '' : 's'}. Upgrade to Unlimited for up to 5 domains.`,
+      });
     }
     const body = await request.json().catch(() => ({}));
     const hostname = validateCustomHostname(body.hostname || '');

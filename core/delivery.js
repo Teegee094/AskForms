@@ -60,7 +60,8 @@ export function buildCloudflareDeployUrl(repoHtmlUrl) {
 }
 
 export async function createStripeCheckoutSession({
-  plan = 'self-hosted',
+  plan = 'starter',
+  interval = 'month',
   domain = '',
   holder = '',
   email = '',
@@ -73,7 +74,10 @@ export async function createStripeCheckoutSession({
     return { ok: false, status: 400, error: 'STRIPE_API_KEY is not configured.' };
   }
 
-  const cleanPlan = plan === 'hosted' ? 'hosted' : 'self-hosted';
+  const rawPlan = String(plan || 'starter').trim().toLowerCase();
+  const isSelfHosted = rawPlan === 'self-hosted';
+  const tier = rawPlan === 'unlimited' || rawPlan === 'hosted_unlimited' ? 'unlimited' : 'starter';
+  const billingInterval = String(interval || 'month').toLowerCase() === 'year' ? 'year' : 'month';
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanHolder = String(holder || domain || 'Workspace').trim();
   const cleanDomain = String(domain || '')
@@ -85,44 +89,49 @@ export async function createStripeCheckoutSession({
   const params = new URLSearchParams();
   if (cleanEmail) params.set('customer_email', cleanEmail);
 
-  if (cleanPlan === 'hosted') {
-    const monthlyAud = Number(env.HOSTED_MONTHLY_PRICE_AUD || 15);
-    const addonAud = Number(env.BRANDING_ADDON_PRICE_AUD || 9);
-    const priceHosted = String(env.STRIPE_PRICE_HOSTED || '').trim();
-    const priceRemoveBranding = String(env.STRIPE_PRICE_REMOVE_BRANDING || '').trim();
+  if (!isSelfHosted) {
+    const isUnlimited = tier === 'unlimited';
+    const isAnnual = billingInterval === 'year';
+    const amountAud = isUnlimited
+      ? isAnnual
+        ? Number(env.HOSTED_UNLIMITED_ANNUAL_AUD || 399)
+        : Number(env.HOSTED_UNLIMITED_MONTHLY_AUD || 39)
+      : isAnnual
+        ? Number(env.HOSTED_STARTER_ANNUAL_AUD || 199)
+        : Number(env.HOSTED_STARTER_MONTHLY_AUD || 19);
+
+    const priceId = isUnlimited
+      ? String(isAnnual ? env.STRIPE_PRICE_UNLIMITED_ANNUAL || '' : env.STRIPE_PRICE_UNLIMITED_MONTHLY || '').trim()
+      : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || '' : env.STRIPE_PRICE_STARTER_MONTHLY || env.STRIPE_PRICE_HOSTED || '').trim();
 
     params.set('mode', 'subscription');
-    params.set('success_url', `${baseUrl}/admin/login?subscribed=1&session_id={CHECKOUT_SESSION_ID}`);
+    params.set('success_url', `${baseUrl}/admin/login?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
     params.set('cancel_url', `${baseUrl}/#pricing`);
     params.set('metadata[plan]', 'hosted');
+    params.set('metadata[tier]', tier);
+    params.set('metadata[interval]', billingInterval);
     params.set('metadata[holder]', cleanHolder);
     params.set('metadata[email]', cleanEmail);
-    params.set('metadata[remove_branding]', removeBranding ? 'true' : 'false');
+    params.set('metadata[remove_branding]', 'true');
 
-    if (priceHosted) {
-      params.set('line_items[0][price]', priceHosted);
+    if (priceId) {
+      params.set('line_items[0][price]', priceId);
       params.set('line_items[0][quantity]', '1');
     } else {
       params.set('line_items[0][price_data][currency]', 'aud');
-      params.set('line_items[0][price_data][recurring][interval]', 'month');
-      params.set('line_items[0][price_data][unit_amount]', String(Math.round(monthlyAud * 100)));
-      params.set('line_items[0][price_data][product_data][name]', 'AskForms Hosted Plan');
-      params.set('line_items[0][price_data][product_data][description]', 'Managed zero-storage forms hosting (2,500 submissions/mo)');
+      params.set('line_items[0][price_data][recurring][interval]', billingInterval);
+      params.set('line_items[0][price_data][unit_amount]', String(Math.round(amountAud * 100)));
+      params.set(
+        'line_items[0][price_data][product_data][name]',
+        isUnlimited ? 'AskForms Unlimited' : 'AskForms Starter'
+      );
+      params.set(
+        'line_items[0][price_data][product_data][description]',
+        isUnlimited
+          ? 'Unlimited forms & submissions (fair use), zero branding, up to 5 custom domains'
+          : 'Unlimited forms, 2,500 submissions/mo, zero branding, 1 custom domain'
+      );
       params.set('line_items[0][quantity]', '1');
-    }
-
-    if (removeBranding) {
-      if (priceRemoveBranding) {
-        params.set('line_items[1][price]', priceRemoveBranding);
-        params.set('line_items[1][quantity]', '1');
-      } else {
-        params.set('line_items[1][price_data][currency]', 'aud');
-        params.set('line_items[1][price_data][recurring][interval]', 'month');
-        params.set('line_items[1][price_data][unit_amount]', String(Math.round(addonAud * 100)));
-        params.set('line_items[1][price_data][product_data][name]', 'Remove AskForms Branding Add-on');
-        params.set('line_items[1][price_data][product_data][description]', 'White-label hosted forms without footer branding badge');
-        params.set('line_items[1][quantity]', '1');
-      }
     }
   } else {
     if (!cleanDomain || !cleanDomain.includes('.')) {

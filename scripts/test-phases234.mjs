@@ -273,9 +273,11 @@ async function runPhase2And3Tests() {
       assert.ok(!/Sparkles|reimagined|supercharged|unleash|effortlessly/i.test(html), `${pagePath} contains banned AI copy`);
       if (pagePath === '/') {
         assert.ok(html.includes('Jotform'));
-        assert.ok(html.includes('Self-Hosted'));
-        assert.ok(html.includes('Hosted'));
-        assert.ok(html.includes('remove_branding'));
+        assert.ok(html.includes('Typeform'));
+        assert.ok(html.includes('Fillout'));
+        assert.ok(html.includes('Tally'));
+        assert.ok(html.includes('Starter'));
+        assert.ok(html.includes('Unlimited'));
       }
       if (pagePath === '/docs/password-reset') {
         assert.ok(html.includes('ADMIN_RESET_TOKEN'));

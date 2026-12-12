@@ -12,9 +12,10 @@ function escapeHtml(str) {
 
 export function renderCommercialSitePage(workspace = {}, defaultFormId = 'template-quote', baseUrl = '') {
   const envObj = typeof process !== 'undefined' && process.env ? process.env : {};
-  const priceAud = Number(workspace.price_aud || envObj.LICENSE_PRICE_AUD || 149);
-  const hostedAud = Number(workspace.hosted_monthly_aud || envObj.HOSTED_MONTHLY_PRICE_AUD || 15);
-  const brandingAddonAud = Number(workspace.branding_addon_aud || envObj.BRANDING_ADDON_PRICE_AUD || 9);
+  const starterMonthly = Number(workspace.starter_monthly_aud || envObj.HOSTED_STARTER_MONTHLY_AUD || 19);
+  const starterAnnual = Number(workspace.starter_annual_aud || envObj.HOSTED_STARTER_ANNUAL_AUD || 199);
+  const unlimitedMonthly = Number(workspace.unlimited_monthly_aud || envObj.HOSTED_UNLIMITED_MONTHLY_AUD || 39);
+  const unlimitedAnnual = Number(workspace.unlimited_annual_aud || envObj.HOSTED_UNLIMITED_ANNUAL_AUD || 399);
   const templates = Object.values(SHOWCASE_TEMPLATES);
 
   const templateCardsHtml = templates
@@ -206,41 +207,81 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .pillar-card h3 { margin: 0 0 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; color: var(--petrol); }
     .pillar-card p { margin: 0; color: var(--ink-sub); font-size: 14.5px; }
 
+    .sec-head-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .sec-head-row .sec-head { margin-bottom: 0; }
+    .seg-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .seg-switch-btn {
+      padding: 7px 14px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .seg-switch-btn.active {
+      background: var(--petrol);
+      color: #ffffff;
+    }
+    .save-pill {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--teal-pill-bg);
+      color: var(--teal-ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .seg-switch-btn.active .save-pill {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
     .compare-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 18px; background: #ffffff; box-shadow: var(--shadow-sm); }
-    .compare-table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    .compare-table { width: 100%; border-collapse: collapse; min-width: 780px; }
     .compare-table th, .compare-table td {
-      padding: 15px 18px;
+      padding: 14px 16px;
       text-align: left;
       border-bottom: 1px solid var(--border);
       vertical-align: top;
-      font-size: 14px;
+      font-size: 13.5px;
     }
     .compare-table tr:last-child td { border-bottom: 0; }
     .compare-table th { background: var(--canvas); font-weight: 700; color: var(--ink); }
     .compare-col-highlight { background: #f4fbfa; }
     .compare-table th.compare-col-highlight { background: var(--teal-pill-bg); color: var(--teal-ink); }
+    .compare-note { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
 
-    .pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
     .price-card { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
-    .price-top h3 { margin: 0 0 6px; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
-    .price-num { font-size: 40px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin: 14px 0 6px; font-variant-numeric: tabular-nums; color: var(--petrol); }
+    .price-top h3 { margin: 0 0 6px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .price-num { font-size: 36px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin: 14px 0 4px; font-variant-numeric: tabular-nums; color: var(--petrol); }
     .price-period { font-size: 14px; font-weight: 600; color: var(--muted); }
-    .price-list { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: 9px; font-size: 14px; color: var(--ink-sub); }
+    .price-sub { font-size: 12.5px; font-weight: 600; color: var(--teal-ink); min-height: 18px; margin-bottom: 8px; }
+    .price-list { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--ink-sub); }
     .price-list li::before { content: "✓ "; color: var(--teal-ink); font-weight: 700; }
-    .addon-toggle {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--canvas);
-      border: 1px solid var(--border);
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tier-form { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .tier-form { display: flex; flex-direction: column; gap: 9px; padding-top: 16px; border-top: 1px solid var(--border); }
     .tier-form input {
       width: 100%;
       height: 40px;
@@ -248,10 +289,11 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-radius: 10px;
       border: 1px solid var(--border);
       font: inherit;
-      font-size: 14px;
+      font-size: 13.5px;
       background: #ffffff;
       color: var(--ink);
     }
+    .tier-err { display: none; font-size: 12.5px; color: #b91c1c; font-weight: 500; }
 
     .tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
     .tpl-card {
@@ -289,19 +331,19 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         <div class="hero-frame">
           <div class="hero-ambient-orb" aria-hidden="true"></div>
           <div>
-            <h1>Pay once. Host forms on your own domain forever.</h1>
+            <h1>Fast, white-label forms that never store your responses.</h1>
             <p class="hero-copy">
-              Zero form submission storage, unlimited forms on Cloudflare's free tier, Classic and Card layouts, conditional logic, PDF attachments, and HMAC-signed webhooks without Jotform bloat or recurring SaaS lock-in.
+              Zero submission storage at the Cloudflare edge, Classic and Card layouts, conditional logic, PDF attachments, custom domains, and HMAC-signed webhooks at a fraction of Jotform, Typeform, or Fillout pricing.
             </p>
             <div class="hero-ctas">
-              <a class="btn-hero-primary" href="#pricing">Buy Self-Hosted ($${priceAud} Once)</a>
-              <a class="btn-hero-secondary" href="#pricing">Start Hosted ($${hostedAud}/mo)</a>
+              <a class="btn-hero-primary" href="#pricing">Start Free ($0)</a>
+              <a class="btn-hero-secondary" href="#compare">Compare Competitors</a>
               <a class="btn-hero-secondary" href="/app?demo=1">Open Demo Studio</a>
             </div>
             <div class="hero-reassurance">
               <span>✓ Zero submission storage</span>
-              <span>✓ Unlimited self-hosted forms</span>
-              <span>✓ Your own Cloudflare domain</span>
+              <span>✓ White-label from $${starterMonthly} AUD/mo</span>
+              <span>✓ Custom domain included</span>
             </div>
           </div>
 
@@ -331,146 +373,208 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
       <div class="pillars-grid">
         <article class="card pillar-card">
-          <h3>Pay Once. Host on Your Own Domain Forever.</h3>
-          <p>Point <code class="mono">forms.yourcompany.com</code> to your own free Cloudflare Workers account in under 5 minutes. Zero hosting bills, automatic SSL, and 100,000 free requests per day.</p>
+          <h3>We Never Store Your Form Data.</h3>
+          <p>Submissions validate at the Cloudflare edge and pass directly to your email (with PDF summaries &amp; file uploads), Google Sheets, Make, Zapier, n8n, or CRM webhook, then disappear from memory.</p>
         </article>
         <article class="card pillar-card">
-          <h3>We Never Store Your Form Data.</h3>
-          <p>Submissions validate at the edge and pass directly to your email (with PDF summaries &amp; file uploads), Google Sheets, Make, Zapier, n8n, or CRM webhook, then disappear from memory.</p>
+          <h3>White-Label &amp; Custom Domain From $${starterMonthly}/mo.</h3>
+          <p>Point <code class="mono">forms.yourcompany.com</code> with automatic SSL and zero AskForms branding on Starter and Unlimited plans. No Enterprise paywall required.</p>
         </article>
         <article class="card pillar-card">
           <h3>Just Forms. Zero Bloat.</h3>
           <p>No end-of-year sale popups, no AI copilot pills covering save buttons, and no Tables, Apps, or Boards bundled into your workspace.</p>
         </article>
         <article class="card pillar-card">
-          <h3>Hands-Off Hosted Option Available.</h3>
-          <p>Prefer not to touch Cloudflare or GitHub? Choose our Hosted Subscription for instant workspace provisioning, custom CNAME support, and an optional branding-removal add-on.</p>
+          <h3>Predictable Edge Scale Without Meter Traps.</h3>
+          <p>Start free with 250 monthly submissions, move to Starter for 2,500 white-label submissions, or unlock Unlimited submissions and 5 custom domains for $${unlimitedMonthly} AUD/mo.</p>
         </article>
       </div>
     </section>
 
-    <!-- AskForms vs Jotform Comparison -->
+    <!-- Interactive Competitor Comparison -->
     <section id="compare" class="sec">
-      <div class="sec-head">
-        <h2>AskForms vs. Jotform</h2>
-        <p>Side-by-side comparison across cost, privacy, custom domains, and operational control.</p>
+      <div class="sec-head-row">
+        <div class="sec-head">
+          <h2>Compare AskForms by tier</h2>
+          <p>Toggle between Free, Starter, and Unlimited to see how AskForms stacks up against Jotform, Typeform, Fillout, and Tally.</p>
+        </div>
+        <div class="seg-switch" role="group" aria-label="Select comparison tier">
+          <button type="button" class="seg-switch-btn" data-compare-tier="free">Free ($0)</button>
+          <button type="button" class="seg-switch-btn active" data-compare-tier="starter">Starter ($${starterMonthly}/mo)</button>
+          <button type="button" class="seg-switch-btn" data-compare-tier="unlimited">Unlimited ($${unlimitedMonthly}/mo)</button>
+        </div>
       </div>
       <div class="compare-wrap">
-        <table class="compare-table">
+        <table class="compare-table" id="competitor-compare-table">
           <thead>
             <tr>
               <th>Dimension</th>
-              <th>Jotform</th>
-              <th class="compare-col-highlight">AskForms Tier 1: Self-Hosted</th>
-              <th>AskForms Tier 2: Hosted</th>
+              <th class="compare-col-highlight" id="cmp-head-askforms">AskForms Starter</th>
+              <th id="cmp-head-jotform">Jotform Bronze</th>
+              <th id="cmp-head-typeform">Typeform Basic</th>
+              <th id="cmp-head-fillout">Fillout Starter</th>
+              <th id="cmp-head-tally">Tally Pro</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="competitor-compare-body">
             <tr>
-              <td><strong>Pricing Model</strong></td>
-              <td>Recurring SaaS plans with strict limits on forms, submissions, and branding removal</td>
-              <td class="compare-col-highlight"><strong>$${priceAud} AUD one-time</strong> ("purchase and forget")</td>
-              <td><strong>$${hostedAud} AUD/month</strong> (+$${brandingAddonAud}/mo to remove branding)</td>
+              <td><strong>Monthly Price (AUD)</strong></td>
+              <td class="compare-col-highlight"><strong>$${starterMonthly} AUD/mo</strong></td>
+              <td>~$60 AUD/mo ($39 USD)</td>
+              <td>~$60 AUD/mo ($39 USD)</td>
+              <td>~$29 AUD/mo ($19 USD)</td>
+              <td>~$44 AUD/mo ($29 USD)</td>
             </tr>
             <tr>
-              <td><strong>Hosting &amp; Domain</strong></td>
-              <td>Hosted on jotform.com (custom domains gated behind Enterprise)</td>
-              <td class="compare-col-highlight">Your own domain (<code class="mono">forms.yourcompany.com</code>) on Cloudflare Free Tier ($0/mo)</td>
-              <td>Managed on AskForms Edge with optional custom domain CNAME</td>
+              <td><strong>Annual Price (AUD)</strong></td>
+              <td class="compare-col-highlight"><strong>$${starterAnnual} AUD/yr</strong> (save 13%)</td>
+              <td>~$628 AUD/yr ($408 USD)</td>
+              <td>~$517 AUD/yr ($336 USD)</td>
+              <td>~$277 AUD/yr ($180 USD)</td>
+              <td>~$446 AUD/yr ($290 USD)</td>
             </tr>
             <tr>
-              <td><strong>Branding</strong></td>
-              <td>Jotform badge on free and starter tiers</td>
-              <td class="compare-col-highlight"><strong>100% White-Label</strong> (zero AskForms branding)</td>
-              <td>Subtle footer badge by default; toggleable add-on sets <code class="mono">remove_branding: true</code></td>
+              <td><strong>Active Forms</strong></td>
+              <td class="compare-col-highlight"><strong>Unlimited</strong></td>
+              <td>25 forms</td>
+              <td>Unlimited</td>
+              <td>Unlimited</td>
+              <td>Unlimited</td>
             </tr>
             <tr>
-              <td><strong>Form Submission Data</strong></td>
-              <td>Stored on Jotform servers by default</td>
-              <td class="compare-col-highlight"><strong>Zero vendor storage</strong> (direct pass-through to your destinations)</td>
-              <td><strong>Zero-retention pass-through</strong> (never saved in database; monthly counter only)</td>
+              <td><strong>Monthly Submissions</strong></td>
+              <td class="compare-col-highlight"><strong>2,500 / mo</strong></td>
+              <td>1,000 / mo</td>
+              <td>100 / mo</td>
+              <td>2,000 / mo</td>
+              <td>Unlimited (fair use)</td>
             </tr>
             <tr>
-              <td><strong>Forms &amp; Volume Limits</strong></td>
-              <td>Strict monthly submission and form caps per tier</td>
-              <td class="compare-col-highlight">Unlimited forms and submissions within Cloudflare's 100k req/day free tier</td>
-              <td>2,500 monthly forwarded submissions tracked via single counter</td>
+              <td><strong>Remove Branding</strong></td>
+              <td class="compare-col-highlight"><strong>Included</strong></td>
+              <td>Included</td>
+              <td>Locked to Plus (~$120/mo)</td>
+              <td>Locked to Pro (~$75/mo)</td>
+              <td>Included</td>
             </tr>
             <tr>
-              <td><strong>Best For</strong></td>
-              <td>Teams wanting an all-in-one SaaS suite</td>
-              <td class="compare-col-highlight">Agencies, NDIS, healthcare, legal, and teams eliminating SaaS fees</td>
-              <td>Businesses wanting instant managed hosting without Cloudflare setup</td>
+              <td><strong>Custom Domain</strong></td>
+              <td class="compare-col-highlight"><strong>1 custom domain + SSL</strong></td>
+              <td>Enterprise only</td>
+              <td>Enterprise only</td>
+              <td>Locked to Business (~$137/mo)</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <td><strong>Submission Data Storage</strong></td>
+              <td class="compare-col-highlight"><strong>Zero storage (pass-through)</strong></td>
+              <td>Stored on vendor servers</td>
+              <td>Stored on vendor servers</td>
+              <td>Stored on vendor servers</td>
+              <td>Stored on vendor servers</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p class="compare-note">Competitor AUD equivalents converted from published USD list prices (~1.54 AUD/USD). AskForms never stores respondent submission payloads on our servers.</p>
     </section>
 
-    <!-- Two-Tier Pricing -->
+    <!-- 3-Tier Hosted Subscription Pricing -->
     <section id="pricing" class="sec">
-      <div class="sec-head">
-        <h2>Simple two-tier pricing</h2>
-        <p>Start with one-time self-hosted ownership or let us host at the edge with zero submission storage.</p>
+      <div class="sec-head-row">
+        <div class="sec-head">
+          <h2>Simple subscription pricing</h2>
+          <p>Start free with zero credit card required, or upgrade for white-label branding, custom domains, and unlimited scale.</p>
+        </div>
+        <div class="seg-switch" role="group" aria-label="Select billing cycle">
+          <button type="button" class="seg-switch-btn active" data-billing-interval="month">Monthly</button>
+          <button type="button" class="seg-switch-btn" data-billing-interval="year">Annual <span class="save-pill">Save up to 15%</span></button>
+        </div>
       </div>
-      <div class="pricing-grid">
-        <!-- Tier 1: One-Time Self-Hosted -->
-        <article class="card price-card" style="border-color:#0d9488;">
-          <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <h3 style="margin:0;">One-Time Self-Hosted</h3>
-              <span class="tag tag-teal">100% White-Label</span>
-            </div>
-            <div class="price-num">$${priceAud} AUD <span class="price-period">one-time</span></div>
-            <p style="margin:0;color:var(--muted);font-size:14px;">Own your forms engine forever on Cloudflare Free Tier ($0/mo hosting).</p>
-            <ul class="price-list">
-              <li>1-click private GitHub repo delivery + <code class="mono">wrangler.jsonc</code> setup</li>
-              <li>Custom domain (<code class="mono">forms.yourcompany.com</code>) with automatic SSL</li>
-              <li>Built-in <code class="mono">/admin/setup</code> wizard &amp; <code class="mono">/admin/reset</code> recovery</li>
-              <li>Classic + Card modes, 21 field types, conditional logic, PDF &amp; HMAC webhooks</li>
-              <li>Zero ongoing fees or submission caps</li>
-            </ul>
-          </div>
-          <form id="checkout-self-hosted-form" class="tier-form">
-            <input name="domain" type="text" placeholder="Your forms domain (e.g. forms.burracare.com)" required />
-            <input name="email" type="email" placeholder="Receipt email address" required />
-            <button type="submit" class="btn btn-primary" style="width:100%;">Buy Self-Hosted ($${priceAud} AUD)</button>
-            <div style="display:flex;align-items:center;justify-content:space-between;font-size:13px;padding-top:4px;">
-              <a href="/self-hosted-guide" style="color:var(--teal-ink);font-weight:600;text-decoration:none;">How Self-Hosting Works</a>
-              <a href="/docs/password-reset" style="color:var(--muted);text-decoration:none;">Recovery Docs</a>
-            </div>
-          </form>
-        </article>
 
-        <!-- Tier 2: Hosted Subscription -->
+      <div class="pricing-grid">
+        <!-- T0: Free -->
         <article class="card price-card">
           <div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <h3 style="margin:0;">Hosted Subscription</h3>
-              <span class="tag">Managed Edge</span>
+              <h3 style="margin:0;">Free</h3>
+              <span class="tag">Starter Sandbox</span>
             </div>
-            <div class="price-num">
-              <span id="hosted-price-display">$${hostedAud}</span> AUD
-              <span class="price-period">/ month</span>
-            </div>
-            <p style="margin:0;color:var(--muted);font-size:14px;">Instant workspace on our Cloudflare Edge with zero submission retention.</p>
+            <div class="price-num">$0 <span class="price-period">/ month</span></div>
+            <div class="price-sub">Free forever, no card required</div>
+            <p style="margin:0;color:var(--muted);font-size:13.5px;">Launch real pass-through forms in minutes on askforms.app.</p>
             <ul class="price-list">
-              <li>Up to 2,500 monthly forwarded submissions (zero payload storage)</li>
-              <li>Webhooks, Resend/Postmark email + PDF summaries, Google Sheets &amp; QR codes</li>
-              <li>Custom CNAME domain mapping (<code class="mono">forms.yourcompany.com</code>)</li>
-              <li>Subtle "Powered by AskForms" footer badge included by default</li>
-              <li>Optional paid add-on removes branding across all forms</li>
+              <li>Up to 3 active forms</li>
+              <li>250 monthly forwarded submissions</li>
+              <li>Classic + Card layouts &amp; all 21 field types</li>
+              <li>Conditional logic, webhooks, Google Sheets &amp; QR codes</li>
+              <li>Hosted on <code class="mono">askforms.app/f/...</code> with AskForms badge</li>
             </ul>
           </div>
-          <form id="checkout-hosted-form" class="tier-form">
-            <label class="addon-toggle">
-              <span>Remove AskForms branding (+$${brandingAddonAud} AUD/mo)</span>
-              <input id="hosted-remove-branding-cb" type="checkbox" name="removeBranding" style="width:18px;height:18px;" />
-            </label>
-            <input name="holder" type="text" placeholder="Organization name (e.g. Harbour Plumbing)" required />
+          <form id="signup-free-form" class="tier-form">
+            <input name="orgName" type="text" placeholder="Organization name" required />
             <input name="email" type="email" placeholder="Work email address" required />
-            <button id="hosted-checkout-btn" type="submit" class="btn btn-teal" style="width:100%;">Start Hosted Plan ($${hostedAud} AUD/mo)</button>
-            <div id="checkout-msg" style="display:none;font-size:13px;color:#b91c1c;"></div>
+            <input name="password" type="password" minlength="8" placeholder="Create password (8+ chars)" required />
+            <button type="submit" class="btn btn-secondary" style="width:100%;">Start Free ($0)</button>
+            <div class="tier-err" id="free-signup-err"></div>
+          </form>
+        </article>
+
+        <!-- T1: Starter -->
+        <article class="card price-card" style="border-color:#0d9488;box-shadow:0 16px 34px -18px rgba(13,148,136,0.28);">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <h3 style="margin:0;">Starter</h3>
+              <span class="tag tag-teal">Most Popular</span>
+            </div>
+            <div class="price-num">
+              <span id="starter-price-num">$${starterMonthly}</span> AUD
+              <span class="price-period" id="starter-price-period">/ month</span>
+            </div>
+            <div class="price-sub" id="starter-price-sub">Or $${starterAnnual} AUD/year (save $${starterMonthly * 12 - starterAnnual})</div>
+            <p style="margin:0;color:var(--muted);font-size:13.5px;">White-label forms on your own domain for growing teams.</p>
+            <ul class="price-list">
+              <li>Unlimited active forms</li>
+              <li>2,500 monthly forwarded submissions (zero storage)</li>
+              <li><strong>Zero AskForms branding</strong> included</li>
+              <li><strong>1 custom domain</strong> (<code class="mono">forms.yourdomain.com</code>) + SSL</li>
+              <li>Email PDF summaries, file uploads, password gate &amp; Turnstile</li>
+            </ul>
+          </div>
+          <form id="checkout-starter-form" class="tier-form">
+            <input name="holder" type="text" placeholder="Organization name" required />
+            <input name="email" type="email" placeholder="Work email address" required />
+            <button id="starter-checkout-btn" type="submit" class="btn btn-primary" style="width:100%;">Start Starter ($${starterMonthly} AUD/mo)</button>
+            <div class="tier-err" id="starter-checkout-err"></div>
+          </form>
+        </article>
+
+        <!-- T2: Unlimited -->
+        <article class="card price-card">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <h3 style="margin:0;">Unlimited</h3>
+              <span class="tag">Agencies &amp; Scale</span>
+            </div>
+            <div class="price-num">
+              <span id="unlimited-price-num">$${unlimitedMonthly}</span> AUD
+              <span class="price-period" id="unlimited-price-period">/ month</span>
+            </div>
+            <div class="price-sub" id="unlimited-price-sub">Or $${unlimitedAnnual} AUD/year (save $${unlimitedMonthly * 12 - unlimitedAnnual})</div>
+            <p style="margin:0;color:var(--muted);font-size:13.5px;">Unmetered submission flow and multi-brand custom domains.</p>
+            <ul class="price-list">
+              <li>Unlimited active forms</li>
+              <li><strong>Unlimited submissions</strong> (50,000/mo fair-use policy)</li>
+              <li><strong>Zero AskForms branding</strong> included</li>
+              <li><strong>Up to 5 custom domains</strong> with automatic SSL</li>
+              <li>Priority HMAC webhook retries &amp; multi-destination routing</li>
+            </ul>
+          </div>
+          <form id="checkout-unlimited-form" class="tier-form">
+            <input name="holder" type="text" placeholder="Organization name" required />
+            <input name="email" type="email" placeholder="Work email address" required />
+            <button id="unlimited-checkout-btn" type="submit" class="btn btn-teal" style="width:100%;">Start Unlimited ($${unlimitedMonthly} AUD/mo)</button>
+            <div class="tier-err" id="unlimited-checkout-err"></div>
           </form>
         </article>
       </div>
@@ -512,65 +616,203 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      var baseHosted = ${hostedAud};
-      var addonHosted = ${brandingAddonAud};
-      var rbCb = document.getElementById('hosted-remove-branding-cb');
-      var priceEl = document.getElementById('hosted-price-display');
-      var hostedBtn = document.getElementById('hosted-checkout-btn');
-      if (rbCb) {
-        rbCb.addEventListener('change', function () {
-          var total = rbCb.checked ? baseHosted + addonHosted : baseHosted;
-          if (priceEl) priceEl.textContent = '$' + total;
-          if (hostedBtn) hostedBtn.textContent = 'Start Hosted Plan ($' + total + ' AUD/mo)';
+      // Interactive Competitor Comparison Matrix by Tier
+      var COMPARE_DATA = {
+        free: {
+          headers: ['AskForms Free', 'Jotform Starter', 'Typeform Free', 'Fillout Free', 'Tally Free'],
+          rows: [
+            ['Monthly Price (AUD)', '$0', '$0', '$0', '$0', '$0'],
+            ['Annual Price (AUD)', '$0', '$0', '$0', '$0', '$0'],
+            ['Active Forms', '3 forms', '5 forms', 'Unlimited (10 Q max)', 'Unlimited', 'Unlimited'],
+            ['Monthly Submissions', '250 / mo', '100 / mo', '10 / mo', '1,000 / mo', 'Unlimited (fair use)'],
+            ['Remove Branding', 'Upgrade to Starter ($${starterMonthly}/mo)', 'Upgrade to Bronze (~$60/mo)', 'Upgrade to Plus (~$120/mo)', 'Upgrade to Pro (~$75/mo)', 'Upgrade to Pro (~$44/mo)'],
+            ['Custom Domain', 'Upgrade to Starter ($${starterMonthly}/mo)', 'Enterprise only', 'Enterprise only', 'Business (~$137/mo)', 'Upgrade to Pro (~$44/mo)'],
+            ['Submission Data Storage', 'Zero storage (pass-through)', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers']
+          ]
+        },
+        starter: {
+          headers: ['AskForms Starter', 'Jotform Bronze', 'Typeform Basic', 'Fillout Starter', 'Tally Pro'],
+          rows: [
+            ['Monthly Price (AUD)', '$${starterMonthly} AUD/mo', '~$60 AUD/mo ($39 USD)', '~$60 AUD/mo ($39 USD)', '~$29 AUD/mo ($19 USD)', '~$44 AUD/mo ($29 USD)'],
+            ['Annual Price (AUD)', '$${starterAnnual} AUD/yr (save 13%)', '~$628 AUD/yr ($408 USD)', '~$517 AUD/yr ($336 USD)', '~$277 AUD/yr ($180 USD)', '~$446 AUD/yr ($290 USD)'],
+            ['Active Forms', 'Unlimited', '25 forms', 'Unlimited', 'Unlimited', 'Unlimited'],
+            ['Monthly Submissions', '2,500 / mo', '1,000 / mo', '100 / mo', '2,000 / mo', 'Unlimited (fair use)'],
+            ['Remove Branding', 'Included', 'Included', 'Locked to Plus (~$120/mo)', 'Locked to Pro (~$75/mo)', 'Included'],
+            ['Custom Domain', '1 custom domain + SSL', 'Enterprise only', 'Enterprise only', 'Locked to Business (~$137/mo)', 'Included'],
+            ['Submission Data Storage', 'Zero storage (pass-through)', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers']
+          ]
+        },
+        unlimited: {
+          headers: ['AskForms Unlimited', 'Jotform Silver', 'Typeform Plus', 'Fillout Business', 'Tally Pro'],
+          rows: [
+            ['Monthly Price (AUD)', '$${unlimitedMonthly} AUD/mo', '~$75 AUD/mo ($49 USD)', '~$120 AUD/mo ($79 USD)', '~$137 AUD/mo ($89 USD)', '~$44 AUD/mo ($29 USD)'],
+            ['Annual Price (AUD)', '$${unlimitedAnnual} AUD/yr (save 15%)', '~$720 AUD/yr ($468 USD)', '~$1,035 AUD/yr ($672 USD)', '~$1,386 AUD/yr ($900 USD)', '~$446 AUD/yr ($290 USD)'],
+            ['Active Forms', 'Unlimited', '50 forms', 'Unlimited', 'Unlimited', 'Unlimited'],
+            ['Monthly Submissions', 'Unlimited (50k/mo fair use)', '2,500 / mo', '1,000 / mo', 'Unlimited', 'Unlimited (fair use)'],
+            ['Remove Branding', 'Included', 'Included', 'Included', 'Included', 'Included'],
+            ['Custom Domain', 'Up to 5 custom domains + SSL', 'Enterprise only', 'Enterprise only', 'Included', 'Included'],
+            ['Submission Data Storage', 'Zero storage (pass-through)', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers', 'Stored on vendor servers']
+          ]
+        }
+      };
+
+      function esc(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function renderCompareTier(tierKey) {
+        var data = COMPARE_DATA[tierKey] || COMPARE_DATA.starter;
+        var ids = ['cmp-head-askforms', 'cmp-head-jotform', 'cmp-head-typeform', 'cmp-head-fillout', 'cmp-head-tally'];
+        ids.forEach(function (id, i) {
+          var el = document.getElementById(id);
+          if (el) el.textContent = data.headers[i];
+        });
+        var tbody = document.getElementById('competitor-compare-body');
+        if (!tbody) return;
+        tbody.innerHTML = data.rows.map(function (row) {
+          return '<tr>' +
+            '<td><strong>' + esc(row[0]) + '</strong></td>' +
+            '<td class="compare-col-highlight"><strong>' + esc(row[1]) + '</strong></td>' +
+            '<td>' + esc(row[2]) + '</td>' +
+            '<td>' + esc(row[3]) + '</td>' +
+            '<td>' + esc(row[4]) + '</td>' +
+            '<td>' + esc(row[5]) + '</td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      document.querySelectorAll('[data-compare-tier]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var tier = btn.getAttribute('data-compare-tier');
+          document.querySelectorAll('[data-compare-tier]').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          renderCompareTier(tier);
+        });
+      });
+
+      // Billing Interval Toggle (Monthly vs Annual)
+      var billingInterval = 'month';
+      var starterMonthly = ${starterMonthly};
+      var starterAnnual = ${starterAnnual};
+      var unlimitedMonthly = ${unlimitedMonthly};
+      var unlimitedAnnual = ${unlimitedAnnual};
+
+      function syncBillingUi() {
+        var isYear = billingInterval === 'year';
+        var sNum = document.getElementById('starter-price-num');
+        var sPer = document.getElementById('starter-price-period');
+        var sSub = document.getElementById('starter-price-sub');
+        var sBtn = document.getElementById('starter-checkout-btn');
+        var uNum = document.getElementById('unlimited-price-num');
+        var uPer = document.getElementById('unlimited-price-period');
+        var uSub = document.getElementById('unlimited-price-sub');
+        var uBtn = document.getElementById('unlimited-checkout-btn');
+
+        if (sNum) sNum.textContent = '$' + (isYear ? starterAnnual : starterMonthly);
+        if (sPer) sPer.textContent = isYear ? '/ year' : '/ month';
+        if (sSub) sSub.textContent = isYear
+          ? 'Save $' + (starterMonthly * 12 - starterAnnual) + ' AUD/yr (~$' + (starterAnnual / 12).toFixed(2) + '/mo)'
+          : 'Or $' + starterAnnual + ' AUD/year (save $' + (starterMonthly * 12 - starterAnnual) + ')';
+        if (sBtn) sBtn.textContent = 'Start Starter ($' + (isYear ? starterAnnual + ' AUD/yr' : starterMonthly + ' AUD/mo') + ')';
+
+        if (uNum) uNum.textContent = '$' + (isYear ? unlimitedAnnual : unlimitedMonthly);
+        if (uPer) uPer.textContent = isYear ? '/ year' : '/ month';
+        if (uSub) uSub.textContent = isYear
+          ? 'Save $' + (unlimitedMonthly * 12 - unlimitedAnnual) + ' AUD/yr (~$' + (unlimitedAnnual / 12).toFixed(2) + '/mo)'
+          : 'Or $' + unlimitedAnnual + ' AUD/year (save $' + (unlimitedMonthly * 12 - unlimitedAnnual) + ')';
+        if (uBtn) uBtn.textContent = 'Start Unlimited ($' + (isYear ? unlimitedAnnual + ' AUD/yr' : unlimitedMonthly + ' AUD/mo') + ')';
+      }
+
+      document.querySelectorAll('[data-billing-interval]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          billingInterval = btn.getAttribute('data-billing-interval') === 'year' ? 'year' : 'month';
+          document.querySelectorAll('[data-billing-interval]').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          syncBillingUi();
+        });
+      });
+
+      // Free Tier Instant Signup
+      var freeForm = document.getElementById('signup-free-form');
+      if (freeForm) {
+        freeForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var errEl = document.getElementById('free-signup-err');
+          var btn = freeForm.querySelector('button[type="submit"]');
+          if (errEl) errEl.style.display = 'none';
+          btn.disabled = true;
+          btn.textContent = 'Creating workspace...';
+          try {
+            var fd = new FormData(freeForm);
+            var res = await fetch('/api/hosted/signup', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                plan: 'free',
+                orgName: fd.get('orgName') || '',
+                email: fd.get('email') || '',
+                password: fd.get('password') || ''
+              })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Could not create free workspace.');
+            window.location.href = '/app';
+          } catch (err) {
+            if (errEl) {
+              errEl.textContent = err.message;
+              errEl.style.display = 'block';
+            }
+            btn.disabled = false;
+            btn.textContent = 'Start Free ($0)';
+          }
         });
       }
 
-      async function handleCheckout(formEl, plan, submitBtn, defaultLabel) {
+      // Paid Tier Stripe Checkout (Starter & Unlimited)
+      async function handlePaidCheckout(formEl, plan, errId) {
         var fd = new FormData(formEl);
-        var msg = document.getElementById('checkout-msg');
-        if (msg) msg.style.display = 'none';
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Starting checkout...';
+        var errEl = document.getElementById(errId);
+        var btn = formEl.querySelector('button[type="submit"]');
+        var origLabel = btn.textContent;
+        if (errEl) errEl.style.display = 'none';
+        btn.disabled = true;
+        btn.textContent = 'Starting checkout...';
         try {
           var res = await fetch('/api/checkout', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               plan: plan,
-              domain: fd.get('domain') || '',
+              interval: billingInterval,
               holder: fd.get('holder') || '',
               email: fd.get('email') || '',
-              removeBranding: Boolean(fd.get('removeBranding'))
+              removeBranding: true
             })
           });
           var data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data.checkoutUrl) throw new Error(data.error || 'Checkout unavailable in preview.');
+          if (!res.ok || !data.checkoutUrl) throw new Error(data.error || 'Checkout unavailable right now.');
           window.location.href = data.checkoutUrl;
         } catch (err) {
-          if (msg) {
-            msg.textContent = err.message;
-            msg.style.display = 'block';
+          if (errEl) {
+            errEl.textContent = err.message;
+            errEl.style.display = 'block';
           }
-          submitBtn.disabled = false;
-          submitBtn.textContent = defaultLabel;
+          btn.disabled = false;
+          btn.textContent = origLabel;
         }
       }
 
-      var shForm = document.getElementById('checkout-self-hosted-form');
-      if (shForm) {
-        shForm.addEventListener('submit', function (e) {
+      var starterForm = document.getElementById('checkout-starter-form');
+      if (starterForm) {
+        starterForm.addEventListener('submit', function (e) {
           e.preventDefault();
-          var btn = shForm.querySelector('button[type="submit"]');
-          handleCheckout(shForm, 'self-hosted', btn, 'Buy Self-Hosted ($${priceAud} AUD)');
+          handlePaidCheckout(starterForm, 'starter', 'starter-checkout-err');
         });
       }
 
-      var hForm = document.getElementById('checkout-hosted-form');
-      if (hForm) {
-        hForm.addEventListener('submit', function (e) {
+      var unlimitedForm = document.getElementById('checkout-unlimited-form');
+      if (unlimitedForm) {
+        unlimitedForm.addEventListener('submit', function (e) {
           e.preventDefault();
-          var total = rbCb && rbCb.checked ? baseHosted + addonHosted : baseHosted;
-          handleCheckout(hForm, 'hosted', hostedBtn, 'Start Hosted Plan ($' + total + ' AUD/mo)');
+          handlePaidCheckout(unlimitedForm, 'unlimited', 'unlimited-checkout-err');
         });
       }
     })();
