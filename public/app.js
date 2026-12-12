@@ -2637,7 +2637,7 @@ function renderProfileDrawer() {
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div class="field-label" style="margin-bottom:2px;">Workspace Settings</div>
         <button type="button" class="btn btn-secondary btn-sm" data-nav="workspace" style="justify-content:flex-start;">${icons.palette} Brand Kit &amp; White-Label</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-open-addon="domains" style="justify-content:flex-start;">${icons.sliders} Custom Domains &amp; Access</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-open-addon-drawer="domains" style="justify-content:flex-start;">${icons.sliders} Custom Domains &amp; Access</button>
       </div>
 
       <div style="padding-top:16px;border-top:1px solid var(--border-subtle);margin-top:auto;">
