@@ -909,237 +909,190 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .story-stage {
       position: relative;
       border-radius: 26px;
-      min-height: 460px;
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
+      aspect-ratio: 4 / 3;
+      min-height: 410px;
       overflow: hidden;
       border: 1px solid var(--line);
-      background: var(--petrol-deep);
-      color: #ffffff;
-      box-shadow: 0 32px 68px -32px rgba(12, 38, 43, 0.3);
-      transition: background-color 420ms var(--spring), border-color 420ms ease, box-shadow 420ms ease;
+      background: #0f2e34;
+      box-shadow: 0 32px 68px -32px rgba(12, 38, 43, 0.28);
+      transition: background-color 420ms var(--spring), border-color 420ms ease;
     }
-    .story-stage::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-      background-size: 36px 36px;
-      opacity: 0.9;
-    }
-    .story-stage[data-scene="0"] {
-      background: linear-gradient(155deg, #0b2429 0%, #14383e 100%);
-      border-color: rgba(20, 56, 62, 0.9);
-      color: #ffffff;
-    }
-    .story-stage[data-scene="1"] {
-      background: #f1f6f8;
-      border-color: var(--line);
-      color: var(--petrol);
-    }
-    .story-stage[data-scene="2"] {
-      background: var(--teal-wash);
-      border-color: #bfe4de;
-      color: var(--petrol);
-    }
-    .story-stage[data-scene="3"] {
-      background: #f8fbfc;
-      border-color: var(--line);
-      color: var(--petrol);
-    }
-    .story-stage[data-scene="1"]::before,
-    .story-stage[data-scene="2"]::before,
-    .story-stage[data-scene="3"]::before {
-      background-image:
-        linear-gradient(to right, rgba(20, 56, 62, 0.045) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(20, 56, 62, 0.045) 1px, transparent 1px);
-    }
+    .story-stage[data-scene="0"] { background: #0f2e34; border-color: rgba(20, 56, 62, 0.85); }
+    .story-stage[data-scene="1"] { background: #eef4f6; border-color: var(--line); }
+    .story-stage[data-scene="2"] { background: #e6f5f2; border-color: #bfe4de; }
+    .story-stage[data-scene="3"] { background: #f3f8f9; border-color: var(--line); }
 
     .story-viewport {
-      position: relative;
-      flex: 1;
-      min-height: 344px;
-      z-index: 2;
+      position: absolute;
+      inset: 0;
     }
     .story-scene {
       position: absolute;
       inset: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 16px;
       opacity: 0;
-      transform: translate3d(0, 18px, 0) scale(0.98);
+      transform: scale(1.045);
       pointer-events: none;
-      transition: opacity 340ms ease, transform 420ms var(--spring);
+      transition: opacity 420ms ease, transform 620ms var(--spring);
     }
     .story-scene.is-active {
       opacity: 1;
-      transform: translate3d(0, 0, 0) scale(1);
+      transform: scale(1);
       pointer-events: auto;
     }
-
-    /* Scene 0: Live Edge Pass-Through Pipeline */
-    .sc-pipe-card {
-      background: rgba(8, 28, 32, 0.72);
-      border: 1px solid rgba(79, 209, 197, 0.24);
-      border-radius: 16px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+    .story-art {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
-    .sc-pipe-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: rgba(240, 253, 250, 0.85);
-    }
-    .sc-pipe-badge {
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(79, 209, 197, 0.16);
-      color: var(--mint);
-      font-weight: 600;
-      font-size: 11.5px;
-    }
-    .sc-pipe-track {
-      position: relative;
-      height: 6px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
-      overflow: hidden;
-    }
-    .sc-pipe-pulse {
+    /* Crisp 2D floating badge over 3D clay render (Eddie.eco style) */
+    .story-float-badge {
       position: absolute;
-      inset: 0;
-      width: 42%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, transparent 0%, var(--mint) 65%, #ffffff 100%);
-      animation: pipeFlow 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-    }
-    @keyframes pipeFlow {
-      from { transform: translate3d(-110%, 0, 0); }
-      to { transform: translate3d(260%, 0, 0); }
-    }
-    .sc-pipe-nodes {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-    }
-    .sc-pipe-node {
-      padding: 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 12px;
-      color: rgba(240, 253, 250, 0.88);
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .sc-pipe-node strong {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--mint);
-    }
-    .sc-zero-banner {
-      display: flex;
+      top: 18px;
+      left: 18px;
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      padding: 13px 16px;
-      border-radius: 12px;
-      background: rgba(79, 209, 197, 0.12);
-      border: 1px solid rgba(79, 209, 197, 0.3);
+      gap: 8px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(20, 56, 62, 0.1);
+      box-shadow: 0 10px 24px -12px rgba(12, 38, 43, 0.26);
       font-family: var(--font-mono);
-      font-size: 12.5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--petrol);
+      transform: translate3d(0, 8px, 0);
+      opacity: 0;
+      transition: opacity 320ms ease 120ms, transform 420ms var(--spring) 120ms;
+    }
+    .story-scene.is-active .story-float-badge {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    .story-float-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--teal);
+      flex-shrink: 0;
+    }
+
+    /* Floating frosted scene switcher dock at bottom of 3D stage */
+    .story-tabs {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      z-index: 4;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 5px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border: 1px solid rgba(20, 56, 62, 0.12);
+      box-shadow: 0 14px 30px -16px rgba(12, 38, 43, 0.25);
+    }
+    .story-tab-btn {
+      padding: 8px 6px;
+      border-radius: 9px;
+      border: 0;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+    .story-tab-btn:hover { color: var(--petrol); }
+    .story-tab-btn.is-active {
+      background: var(--petrol);
       color: #ffffff;
     }
-    .sc-zero-banner strong { color: var(--mint); }
 
-    /* Scene 1: Live White-Label Browser Mockup */
-    .sc-browser {
+    /* Compact 4-Card Zero-Trace Architecture Bento (below Compare) */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .bento-card {
       background: #ffffff;
       border: 1px solid var(--line);
-      border-radius: 16px;
-      overflow: hidden;
-      box-shadow: 0 22px 44px -26px rgba(12, 38, 43, 0.25);
-    }
-    .sc-browser-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 14px;
-      background: #f4f8f9;
-      border-bottom: 1px solid var(--line);
-    }
-    .sc-dots { display: inline-flex; gap: 6px; }
-    .sc-dots i { width: 8px; height: 8px; border-radius: 50%; background: #c5d6dc; display: block; }
-    .sc-url-pill {
-      flex: 1;
-      text-align: center;
-      padding: 5px 10px;
-      border-radius: 7px;
-      background: #ffffff;
-      border: 1px solid var(--line);
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--petrol);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .sc-browser-body {
-      padding: 20px;
+      border-radius: 18px;
+      padding: 26px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      justify-content: space-between;
+      gap: 18px;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
     }
-    .sc-mock-title {
-      font-family: var(--font-display);
-      font-size: 18px;
+    .bento-card:hover {
+      border-color: var(--line-strong);
+      box-shadow: 0 18px 36px -28px rgba(20, 56, 62, 0.22);
+    }
+    .bento-7 { grid-column: span 7; }
+    .bento-5 { grid-column: span 5; }
+    .bento-dark {
+      background: var(--petrol);
+      border-color: var(--petrol);
+      color: #ffffff;
+    }
+    .bento-dark:hover { border-color: var(--teal); }
+    .bento-wash {
+      background: var(--teal-wash);
+      border-color: #c5e6e1;
+    }
+    .bento-title {
+      margin: 0 0 6px;
+      font-size: 20px;
       font-weight: 700;
       color: var(--petrol);
     }
-    .sc-mock-input {
-      height: 36px;
-      border-radius: 8px;
-      border: 1px solid var(--line);
-      background: #f8fbfc;
-      padding: 0 12px;
-      display: flex;
-      align-items: center;
-      font-size: 12.5px;
+    .bento-dark .bento-title { color: #ffffff; }
+    .bento-copy {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
       color: var(--ink-muted);
+      max-width: 42ch;
     }
-    .sc-mock-foot {
+    .bento-dark .bento-copy { color: rgba(240, 253, 250, 0.8); }
+    .edge-stat-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-top: 8px;
-      border-top: 1px solid var(--line);
-      font-size: 11.5px;
-      color: var(--ink-muted);
-    }
-    .sc-mock-badge {
+      gap: 14px;
+      padding: 12px 15px;
+      border-radius: 12px;
+      background: rgba(8, 26, 30, 0.65);
+      border: 1px solid rgba(79, 209, 197, 0.2);
       font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: var(--teal-wash);
-      color: var(--teal-ink);
-      transition: opacity 200ms ease;
+      font-size: 12px;
+      color: rgba(240, 253, 250, 0.9);
     }
-    .sc-mock-badge.is-hidden { opacity: 0; }
+    .edge-stat-ok { color: var(--mint); font-weight: 600; }
+    .domain-demo-box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .domain-demo-url {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--petrol);
+    }
     .mini-switch {
       height: 30px;
       padding: 0 11px;
@@ -1158,41 +1111,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-color: var(--petrol);
       color: #ffffff;
     }
-
-    /* Scene 2: Live Conditional Logic Canvas */
-    .sc-logic-card {
-      background: #ffffff;
-      border: 1px solid #bfe4de;
-      border-radius: 16px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      box-shadow: 0 18px 36px -24px rgba(13, 148, 136, 0.22);
-    }
-    .sc-rule-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: #f4f8f9;
-      border: 1px solid var(--line);
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--petrol);
-    }
-    .sc-rule-pill strong { color: var(--teal-ink); }
-    .sc-rule-branch {
-      margin-left: 18px;
-      padding: 12px 14px;
-      border-left: 2px solid var(--teal);
-      background: rgba(13, 148, 136, 0.06);
-      border-radius: 0 10px 10px 0;
-      font-size: 13px;
-      color: var(--petrol);
-      font-weight: 600;
-    }
     .field-chip-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
     .field-chip {
       padding: 7px 12px;
@@ -1203,90 +1121,15 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-weight: 600;
       color: var(--petrol);
     }
-
-    /* Scene 3: Live Stack Destination Router */
-    .sc-stack-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .sc-stack-row {
-      background: #ffffff;
-      border: 1px solid var(--line);
-      border-radius: 13px;
-      padding: 14px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      box-shadow: 0 10px 24px -20px rgba(12, 38, 43, 0.18);
-    }
-    .sc-stack-name {
-      font-weight: 700;
-      font-size: 14px;
-      color: var(--petrol);
-    }
-    .sc-stack-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--teal-ink);
-    }
-    .sc-stack-status::before {
-      content: "";
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--teal);
-    }
-
-    /* Bottom Scene Switcher Pills inside Sticky Stage */
-    .story-tabs {
-      position: relative;
-      z-index: 3;
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 6px;
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    .story-stage[data-scene="1"] .story-tabs,
-    .story-stage[data-scene="2"] .story-tabs,
-    .story-stage[data-scene="3"] .story-tabs {
-      border-top-color: rgba(20, 56, 62, 0.12);
-    }
-    .story-tab-btn {
-      padding: 8px 6px;
+    .dest-inline { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dest-tag {
+      padding: 8px 13px;
       border-radius: 9px;
-      border: 1px solid transparent;
-      background: transparent;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 500;
-      color: rgba(240, 253, 250, 0.65);
-      cursor: pointer;
-      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
-    }
-    .story-tab-btn.is-active {
-      background: rgba(79, 209, 197, 0.18);
-      border-color: rgba(79, 209, 197, 0.45);
-      color: #ffffff;
-    }
-    .story-stage[data-scene="1"] .story-tab-btn,
-    .story-stage[data-scene="2"] .story-tab-btn,
-    .story-stage[data-scene="3"] .story-tab-btn {
-      color: var(--ink-muted);
-    }
-    .story-stage[data-scene="1"] .story-tab-btn.is-active,
-    .story-stage[data-scene="2"] .story-tab-btn.is-active,
-    .story-stage[data-scene="3"] .story-tab-btn.is-active {
-      background: var(--petrol);
-      border-color: var(--petrol);
-      color: #ffffff;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--petrol);
     }
 
     /* Right Scrollable Story Beats */
@@ -1679,9 +1522,10 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       }
       .story-split { grid-template-columns: 1fr; gap: 28px; }
       .story-stage-col { position: relative; top: 0; }
-      .story-stage { min-height: 410px; }
+      .story-stage { min-height: 360px; }
       .story-step { min-height: auto; padding: 24px 22px; opacity: 1; }
       .story-step.is-active { transform: none; }
+      .bento-7, .bento-5 { grid-column: span 12; }
       .pricing-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 820px) {
@@ -1697,8 +1541,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       .calc-toggles { grid-template-columns: 1fr; }
       .calc-seg .slide-seg-btn { padding: 8px 4px; font-size: 12px; }
       .story-sheet { border-radius: 24px 24px 0 0; padding: 52px 0 64px; }
-      .story-stage { padding: 20px 16px; min-height: 390px; }
-      .sc-pipe-nodes { grid-template-columns: 1fr; }
+      .story-stage { min-height: 290px; }
       .story-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sec-band { padding: 52px 0; }
     }
@@ -1715,7 +1558,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       <nav class="fn-nav-area" id="fn-nav-area" aria-label="Primary">
         <div class="fn-hover-pill" id="fn-hover-pill" aria-hidden="true"></div>
         <ul class="fn-links">
-          <li><a href="#features">Architecture</a></li>
+          <li><a href="#features">Product</a></li>
           <li><a href="#compare">Compare</a></li>
           <li><a href="#pricing">Pricing</a></li>
           <li><a href="#templates">Templates</a></li>
@@ -1912,145 +1755,83 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
     </div>
 
-    <!-- Eddie.eco-Inspired Overlapping Sheet + Sticky Split Showcase -->
+    <!-- Product Showcase: Eddie.eco-Inspired Overlapping Sheet + Sticky 3D Visual Stage -->
     <section id="features" class="story-sheet">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
-            <h2 class="sec-title">Engineered to leave zero trace.</h2>
-            <p class="sec-sub">Scroll through how every submission moves from your domain straight to your stack.</p>
+            <h2 class="sec-title">Forms that feel like your brand.</h2>
+            <p class="sec-sub">Build in minutes, share anywhere, and route every answer straight to the tools your team already uses.</p>
           </div>
         </div>
 
         <div class="story-split">
-          <!-- Sticky Left Visual Stage that morphs as you scroll -->
+          <!-- Sticky Left 3D Visual Stage that morphs as you scroll -->
           <div class="story-stage-col">
             <div class="story-stage" id="story-stage" data-scene="0">
               <div class="story-viewport">
-                <!-- Scene 0: Pass-through edge execution -->
+                <!-- Scene 0: Build -->
                 <div class="story-scene is-active" data-story-scene="0">
-                  <div class="sc-pipe-card">
-                    <div class="sc-pipe-row">
-                      <span>POST /f/intake</span>
-                      <span class="sc-pipe-badge">Edge validated</span>
-                    </div>
-                    <div class="sc-pipe-track"><div class="sc-pipe-pulse"></div></div>
-                    <div class="sc-pipe-nodes">
-                      <div class="sc-pipe-node">
-                        <strong>PDF Email</strong>
-                        <span>Resend / SMTP</span>
-                      </div>
-                      <div class="sc-pipe-node">
-                        <strong>Webhook</strong>
-                        <span>HMAC-SHA256</span>
-                      </div>
-                      <div class="sc-pipe-node">
-                        <strong>Sheets</strong>
-                        <span>Row appended</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="sc-zero-banner">
-                    <span>Server retention</span>
-                    <strong>0.00 KB · Purged in 14 ms</strong>
-                  </div>
+                  <img class="story-art" src="/assets/scene-builder.webp" alt="Modular form builder with toggle, signature, and file upload fields" width="1120" height="840" decoding="async" />
+                  <div class="story-float-badge"><span class="story-float-dot"></span>21 fields · Classic &amp; Card layouts</div>
                 </div>
 
-                <!-- Scene 1: White-label custom domain -->
+                <!-- Scene 1: Brand -->
                 <div class="story-scene" data-story-scene="1">
-                  <div class="sc-browser">
-                    <div class="sc-browser-bar">
-                      <span class="sc-dots"><i></i><i></i><i></i></span>
-                      <span class="sc-url-pill" id="demo-domain-url">https://forms.yourcompany.com/intake</span>
-                      <button type="button" class="mini-switch is-on" id="demo-whitelabel-toggle">White-label</button>
-                    </div>
-                    <div class="sc-browser-body">
-                      <div class="sc-mock-title">Client Onboarding</div>
-                      <div class="sc-mock-input">Full name</div>
-                      <div class="sc-mock-input">Work email address</div>
-                      <div class="sc-mock-foot">
-                        <span>Cloudflare SSL active</span>
-                        <span class="sc-mock-badge is-hidden" id="demo-badge-pill">Powered by AskForms</span>
-                      </div>
-                    </div>
-                  </div>
+                  <img class="story-art" src="/assets/scene-brand.webp" alt="Custom branded form on desktop and mobile with SSL security" width="1120" height="840" loading="lazy" decoding="async" />
+                  <div class="story-float-badge"><span class="story-float-dot"></span>forms.yourcompany.com · Zero badge</div>
                 </div>
 
-                <!-- Scene 2: 21 fields & live logic -->
+                <!-- Scene 2: Share -->
                 <div class="story-scene" data-story-scene="2">
-                  <div class="sc-logic-card">
-                    <div class="sc-rule-pill"><strong>IF</strong> <span>team_size</span> <strong>IS</strong> <span>Enterprise</span></div>
-                    <div class="sc-rule-branch">Show &amp; require: Security Review Contact + Signed NDA upload</div>
-                  </div>
-                  <div class="field-chip-cloud">
-                    <span class="field-chip">Signature Pad</span>
-                    <span class="field-chip">File Upload</span>
-                    <span class="field-chip">Input Masks</span>
-                    <span class="field-chip">URL Prefill</span>
-                    <span class="field-chip">Card &amp; Classic</span>
-                  </div>
+                  <img class="story-art" src="/assets/scene-share.webp" alt="Smartphone scanning a printed QR code next to a slide-over web form" width="1120" height="840" loading="lazy" decoding="async" />
+                  <div class="story-float-badge"><span class="story-float-dot"></span>Inline · Slide-over · Printable QR</div>
                 </div>
 
-                <!-- Scene 3: Direct to your existing stack -->
+                <!-- Scene 3: Deliver -->
                 <div class="story-scene" data-story-scene="3">
-                  <div class="sc-stack-list">
-                    <div class="sc-stack-row">
-                      <span class="sc-stack-name">Resend / SMTP</span>
-                      <span class="sc-stack-status">PDF summary attached</span>
-                    </div>
-                    <div class="sc-stack-row">
-                      <span class="sc-stack-name">HMAC Webhooks</span>
-                      <span class="sc-stack-status">200 OK · Signed</span>
-                    </div>
-                    <div class="sc-stack-row">
-                      <span class="sc-stack-name">Google Sheets</span>
-                      <span class="sc-stack-status">Row appended</span>
-                    </div>
-                    <div class="sc-stack-row">
-                      <span class="sc-stack-name">Make · Zapier · n8n</span>
-                      <span class="sc-stack-status">3x retry on 5xx</span>
-                    </div>
-                  </div>
+                  <img class="story-art" src="/assets/scene-deliver.webp" alt="Submitted PDF summary gliding into an inbox tray and spreadsheet grid" width="1120" height="840" loading="lazy" decoding="async" />
+                  <div class="story-float-badge"><span class="story-float-dot"></span>Instant PDF · Sheets · 0 KB stored</div>
                 </div>
               </div>
 
-              <div class="story-tabs" role="tablist" aria-label="Architecture scenes">
-                <button type="button" class="story-tab-btn is-active" data-story-tab="0">01 Edge</button>
-                <button type="button" class="story-tab-btn" data-story-tab="1">02 Domain</button>
-                <button type="button" class="story-tab-btn" data-story-tab="2">03 Logic</button>
-                <button type="button" class="story-tab-btn" data-story-tab="3">04 Stack</button>
+              <div class="story-tabs" role="tablist" aria-label="Product workflow scenes">
+                <button type="button" class="story-tab-btn is-active" data-story-tab="0">01 Build</button>
+                <button type="button" class="story-tab-btn" data-story-tab="1">02 Brand</button>
+                <button type="button" class="story-tab-btn" data-story-tab="2">03 Share</button>
+                <button type="button" class="story-tab-btn" data-story-tab="3">04 Deliver</button>
               </div>
             </div>
           </div>
 
-          <!-- Scrollable Right Story Chapters -->
+          <!-- Scrollable Right Product Chapters -->
           <div class="story-steps" id="story-steps">
             <article class="story-step is-active" data-story-step="0">
-              <span class="story-pill is-petrol">Zero storage</span>
-              <h3 class="story-step-title">Pass-through edge execution</h3>
-              <p class="story-step-copy">Every submission is validated in Cloudflare Worker memory, dispatched to your destinations, and wiped immediately. Nothing sits in a vendor database.</p>
-              <div class="story-step-meta">0 bytes stored · Cloudflare edge runtime</div>
+              <span class="story-pill is-petrol">Form builder</span>
+              <h3 class="story-step-title">Drag, drop, and publish in minutes</h3>
+              <p class="story-step-copy">Pick a clean multi-column Classic form or a guided one-question-at-a-time Card flow. Add signatures, file uploads, and smart rules that only ask what is relevant.</p>
+              <div class="story-step-meta">All 21 fields &amp; conditional logic included on every plan</div>
             </article>
 
             <article class="story-step" data-story-step="1">
               <span class="story-pill">White-label</span>
-              <h3 class="story-step-title">Your domain. Zero badge.</h3>
-              <p class="story-step-copy">Serve forms on forms.yourcompany.com with automatic SSL and zero AskForms branding from Starter upward. Toggle the preview on the left to see the difference.</p>
+              <h3 class="story-step-title">Your domain, your logo, zero badge</h3>
+              <p class="story-step-copy">Publish on forms.yourcompany.com with your colours, typography, and automatic SSL. No AskForms watermark from Starter upward, so clients never feel handed off.</p>
               <div class="story-step-meta">Included from Starter ($${starterMonthly} AUD/mo)</div>
             </article>
 
             <article class="story-step" data-story-step="2">
-              <span class="story-pill">Form builder</span>
-              <h3 class="story-step-title">21 fields &amp; conditional logic</h3>
-              <p class="story-step-copy">Build multi-column Classic or step-by-step Card flows with show, hide, require, and routing rules, plus signatures, file uploads, masks, and URL prefill.</p>
-              <div class="story-step-meta">All 21 fields available on every tier</div>
+              <span class="story-pill">Every channel</span>
+              <h3 class="story-step-title">Embed anywhere or print a QR code</h3>
+              <p class="story-step-copy">Drop a slide-over drawer or inline form onto your site, send a prefilled link by email, or print a crisp vector QR code for reception desks, clinics, and event booths.</p>
+              <div class="story-step-meta">Drawer · Popup · Inline embed · Vector QR</div>
             </article>
 
             <article class="story-step" data-story-step="3">
-              <span class="story-pill is-petrol">Routing</span>
-              <h3 class="story-step-title">Direct to your existing stack</h3>
-              <p class="story-step-copy">Attach pure-JS PDF summaries to emails, sign webhooks with HMAC-SHA256, append rows to Google Sheets, or trigger Make, Zapier, and n8n with automatic retries.</p>
-              <div class="story-step-meta">HMAC-SHA256 signatures · 3x exponential retry</div>
+              <span class="story-pill is-petrol">Direct delivery</span>
+              <h3 class="story-step-title">Instant PDFs straight to your inbox &amp; sheets</h3>
+              <p class="story-step-copy">The moment someone hits submit, a clean PDF summary lands in your inbox and updates your spreadsheet or CRM, without customer answers ever sitting on our servers.</p>
+              <div class="story-step-meta">Email PDF · Google Sheets · Webhooks · Zero storage</div>
             </article>
           </div>
         </div>
@@ -2058,7 +1839,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     </section>
 
     <!-- Interactive Competitor Comparison -->
-    <section id="compare" class="sec-band is-white reveal">
+    <section id="compare" class="sec-band reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
@@ -2150,7 +1931,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     </section>
 
     <!-- 3-Tier Pricing -->
-    <section id="pricing" class="sec-band reveal">
+    <section id="pricing" class="sec-band is-white reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
           <div>
@@ -2245,6 +2026,68 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           </article>
         </div>
         <p class="pricing-footnote">All accounts sign in via email magic link (set a password anytime inside the app). Free tier is limited to 1 workspace per domain.</p>
+      </div>
+    </section>
+
+    <!-- Compact Zero-Trace Engineering Bento (for technical & compliance teams) -->
+    <section id="architecture" class="sec-band reveal">
+      <div class="af-wrap">
+        <div class="sec-head-row">
+          <div>
+            <h2 class="sec-title">Engineered to leave zero trace.</h2>
+            <p class="sec-sub">Built on Cloudflare Workers so customer submissions pass through in memory and vanish.</p>
+          </div>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-7 bento-dark">
+            <div>
+              <h3 class="bento-title">Pass-through edge execution</h3>
+              <p class="bento-copy">Validate in memory, dispatch your PDF email and signed webhook, then purge immediately.</p>
+            </div>
+            <div class="edge-stat-row">
+              <span>POST /f/intake</span>
+              <span class="edge-stat-ok">200 OK · 0 KB stored</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-5 sheen-card">
+            <div>
+              <h3 class="bento-title">Your domain. Zero badge.</h3>
+              <p class="bento-copy">White-label hosting and SSL included from Starter.</p>
+            </div>
+            <div class="domain-demo-box">
+              <span class="domain-demo-url" id="demo-domain-url">forms.yourcompany.com</span>
+              <button type="button" class="mini-switch is-on" id="demo-whitelabel-toggle">White-label</button>
+            </div>
+          </article>
+
+          <article class="bento-card bento-5 bento-wash">
+            <div>
+              <h3 class="bento-title">21 fields &amp; live logic</h3>
+              <p class="bento-copy">Classic or Card layouts with show, hide, require, and routing rules.</p>
+            </div>
+            <div class="field-chip-cloud">
+              <span class="field-chip">Signature</span>
+              <span class="field-chip">File Upload</span>
+              <span class="field-chip">Input Masks</span>
+              <span class="field-chip">URL Prefill</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-7 sheen-card">
+            <div>
+              <h3 class="bento-title">Direct to your existing stack</h3>
+              <p class="bento-copy">Forward responses with automatic retries straight into your tools.</p>
+            </div>
+            <div class="dest-inline">
+              <span class="dest-tag">Resend / SMTP</span>
+              <span class="dest-tag">HMAC Webhooks</span>
+              <span class="dest-tag">Google Sheets</span>
+              <span class="dest-tag">Make · Zapier · n8n</span>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
 
