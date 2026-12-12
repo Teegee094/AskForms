@@ -10,6 +10,13 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const WHITE_BRAND_MARK_SVG = `<svg width="24" height="24" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+  <rect x="20" y="34" width="200" height="28" rx="14" fill="currentColor"/>
+  <rect x="20" y="78" width="200" height="28" rx="14" fill="currentColor"/>
+  <path d="M34 122H206A14 14 0 0 1 206 150H194L174 134A22 22 0 0 0 140 150H34A14 14 0 0 1 34 122Z" fill="currentColor"/>
+  <path d="M161 146L210 185L188 189L196 208L181 214L173 195L156 206Z" fill="#4FD1C5"/>
+</svg>`;
+
 export function renderCommercialSitePage(workspace = {}, defaultFormId = 'template-quote', baseUrl = '') {
   const envObj = typeof process !== 'undefined' && process.env ? process.env : {};
   const starterMonthly = Number(workspace.starter_monthly_aud || envObj.HOSTED_STARTER_MONTHLY_AUD || 19);
@@ -52,8 +59,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
       --bg: #f4f8f9;
       --surface: #ffffff;
-      --petrol: #14383e;
+      --petrol-void: #081c20;
       --petrol-deep: #0c262b;
+      --petrol: #14383e;
       --teal: #0d9488;
       --teal-ink: #0f766e;
       --mint: #4fd1c5;
@@ -81,17 +89,17 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       FLOATING SCROLL HEADER (SUBTLE FROSTED TRANSPARENCY ON SCROLL)
+       ADAPTIVE FLOATING SCROLL HEADER + MAGNETIC HOVER INDICATOR
        ============================================================ */
     .float-nav-wrap {
       position: fixed;
-      top: 14px;
+      top: 16px;
       left: 0;
       right: 0;
       z-index: 120;
       display: flex;
       justify-content: center;
-      padding: 0 16px;
+      padding: 0 18px;
       pointer-events: none;
     }
     .float-nav {
@@ -105,22 +113,24 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(20, 56, 62, 0.1);
+      background: rgba(10, 31, 36, 0.56);
+      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
+      border: 1px solid rgba(79, 209, 197, 0.18);
       border-radius: 14px;
-      box-shadow: 0 8px 24px -16px rgba(12, 38, 43, 0.16);
+      box-shadow: 0 14px 36px -18px rgba(4, 14, 17, 0.6);
       overflow: hidden;
-      transition: max-width 260ms var(--spring), background-color 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+      transition: max-width 280ms var(--spring), background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
     }
     .float-nav.is-scrolled {
       max-width: 960px;
+    }
+    .float-nav.is-light {
       background: rgba(255, 255, 255, 0.72);
       backdrop-filter: blur(18px) saturate(160%);
       -webkit-backdrop-filter: blur(18px) saturate(160%);
       border-color: rgba(20, 56, 62, 0.14);
-      box-shadow: 0 18px 40px -20px rgba(12, 38, 43, 0.28);
+      box-shadow: 0 18px 40px -20px rgba(12, 38, 43, 0.25);
     }
     .scroll-progress-line {
       position: absolute;
@@ -128,7 +138,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       bottom: 0;
       height: 2px;
       width: 100%;
-      background: var(--teal);
+      background: linear-gradient(90deg, var(--teal), var(--mint));
       transform-origin: left center;
       transform: scaleX(0);
       will-change: transform;
@@ -138,34 +148,59 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       align-items: center;
       gap: 9px;
       text-decoration: none;
-      color: var(--petrol);
+      color: #ffffff;
       font-family: var(--font-display);
       font-weight: 700;
       font-size: 16px;
       letter-spacing: -0.025em;
       flex-shrink: 0;
+      transition: color 200ms ease;
     }
-    .fn-links {
+    .float-nav.is-light .fn-brand { color: var(--petrol); }
+
+    .fn-nav-area {
+      position: relative;
       display: flex;
       align-items: center;
-      gap: 4px;
+    }
+    .fn-hover-pill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 200ms var(--spring), width 200ms var(--spring), opacity 140ms ease, background-color 200ms ease;
+    }
+    .float-nav.is-light .fn-hover-pill {
+      background: rgba(20, 56, 62, 0.07);
+    }
+    .fn-links {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 2px;
       list-style: none;
       margin: 0;
       padding: 0;
     }
     .fn-links a {
-      padding: 7px 12px;
+      display: inline-block;
+      padding: 7px 13px;
       border-radius: 8px;
       text-decoration: none;
       font-size: 13.5px;
       font-weight: 500;
-      color: var(--ink-muted);
-      transition: color 140ms ease, background-color 140ms ease;
+      color: rgba(240, 253, 250, 0.78);
+      transition: color 140ms ease;
     }
-    .fn-links a:hover {
-      color: var(--petrol);
-      background: rgba(20, 56, 62, 0.06);
-    }
+    .fn-links a:hover { color: #ffffff; }
+    .float-nav.is-light .fn-links a { color: var(--ink-muted); }
+    .float-nav.is-light .fn-links a:hover { color: var(--petrol); }
+
     .fn-actions {
       display: flex;
       align-items: center;
@@ -178,26 +213,34 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       text-decoration: none;
       font-size: 13px;
       font-weight: 600;
-      color: var(--petrol);
-      transition: background-color 140ms ease;
+      color: rgba(240, 253, 250, 0.88);
+      transition: background-color 140ms ease, color 140ms ease;
     }
-    .fn-ghost:hover { background: rgba(20, 56, 62, 0.06); }
+    .fn-ghost:hover { background: rgba(255, 255, 255, 0.1); color: #ffffff; }
+    .float-nav.is-light .fn-ghost { color: var(--petrol); }
+    .float-nav.is-light .fn-ghost:hover { background: rgba(20, 56, 62, 0.06); }
+
     .fn-cta {
       display: inline-flex;
       align-items: center;
       height: 38px;
       padding: 0 15px;
       border-radius: 9px;
-      background: var(--petrol);
-      color: #ffffff;
+      background: var(--mint);
+      color: var(--petrol-void);
       text-decoration: none;
       font-size: 13px;
-      font-weight: 600;
-      transition: background-color 140ms ease;
+      font-weight: 700;
+      transition: background-color 140ms ease, color 140ms ease;
     }
-    .fn-cta:hover { background: var(--petrol-deep); }
+    .fn-cta:hover { background: var(--mint-hover); }
+    .float-nav.is-light .fn-cta {
+      background: var(--petrol);
+      color: #ffffff;
+    }
+    .float-nav.is-light .fn-cta:hover { background: var(--petrol-deep); }
 
-    /* Containers & Buttons */
+    /* Shared Containers & Buttons */
     .af-wrap {
       width: 100%;
       max-width: 1180px;
@@ -221,41 +264,68 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       white-space: nowrap;
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
-    .af-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .af-btn:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
     .af-btn-primary { background: var(--petrol); color: #ffffff; }
     .af-btn-primary:hover { background: var(--petrol-deep); }
-    .af-btn-mint { background: var(--mint); color: var(--petrol-deep); }
+    .af-btn-mint { background: var(--mint); color: var(--petrol-void); font-weight: 700; }
     .af-btn-mint:hover { background: var(--mint-hover); }
     .af-btn-teal { background: var(--teal); color: #ffffff; }
     .af-btn-teal:hover { background: var(--teal-ink); }
     .af-btn-outline { background: #ffffff; color: var(--petrol); border-color: var(--line-strong); }
     .af-btn-outline:hover { background: #edf4f6; border-color: var(--petrol); }
+    .af-btn-dark-ghost {
+      background: rgba(255, 255, 255, 0.06);
+      color: #f0fdfa;
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .af-btn-dark-ghost:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(79, 209, 197, 0.5);
+    }
 
     /* ============================================================
-       HERO: BREATHING EDITORIAL CANVAS + COMPACT INTERACTIVE PREVIEW
+       HERO: FULL-BLEED KINETIC ZERO-TRACE ENGINE (60FPS CANVAS)
        ============================================================ */
-    .hero-sec {
-      padding: 132px 0 84px;
+    .hero-cinema {
       position: relative;
+      min-height: min(92vh, 880px);
+      padding: 132px 0 68px;
       background:
-        radial-gradient(circle at 1px 1px, rgba(20, 56, 62, 0.075) 1px, transparent 0);
-      background-size: 28px 28px;
+        radial-gradient(ellipse 80% 60% at 50% 0%, rgba(13, 148, 136, 0.22), transparent 70%),
+        linear-gradient(180deg, var(--petrol-void) 0%, var(--petrol-deep) 60%, var(--petrol) 100%);
+      color: #ffffff;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
-    .hero-layout {
+    .hero-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 3;
+    }
+
+    /* Editorial Masthead */
+    .hero-masthead {
       display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 460px);
-      gap: 56px;
-      align-items: center;
-    }
-    .hero-copy-col {
-      min-width: 0;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+      gap: 36px;
+      align-items: end;
+      margin-bottom: 44px;
     }
     .hero-h1 {
-      margin: 0 0 22px;
-      font-size: clamp(44px, 5.8vw, 76px);
+      margin: 0;
+      font-size: clamp(46px, 6.6vw, 88px);
       font-weight: 700;
-      line-height: 0.98;
-      color: var(--petrol);
+      line-height: 0.94;
+      color: #ffffff;
     }
     .hero-line {
       display: block;
@@ -263,199 +333,304 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
     .hero-line > span {
       display: inline-block;
-      animation: heroUnmask 360ms var(--spring) both;
+      animation: heroUnmask 380ms var(--spring) both;
     }
-    .hero-line:nth-child(2) > span { animation-delay: 75ms; }
+    .hero-line:nth-child(2) > span { animation-delay: 80ms; }
     .hero-serif {
       font-family: var(--font-serif);
       font-style: italic;
       font-weight: 400;
-      color: var(--teal-ink);
+      color: var(--mint);
       letter-spacing: -0.01em;
       padding-right: 4px;
     }
     @keyframes heroUnmask {
-      from { transform: translate3d(0, 105%, 0); opacity: 0; }
+      from { transform: translate3d(0, 108%, 0); opacity: 0; }
       to { transform: translate3d(0, 0, 0); opacity: 1; }
     }
+
+    .hero-side {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      padding-bottom: 6px;
+    }
     .hero-lead {
-      margin: 0 0 30px;
-      font-size: 16.5px;
-      line-height: 1.6;
-      color: var(--ink-muted);
-      max-width: 44ch;
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.62;
+      color: rgba(240, 253, 250, 0.8);
+      max-width: 38ch;
     }
     .hero-ctas {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
-      margin-bottom: 30px;
-    }
-    .hero-modes-label {
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--ink-muted);
-      margin-bottom: 10px;
     }
 
-    /* Compact Realistic Interactive Form Preview Card */
-    .preview-dock {
-      width: 100%;
-      max-width: 460px;
-      margin-left: auto;
-      background: var(--petrol-deep);
-      border-radius: 20px;
-      padding: 12px;
+    /* ============================================================
+       SIGNATURE INTERACTIVE MECHANISM: ZERO-TRACE TRANSMITTER STAGE
+       ============================================================ */
+    .tx-stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+      align-items: stretch;
+      background: rgba(8, 28, 32, 0.62);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       border: 1px solid rgba(79, 209, 197, 0.22);
-      box-shadow: 0 30px 60px -30px rgba(12, 38, 43, 0.52);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 36px 80px -30px rgba(3, 12, 14, 0.8);
     }
-    .preview-dock-bar {
+    .tx-pane {
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      min-width: 0;
+    }
+    .tx-pane-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 2px 6px 10px;
-    }
-    .win-dots {
-      display: inline-flex;
-      gap: 5px;
-    }
-    .win-dots span {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.24);
-    }
-    .dock-url {
+      gap: 12px;
       font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: rgba(240, 253, 250, 0.8);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .dock-frame-wrap {
-      background: #ffffff;
-      border-radius: 12px;
-      overflow: hidden;
-      position: relative;
-      min-height: 410px;
-      display: flex;
-      flex-direction: column;
-    }
-    .dock-poster {
-      flex: 1;
-      padding: 28px 24px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 20px;
-      background: #ffffff;
-    }
-    .dock-poster.is-hidden { display: none; }
-    .poster-skel {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .poster-head {
-      font-family: var(--font-display);
-      font-size: 20px;
-      font-weight: 700;
-      color: var(--petrol);
-      margin: 0;
-    }
-    .poster-sub {
-      font-size: 13px;
-      color: var(--ink-muted);
-      margin: 4px 0 0;
-    }
-    .poster-field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .poster-lbl {
       font-size: 12px;
-      font-weight: 600;
-      color: var(--petrol);
+      color: rgba(240, 253, 250, 0.65);
     }
-    .poster-inp {
-      height: 38px;
-      border-radius: 9px;
-      border: 1px solid var(--line);
-      background: var(--bg);
-      padding: 0 12px;
-      display: flex;
-      align-items: center;
-      font-size: 12.5px;
-      color: var(--ink-muted);
-    }
-    .poster-foot {
-      margin-top: auto;
-      padding-top: 14px;
-      border-top: 1px solid var(--line);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .hero-iframe {
-      width: 100%;
-      height: 430px;
-      border: 0;
-      display: none;
-      background: #ffffff;
-    }
-    .hero-iframe.is-live { display: block; }
-
-    /* 60fps Sliding Segmented Controls (Spring Thumb) */
-    .slide-seg {
-      position: relative;
+    .tx-live-dot {
       display: inline-flex;
       align-items: center;
-      padding: 4px;
-      border-radius: 10px;
-      background: #e7f0f3;
-      border: 1px solid var(--line);
+      gap: 7px;
+      color: var(--mint);
     }
-    .slide-seg-thumb {
-      position: absolute;
-      top: 4px;
-      left: 0;
-      height: calc(100% - 8px);
-      border-radius: 7px;
-      background: var(--petrol);
-      transition: transform 220ms var(--spring), width 220ms var(--spring);
-      pointer-events: none;
-      z-index: 1;
+    .tx-live-dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 12px var(--mint);
     }
-    .slide-seg-btn {
-      position: relative;
-      z-index: 2;
-      padding: 7px 14px;
-      border: 0;
-      border-radius: 7px;
-      background: transparent;
-      color: var(--ink-muted);
+
+    /* Interactive Mini Input Form */
+    .tx-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      transition: opacity 220ms ease, transform 240ms var(--spring);
+    }
+    .tx-inputs.is-dissolving {
+      opacity: 0.2;
+      transform: translate3d(18px, 0, 0);
+    }
+    .tx-field label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(240, 253, 250, 0.62);
+      margin-bottom: 5px;
+    }
+    .tx-field input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
       font-family: var(--font-body);
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 13.5px;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .tx-field input:focus {
+      outline: none;
+      border-color: var(--mint);
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .tx-route-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .tx-dest-picker {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tx-dest-opt {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(240, 253, 250, 0.78);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+    }
+    .tx-dest-opt.active {
+      border-color: var(--mint);
+      background: rgba(79, 209, 197, 0.16);
+      color: #ffffff;
+    }
+    .tx-send-btn {
+      height: 40px;
+      padding: 0 18px;
+      border-radius: 9px;
+      border: 0;
+      background: var(--mint);
+      color: var(--petrol-void);
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: color 160ms ease;
+      transition: background-color 140ms ease;
     }
-    .slide-seg-btn.active { color: #ffffff; }
+    .tx-send-btn:hover { background: var(--mint-hover); }
+
+    /* Center Edge Meridian */
+    .tx-meridian {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-left: 1px solid rgba(79, 209, 197, 0.14);
+      border-right: 1px solid rgba(79, 209, 197, 0.14);
+      background: rgba(79, 209, 197, 0.03);
+    }
+    .tx-meridian-beam {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 0%, rgba(79, 209, 197, 0.25) 50%, transparent 100%);
+      opacity: 0;
+      transition: opacity 220ms ease;
+      pointer-events: none;
+    }
+    .tx-meridian.is-pulsing .tx-meridian-beam { opacity: 1; }
+    .tx-meridian-core {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(79, 209, 197, 0.35);
+      background: var(--petrol-void);
+      display: grid;
+      place-items: center;
+      color: var(--mint);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      position: relative;
+      z-index: 2;
+      transition: border-color 180ms ease, box-shadow 180ms ease;
+    }
+    .tx-meridian.is-pulsing .tx-meridian-core {
+      border-color: var(--mint);
+      box-shadow: 0 0 24px rgba(79, 209, 197, 0.45);
+    }
+
+    /* Right Output + Zero-Retention Telemetry Vault */
+    .tx-telemetry {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .tx-metric-box {
+      padding: 13px 15px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .tx-metric-lbl {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(240, 253, 250, 0.56);
+      margin-bottom: 6px;
+    }
+    .tx-metric-val {
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .tx-metric-val.is-mint { color: var(--mint); }
+    .tx-receipt {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(4, 15, 18, 0.72);
+      border: 1px solid rgba(79, 209, 197, 0.16);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: rgba(240, 253, 250, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 44px;
+    }
+    .tx-receipt-tag {
+      color: var(--mint);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Subtle Hero Bottom Launch Dock for Real Form Previews */
+    .hero-dock-row {
+      margin-top: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+      color: rgba(240, 253, 250, 0.7);
+    }
+    .hero-dock-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .dock-chip-btn {
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: #f0fdfa;
+      font-family: var(--font-body);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .dock-chip-btn:hover {
+      background: rgba(79, 209, 197, 0.14);
+      border-color: var(--mint);
+    }
 
     /* ============================================================
        KINETIC CAPABILITY TICKER (SLOWS SMOOTHLY ON HOVER)
        ============================================================ */
     .ticker-band {
-      background: var(--petrol);
-      color: rgba(240, 253, 250, 0.9);
-      border-top: 1px solid rgba(79, 209, 197, 0.18);
-      border-bottom: 1px solid rgba(79, 209, 197, 0.18);
+      background: var(--petrol-void);
+      color: rgba(240, 253, 250, 0.86);
+      border-top: 1px solid rgba(79, 209, 197, 0.16);
+      border-bottom: 1px solid rgba(79, 209, 197, 0.16);
       overflow: hidden;
       padding: 15px 0;
     }
@@ -486,7 +661,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       CLEANED-UP ASYMMETRIC BENTO (CONCISE, ZERO NOISE)
+       CLEANED-UP ASYMMETRIC BENTO
        ============================================================ */
     .sec-band {
       padding: 76px 0;
@@ -630,11 +805,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: #ffffff;
     }
 
-    .field-chip-cloud {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
+    .field-chip-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
     .field-chip {
       padding: 7px 12px;
       border-radius: 8px;
@@ -645,11 +816,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
     }
 
-    .dest-inline {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
+    .dest-inline { display: flex; flex-wrap: wrap; gap: 8px; }
     .dest-tag {
       padding: 8px 13px;
       border-radius: 9px;
@@ -661,8 +828,45 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       INTERACTIVE COMPETITOR COMPARISON
+       60FPS SLIDING SEGMENTED CONTROL + COMPETITOR TABLE
        ============================================================ */
+    .slide-seg {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px;
+      border-radius: 10px;
+      background: #e7f0f3;
+      border: 1px solid var(--line);
+    }
+    .slide-seg-thumb {
+      position: absolute;
+      top: 4px;
+      left: 0;
+      height: calc(100% - 8px);
+      border-radius: 7px;
+      background: var(--petrol);
+      transition: transform 220ms var(--spring), width 220ms var(--spring);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .slide-seg-btn {
+      position: relative;
+      z-index: 2;
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 160ms ease;
+    }
+    .slide-seg-btn.active { color: #ffffff; }
+
     .compare-wrap {
       overflow-x: auto;
       border: 1px solid var(--line);
@@ -705,7 +909,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       ELEVATED EDITORIAL MONTHLY / YEARLY TOGGLE + 3-TIER PRICING
+       EDITORIAL MONTHLY / YEARLY SWITCH + 3-TIER PRICING
        ============================================================ */
     .billing-switch-wrap {
       display: inline-flex;
@@ -724,9 +928,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       cursor: pointer;
       transition: color 160ms ease;
     }
-    .billing-lbl.active {
-      color: var(--petrol);
-    }
+    .billing-lbl.active { color: var(--petrol); }
     .billing-track {
       position: relative;
       width: 56px;
@@ -736,7 +938,6 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border: 1px solid rgba(20, 56, 62, 0.22);
       background: var(--petrol);
       cursor: pointer;
-      transition: background-color 200ms ease, border-color 200ms ease;
     }
     .billing-track:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
     .billing-knob {
@@ -777,18 +978,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: #ffffff;
       box-shadow: 0 28px 56px -28px rgba(12, 38, 43, 0.52);
     }
-    .price-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .price-name {
-      margin: 0;
-      font-size: 21px;
-      font-weight: 700;
-      color: var(--petrol);
-    }
+    .price-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .price-name { margin: 0; font-size: 21px; font-weight: 700; color: var(--petrol); }
     .price-card.is-featured .price-name { color: #ffffff; }
     .price-badge {
       font-family: var(--font-mono);
@@ -808,19 +999,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       font-variant-numeric: tabular-nums;
     }
     .price-card.is-featured .price-num { color: #ffffff; }
-    .price-period {
-      font-family: var(--font-body);
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--ink-muted);
-    }
+    .price-period { font-family: var(--font-body); font-size: 14px; font-weight: 500; color: var(--ink-muted); }
     .price-card.is-featured .price-period { color: rgba(240, 253, 250, 0.72); }
-    .price-tagline {
-      margin: 8px 0 0;
-      font-size: 13.5px;
-      color: var(--ink-muted);
-      line-height: 1.5;
-    }
+    .price-tagline { margin: 8px 0 0; font-size: 13.5px; color: var(--ink-muted); line-height: 1.5; }
     .price-card.is-featured .price-tagline { color: rgba(240, 253, 250, 0.8); }
     .price-list {
       list-style: none;
@@ -837,17 +1018,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-top-color: rgba(255, 255, 255, 0.14);
       color: rgba(240, 253, 250, 0.94);
     }
-    .price-list li {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-    .price-list li::before {
-      content: "✓";
-      color: var(--teal-ink);
-      font-weight: 700;
-      flex-shrink: 0;
-    }
+    .price-list li { display: flex; align-items: baseline; gap: 8px; }
+    .price-list li::before { content: "✓"; color: var(--teal-ink); font-weight: 700; flex-shrink: 0; }
     .price-card.is-featured .price-list li::before { color: var(--mint); }
     .tier-form {
       display: flex;
@@ -880,12 +1052,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       border-color: var(--teal);
       box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
     }
-    .tier-err {
-      display: none;
-      font-size: 12.5px;
-      color: #b91c1c;
-      font-weight: 500;
-    }
+    .tier-err { display: none; font-size: 12.5px; color: #b91c1c; font-weight: 500; }
     .price-card.is-featured .tier-err { color: #fecaca; }
     .tier-ok {
       display: none;
@@ -897,18 +1064,12 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--petrol);
       line-height: 1.45;
     }
-    .pricing-footnote {
-      margin: 18px 0 0;
-      font-size: 13px;
-      color: var(--ink-muted);
-    }
+    .pricing-footnote { margin: 18px 0 0; font-size: 13px; color: var(--ink-muted); }
 
     /* ============================================================
-       UNIQUE EDITORIAL TEMPLATE INDEX (ZERO NUMBERS, ZERO EYEBROWS)
+       UNIQUE EDITORIAL TEMPLATES DIRECTORY
        ============================================================ */
-    .tpl-index {
-      border-top: 1px solid var(--line);
-    }
+    .tpl-index { border-top: 1px solid var(--line); }
     .tpl-index-row {
       width: 100%;
       text-align: left;
@@ -928,10 +1089,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       background: var(--teal-wash);
       padding-left: 22px;
     }
-    .tpl-index-row:focus-visible {
-      outline: 2px solid var(--teal);
-      outline-offset: -2px;
-    }
+    .tpl-index-row:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
     .tpl-index-name {
       font-family: var(--font-display);
       font-size: 20px;
@@ -939,11 +1097,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       letter-spacing: -0.025em;
       color: var(--petrol);
     }
-    .tpl-index-desc {
-      font-size: 14px;
-      color: var(--ink-muted);
-      line-height: 1.5;
-    }
+    .tpl-index-desc { font-size: 14px; color: var(--ink-muted); line-height: 1.5; }
     .tpl-index-cta {
       display: inline-flex;
       align-items: center;
@@ -953,12 +1107,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: var(--teal-ink);
       white-space: nowrap;
     }
-    .tpl-arrow {
-      transition: transform 150ms var(--spring);
-    }
-    .tpl-index-row:hover .tpl-arrow {
-      transform: translate3d(4px, 0, 0);
-    }
+    .tpl-arrow { transition: transform 150ms var(--spring); }
+    .tpl-index-row:hover .tpl-arrow { transform: translate3d(4px, 0, 0); }
 
     /* Scroll reveal */
     .reveal {
@@ -983,32 +1133,42 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     @media (max-width: 1040px) {
-      .hero-layout { grid-template-columns: 1fr; gap: 36px; }
-      .preview-dock { margin-left: 0; max-width: 520px; }
+      .hero-masthead { grid-template-columns: 1fr; gap: 22px; }
+      .tx-stage { grid-template-columns: 1fr; }
+      .tx-meridian {
+        height: 48px;
+        border-left: 0;
+        border-right: 0;
+        border-top: 1px solid rgba(79, 209, 197, 0.14);
+        border-bottom: 1px solid rgba(79, 209, 197, 0.14);
+      }
       .bento-7, .bento-5 { grid-column: span 12; }
       .pricing-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 820px) {
-      .fn-links { display: none; }
+      .fn-nav-area { display: none; }
+      .tx-inputs { grid-template-columns: 1fr; }
       .tpl-index-row { grid-template-columns: 1fr; gap: 8px; padding: 18px 8px; }
       .tpl-index-row:hover { padding-left: 12px; }
     }
     @media (max-width: 560px) {
       .fn-ghost { display: none; }
-      .hero-sec { padding: 102px 0 56px; }
+      .hero-cinema { padding: 104px 0 48px; min-height: auto; }
+      .tx-pane { padding: 20px; }
       .sec-band { padding: 52px 0; }
     }
   </style>
 </head>
 <body>
-  <!-- Floating Scroll Header -->
+  <!-- Adaptive Floating Scroll Header -->
   <div class="float-nav-wrap">
     <header class="float-nav" id="floating-nav">
       <a class="fn-brand" href="/">
-        ${SITE_BRAND_MARK_SVG}
+        ${WHITE_BRAND_MARK_SVG}
         <span>AskForms</span>
       </a>
-      <nav aria-label="Primary">
+      <nav class="fn-nav-area" id="fn-nav-area" aria-label="Primary">
+        <div class="fn-hover-pill" id="fn-hover-pill" aria-hidden="true"></div>
         <ul class="fn-links">
           <li><a href="#features">Architecture</a></li>
           <li><a href="#compare">Compare</a></li>
@@ -1026,64 +1186,88 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   </div>
 
   <main>
-    <!-- Editorial Hero + Compact Interactive Form Dock -->
-    <section class="hero-sec">
-      <div class="af-wrap">
-        <div class="hero-layout">
-          <div class="hero-copy-col">
-            <h1 class="hero-h1">
-              <span class="hero-line"><span>Forms that <em class="hero-serif">never</em></span></span>
-              <span class="hero-line"><span>keep your data.</span></span>
-            </h1>
+    <!-- Full-Bleed Kinetic Zero-Trace Hero -->
+    <section class="hero-cinema" id="hero-cinema">
+      <canvas class="hero-canvas" id="hero-canvas" aria-hidden="true"></canvas>
+
+      <div class="af-wrap hero-inner">
+        <div class="hero-masthead">
+          <h1 class="hero-h1">
+            <span class="hero-line"><span>Forms built to</span></span>
+            <span class="hero-line"><span>leave <em class="hero-serif">zero</em> trace.</span></span>
+          </h1>
+          <div class="hero-side">
             <p class="hero-lead">
-              Zero-retention edge forms on your own domain. Validate at Cloudflare speed and dispatch straight to email PDFs, Sheets, or signed webhooks.
+              Collect submissions on your own domain, validate at Cloudflare edge speed, and forward directly to email PDFs, Sheets, or HMAC webhooks without storing a single byte.
             </p>
             <div class="hero-ctas">
-              <a class="af-btn af-btn-primary" href="#pricing">Start free</a>
-              <a class="af-btn af-btn-outline" href="/app?demo=1">Open demo studio</a>
-            </div>
-            <div class="hero-modes-label">Preview a live form format</div>
-            <div class="slide-seg" data-slide-seg="hero" role="group" aria-label="Preview form format">
-              <div class="slide-seg-thumb" aria-hidden="true"></div>
-              <button type="button" class="slide-seg-btn active" data-hero-form="template-quote" data-hero-path="/quote">Classic</button>
-              <button type="button" class="slide-seg-btn" data-hero-form="template-appointment" data-hero-path="/booking">Appointment</button>
-              <button type="button" class="slide-seg-btn" data-hero-drawer="template-quote">Slide-Over</button>
+              <a class="af-btn af-btn-mint" href="#pricing">Start free</a>
+              <a class="af-btn af-btn-dark-ghost" href="/app?demo=1">Open demo studio</a>
             </div>
           </div>
+        </div>
 
-          <!-- Compact Realistic Embedded Form Card (Loads on demand or via switcher) -->
-          <div class="preview-dock" aria-label="Compact Live Form Preview">
-            <div class="preview-dock-bar">
-              <div class="win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <span class="dock-url" id="stage-domain-pill">forms.yourcompany.com/quote</span>
+        <!-- Signature Interactive Mechanism: Live Pass-Through & Purge Stage -->
+        <div class="tx-stage" id="tx-stage">
+          <form class="tx-pane" id="tx-sim-form" novalidate>
+            <div class="tx-pane-head">
+              <span>forms.yourcompany.com/intake</span>
+              <span class="tx-live-dot">Edge live</span>
             </div>
-            <div class="dock-frame-wrap">
-              <div class="dock-poster" id="dock-poster">
-                <div class="poster-skel">
-                  <div>
-                    <h2 class="poster-head">Request a Quote</h2>
-                    <p class="poster-sub">Live zero-storage form on your own domain.</p>
-                  </div>
-                  <div class="poster-field">
-                    <span class="poster-lbl">Full name</span>
-                    <div class="poster-inp">Alex Taylor</div>
-                  </div>
-                  <div class="poster-field">
-                    <span class="poster-lbl">Work email</span>
-                    <div class="poster-inp">alex@yourcompany.com</div>
-                  </div>
-                  <div class="poster-field">
-                    <span class="poster-lbl">Project details</span>
-                    <div class="poster-inp" style="height:64px;align-items:flex-start;padding-top:10px;">Forward directly to email PDF + webhook...</div>
-                  </div>
-                </div>
-                <div class="poster-foot">
-                  <button type="button" class="af-btn af-btn-primary" id="activate-live-preview" style="height:38px;padding:0 16px;font-size:13px;">Try interactive form</button>
-                  <button type="button" class="af-btn af-btn-outline" data-hero-drawer="template-quote" style="height:38px;padding:0 14px;font-size:13px;">Pop-in drawer</button>
-                </div>
+            <div class="tx-inputs" id="tx-inputs">
+              <div class="tx-field">
+                <label for="tx-name">Respondent name</label>
+                <input id="tx-name" type="text" value="Alex Taylor" autocomplete="off" />
               </div>
-              <iframe id="hero-preview-frame" class="hero-iframe" data-src="/embed/${escapeHtml(defaultFormId)}" title="AskForms live preview"></iframe>
+              <div class="tx-field">
+                <label for="tx-msg">Submission note</label>
+                <input id="tx-msg" type="text" value="NDIS plan intake ready" autocomplete="off" />
+              </div>
             </div>
+            <div class="tx-route-row">
+              <div class="tx-dest-picker" role="group" aria-label="Select destination">
+                <button type="button" class="tx-dest-opt active" data-tx-dest="Email + PDF">Email + PDF</button>
+                <button type="button" class="tx-dest-opt" data-tx-dest="HMAC Webhook">HMAC Webhook</button>
+                <button type="button" class="tx-dest-opt" data-tx-dest="Google Sheets">Google Sheets</button>
+              </div>
+              <button type="submit" class="tx-send-btn" id="tx-send-btn">Transmit &amp; purge &#8594;</button>
+            </div>
+          </form>
+
+          <div class="tx-meridian" id="tx-meridian" aria-hidden="true">
+            <div class="tx-meridian-beam"></div>
+            <div class="tx-meridian-core">&#8594;</div>
+          </div>
+
+          <div class="tx-pane">
+            <div class="tx-pane-head">
+              <span>Zero-retention telemetry</span>
+              <span id="tx-target-label">Route: Email + PDF</span>
+            </div>
+            <div class="tx-telemetry">
+              <div class="tx-metric-box">
+                <div class="tx-metric-lbl">STORED ON OUR SERVERS</div>
+                <div class="tx-metric-val is-mint" id="tx-stored-val">0.00 KB</div>
+              </div>
+              <div class="tx-metric-box">
+                <div class="tx-metric-lbl">EDGE DISPATCH TIME</div>
+                <div class="tx-metric-val" id="tx-latency-val">16 ms</div>
+              </div>
+            </div>
+            <div class="tx-receipt">
+              <span id="tx-receipt-msg">Try transmitting a test payload to see pass-through purge.</span>
+              <span class="tx-receipt-tag" id="tx-receipt-tag">IDLE</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clean Launch Dock for Real Embedded Form Drawers -->
+        <div class="hero-dock-row">
+          <span>Want to test a full live form?</span>
+          <div class="hero-dock-btns">
+            <button type="button" class="dock-chip-btn" data-launch-tpl="template-quote" data-launch-title="Classic Quote Form">Classic Form &#8599;</button>
+            <button type="button" class="dock-chip-btn" data-launch-tpl="template-appointment" data-launch-title="Appointment Booking">Appointment Flow &#8599;</button>
+            <button type="button" class="dock-chip-btn" data-launch-tpl="template-feedback" data-launch-title="Customer Feedback">Feedback Survey &#8599;</button>
           </div>
         </div>
       </div>
@@ -1265,7 +1449,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
     </section>
 
-    <!-- 3-Tier Pricing (Unified Signup Forms + Editorial Switch) -->
+    <!-- 3-Tier Pricing -->
     <section id="pricing" class="sec-band reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
@@ -1364,7 +1548,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       </div>
     </section>
 
-    <!-- Unique Editorial Templates Directory -->
+    <!-- Editorial Templates Directory -->
     <section id="templates" class="sec-band is-white reveal">
       <div class="af-wrap">
         <div class="sec-head-row">
@@ -1385,14 +1569,19 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     (function () {
       var prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      // 1. Floating Scroll Header + Live Progress Rail (rAF)
+      // 1. Adaptive Floating Scroll Header (Dark over Hero -> Frosted Light over Page)
       var navEl = document.getElementById('floating-nav');
+      var heroEl = document.getElementById('hero-cinema');
       var progEl = document.getElementById('scroll-progress-line');
       var ticking = false;
       function updateScrollChrome() {
         ticking = false;
         var y = window.scrollY || window.pageYOffset || 0;
-        if (navEl) navEl.classList.toggle('is-scrolled', y > 28);
+        var heroBottom = heroEl ? heroEl.offsetHeight - 76 : 640;
+        if (navEl) {
+          navEl.classList.toggle('is-scrolled', y > 28);
+          navEl.classList.toggle('is-light', y > heroBottom);
+        }
         if (progEl) {
           var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
           progEl.style.transform = 'scaleX(' + Math.min(1, Math.max(0, y / max)) + ')';
@@ -1404,9 +1593,234 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           requestAnimationFrame(updateScrollChrome);
         }
       }, { passive: true });
+      window.addEventListener('resize', updateScrollChrome);
       updateScrollChrome();
 
-      // 2. Smooth Ticker Slowdown on Hover (Web Animations API playbackRate)
+      // 2. Magnetic Sliding Hover Indicator in Floating Header
+      var navArea = document.getElementById('fn-nav-area');
+      var hoverPill = document.getElementById('fn-hover-pill');
+      if (navArea && hoverPill) {
+        navArea.querySelectorAll('a').forEach(function (link) {
+          link.addEventListener('mouseenter', function () {
+            hoverPill.style.width = link.offsetWidth + 'px';
+            hoverPill.style.transform = 'translate3d(' + link.offsetLeft + 'px, 0, 0)';
+            hoverPill.style.opacity = '1';
+          });
+        });
+        navArea.addEventListener('mouseleave', function () {
+          hoverPill.style.opacity = '0';
+        });
+      }
+
+      // 3. 60fps Interactive Zero-Retention Flow-Field Canvas (Pauses off-screen, honors reduced-motion)
+      var canvas = document.getElementById('hero-canvas');
+      var burstParticles = [];
+      var spawnHeroBurst = function () {};
+      if (canvas && heroEl) {
+        var ctx = canvas.getContext('2d');
+        var cw = 0, ch = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var mouse = { x: -999, y: -999, active: false };
+        var streams = [];
+        var heroVisible = true;
+
+        function resizeCanvas() {
+          var rect = heroEl.getBoundingClientRect();
+          cw = rect.width;
+          ch = rect.height;
+          canvas.width = Math.max(1, Math.floor(cw * dpr));
+          canvas.height = Math.max(1, Math.floor(ch * dpr));
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          streams = [];
+          var count = Math.min(44, Math.max(20, Math.floor(cw / 32)));
+          for (var i = 0; i < count; i++) {
+            streams.push({
+              x: Math.random() * cw,
+              y: Math.random() * ch,
+              vx: 0.45 + Math.random() * 0.75,
+              r: 1.1 + Math.random() * 1.4,
+              phase: Math.random() * Math.PI * 2,
+              alpha: 0.16 + Math.random() * 0.32
+            });
+          }
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        heroEl.addEventListener('pointermove', function (e) {
+          var rect = heroEl.getBoundingClientRect();
+          mouse.x = e.clientX - rect.left;
+          mouse.y = e.clientY - rect.top;
+          mouse.active = true;
+        });
+        heroEl.addEventListener('pointerleave', function () { mouse.active = false; });
+
+        spawnHeroBurst = function () {
+          var rect = heroEl.getBoundingClientRect();
+          var cx = rect.width * 0.5;
+          var cy = rect.height * 0.66;
+          for (var i = 0; i < 34; i++) {
+            var angle = (Math.random() - 0.5) * 1.25;
+            var speed = 2.6 + Math.random() * 5.2;
+            burstParticles.push({
+              x: cx - 30 + Math.random() * 30,
+              y: cy + (Math.random() - 0.5) * 70,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              life: 1,
+              decay: 0.018 + Math.random() * 0.02,
+              r: 1.6 + Math.random() * 2.2
+            });
+          }
+        };
+
+        function drawFrame(ts) {
+          if (!heroVisible) {
+            requestAnimationFrame(drawFrame);
+            return;
+          }
+          ctx.clearRect(0, 0, cw, ch);
+
+          // Architectural subtle coordinate grid
+          var step = 64;
+          ctx.strokeStyle = 'rgba(79, 209, 197, 0.045)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (var gx = step; gx < cw; gx += step) {
+            ctx.moveTo(gx, 0);
+            ctx.lineTo(gx, ch);
+          }
+          for (var gy = step; gy < ch; gy += step) {
+            ctx.moveTo(0, gy);
+            ctx.lineTo(cw, gy);
+          }
+          ctx.stroke();
+
+          // Subtle cursor spotlight on dark petrol
+          if (mouse.active && !prefersReduced) {
+            var grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 240);
+            grad.addColorStop(0, 'rgba(79, 209, 197, 0.11)');
+            grad.addColorStop(1, 'rgba(79, 209, 197, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(mouse.x - 240, mouse.y - 240, 480, 480);
+          }
+
+          // Flowing data threads that dissolve across the center meridian
+          var midX = cw * 0.5;
+          for (var i = 0; i < streams.length; i++) {
+            var p = streams[i];
+            if (!prefersReduced) {
+              p.x += p.vx;
+              p.y += Math.sin((ts || 0) * 0.0008 + p.phase) * 0.22;
+              if (mouse.active) {
+                var dx = p.x - mouse.x;
+                var dy = p.y - mouse.y;
+                var dist = Math.hypot(dx, dy);
+                if (dist > 1 && dist < 130) {
+                  p.y += (dy / dist) * 0.85;
+                }
+              }
+              if (p.x > cw + 20) {
+                p.x = -20;
+                p.y = Math.random() * ch;
+              }
+            }
+            // Fade softly as particles cross right half (visualizing zero retention)
+            var dissolveFactor = p.x > midX ? Math.max(0.12, 1 - ((p.x - midX) / (cw * 0.55))) : 1;
+            var a = p.alpha * dissolveFactor;
+            ctx.strokeStyle = 'rgba(79, 209, 197, ' + (a * 0.55).toFixed(3) + ')';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(p.x - 26, p.y);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(79, 209, 197, ' + a.toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Active transmit burst particles
+          for (var j = burstParticles.length - 1; j >= 0; j--) {
+            var bp = burstParticles[j];
+            bp.x += bp.vx;
+            bp.y += bp.vy;
+            bp.vx *= 0.97;
+            bp.vy *= 0.97;
+            bp.life -= bp.decay;
+            if (bp.life <= 0) {
+              burstParticles.splice(j, 1);
+              continue;
+            }
+            ctx.fillStyle = 'rgba(79, 209, 197, ' + (bp.life * 0.9).toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(bp.x, bp.y, bp.r * bp.life, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (!prefersReduced) requestAnimationFrame(drawFrame);
+        }
+
+        if ('IntersectionObserver' in window) {
+          var heroIo = new IntersectionObserver(function (entries) {
+            heroVisible = Boolean(entries[0] && entries[0].isIntersecting);
+          }, { threshold: 0.01 });
+          heroIo.observe(heroEl);
+        }
+        drawFrame(0);
+      }
+
+      // 4. Interactive Zero-Trace Transmitter Simulator
+      var selectedDest = 'Email + PDF';
+      var txTargetLbl = document.getElementById('tx-target-label');
+      var txForm = document.getElementById('tx-sim-form');
+      var txInputs = document.getElementById('tx-inputs');
+      var txMeridian = document.getElementById('tx-meridian');
+      var txStored = document.getElementById('tx-stored-val');
+      var txLatency = document.getElementById('tx-latency-val');
+      var txReceiptMsg = document.getElementById('tx-receipt-msg');
+      var txReceiptTag = document.getElementById('tx-receipt-tag');
+      var txCount = 0;
+
+      document.querySelectorAll('[data-tx-dest]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectedDest = btn.getAttribute('data-tx-dest') || 'Email + PDF';
+          document.querySelectorAll('[data-tx-dest]').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          if (txTargetLbl) txTargetLbl.textContent = 'Route: ' + selectedDest;
+        });
+      });
+
+      function runTransmitSimulation() {
+        txCount += 1;
+        var nameVal = (document.getElementById('tx-name') || {}).value || 'Alex Taylor';
+        var payloadKb = (1.1 + ((nameVal.length % 9) * 0.1)).toFixed(2);
+        var ms = 13 + (txCount % 6);
+
+        if (txInputs) txInputs.classList.add('is-dissolving');
+        if (txMeridian) txMeridian.classList.add('is-pulsing');
+        if (txStored) txStored.textContent = payloadKb + ' KB';
+        if (txReceiptMsg) txReceiptMsg.textContent = 'Streaming to ' + selectedDest + '...';
+        if (txReceiptTag) txReceiptTag.textContent = 'IN FLIGHT';
+        if (!prefersReduced) spawnHeroBurst();
+
+        setTimeout(function () {
+          if (txInputs) txInputs.classList.remove('is-dissolving');
+          if (txMeridian) txMeridian.classList.remove('is-pulsing');
+          if (txStored) txStored.textContent = '0.00 KB';
+          if (txLatency) txLatency.textContent = ms + ' ms';
+          if (txReceiptMsg) txReceiptMsg.textContent = '"' + nameVal.slice(0, 22) + '" delivered to ' + selectedDest + ' & wiped.';
+          if (txReceiptTag) txReceiptTag.textContent = 'PURGED';
+        }, prefersReduced ? 10 : 420);
+      }
+
+      if (txForm) {
+        txForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          runTransmitSimulation();
+        });
+      }
+
+      // 5. Smooth Ticker Slowdown on Hover (Web Animations API playbackRate)
       var tickerBand = document.getElementById('ticker-band');
       var tickerTrack = document.getElementById('ticker-track');
       if (tickerBand && tickerTrack && !prefersReduced && tickerTrack.getAnimations) {
@@ -1420,7 +1834,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         tickerBand.addEventListener('mouseleave', function () { setTickerRate(1); });
       }
 
-      // 3. Single-fire Scroll Reveals
+      // 6. Single-fire Scroll Reveals
       if (!prefersReduced && 'IntersectionObserver' in window) {
         document.documentElement.classList.add('js-ready');
         var io = new IntersectionObserver(function (entries) {
@@ -1434,7 +1848,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
       }
 
-      // 4. Pointer-follow Sheen on Cards (60fps)
+      // 7. Pointer-follow Sheen on Light Cards
       if (!prefersReduced && window.matchMedia('(hover: hover)').matches) {
         document.querySelectorAll('.sheen-card').forEach(function (card) {
           card.addEventListener('pointermove', function (e) {
@@ -1445,7 +1859,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       }
 
-      // 5. 60fps Sliding Spring Thumb for Segmented Controls
+      // 8. 60fps Sliding Spring Thumb for Competitor Segmented Control
       function positionSlideSeg(seg) {
         var active = seg.querySelector('.slide-seg-btn.active');
         var thumb = seg.querySelector('.slide-seg-thumb');
@@ -1459,44 +1873,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       window.addEventListener('resize', syncAllSlideSegs);
       requestAnimationFrame(syncAllSlideSegs);
 
-      // 6. Compact Hero Interactive Form Activation & Switcher
-      var frame = document.getElementById('hero-preview-frame');
-      var poster = document.getElementById('dock-poster');
-      var activateBtn = document.getElementById('activate-live-preview');
-      var domainPill = document.getElementById('stage-domain-pill');
-      var heroSeg = document.querySelector('[data-slide-seg="hero"]');
-
-      function loadHeroForm(formId, pathText) {
-        if (poster) poster.classList.add('is-hidden');
-        if (frame) {
-          frame.classList.add('is-live');
-          frame.src = '/embed/' + encodeURIComponent(formId);
-        }
-        if (domainPill && pathText) domainPill.textContent = 'forms.yourcompany.com' + pathText;
-      }
-
-      if (activateBtn) {
-        activateBtn.addEventListener('click', function () {
-          loadHeroForm('${escapeHtml(defaultFormId)}', '/quote');
-        });
-      }
-
-      document.querySelectorAll('[data-hero-form]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          heroSeg.querySelectorAll('.slide-seg-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
-          positionSlideSeg(heroSeg);
-          loadHeroForm(btn.getAttribute('data-hero-form'), btn.getAttribute('data-hero-path') || '/quote');
-        });
-      });
-
-      document.querySelectorAll('[data-hero-drawer]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          if (window.AskForms && window.AskForms.open) {
-            window.AskForms.open({ formId: btn.getAttribute('data-hero-drawer'), mode: 'drawer', title: 'Live Slide-Over Form' });
-          }
-        });
-      });
-
+      // 9. Launch Live Embedded Form Drawers
       document.querySelectorAll('[data-launch-tpl]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           if (window.AskForms && window.AskForms.open) {
@@ -1509,7 +1886,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // 7. Interactive White-Label Toggle inside Bento 2
+      // 10. Interactive White-Label Toggle inside Bento 2
       var wlBtn = document.getElementById('demo-whitelabel-toggle');
       var wlDomain = document.getElementById('demo-domain-url');
       if (wlBtn) {
@@ -1520,7 +1897,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       }
 
-      // 8. Interactive Competitor Comparison Matrix by Tier
+      // 11. Interactive Competitor Comparison Matrix by Tier
       var COMPARE_DATA = {
         free: {
           headers: ['AskForms Free', 'Jotform Starter', 'Typeform Free', 'Fillout Free', 'Tally Free'],
@@ -1599,7 +1976,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // 9. Editorial Tactile Monthly / Yearly Switch
+      // 12. Editorial Monthly / Yearly Switch
       var billingInterval = 'month';
       var starterMonthly = ${starterMonthly};
       var starterAnnual = ${starterAnnual};
@@ -1635,7 +2012,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       });
 
-      // 10. Free Tier Signup (Magic Link, 1 per domain)
+      // 13. Free Tier Signup (Magic Link, 1 per domain)
       var freeForm = document.getElementById('signup-free-form');
       if (freeForm) {
         freeForm.addEventListener('submit', async function (e) {
@@ -1675,7 +2052,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       }
 
-      // 11. Paid Tier Stripe Checkout (Starter & Unlimited)
+      // 14. Paid Tier Stripe Checkout (Starter & Unlimited)
       async function handlePaidCheckout(formEl, plan, errId) {
         var fd = new FormData(formEl);
         var errEl = document.getElementById(errId);
