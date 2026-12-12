@@ -29,6 +29,7 @@ import {
   renderAdminLoginPage,
   renderAdminResetPage,
   renderAdminSetupPage,
+  renderOnboardingPage,
 } from '../core/admin-pages.js';
 import {
   createMagicLinkToken,
@@ -600,6 +601,21 @@ export async function onRequest(context) {
     return htmlResp(setupCompleted ? 403 : 200, renderAdminSetupPage({ workspace: ws, locked: setupCompleted }));
   }
 
+  if (pathname === '/onboarding' && method === 'GET') {
+    if (!isEdgeAuthed) {
+      return Response.redirect(`${baseUrl}/admin/login`, 302);
+    }
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return Response.redirect(`${baseUrl}/app`, 302);
+    }
+    const acc = await db.prepare('SELECT id, email, org_name, password_hash FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first().catch(() => null);
+    if (!acc) {
+      return Response.redirect(`${baseUrl}/admin/login`, 302);
+    }
+    const ws = await getWorkspace(db, '', env);
+    return htmlResp(200, renderOnboardingPage({ workspace: ws, account: acc }));
+  }
+
   if (pathname === '/admin/login' && method === 'GET') {
     if (!hostedMode && !setupCompleted) {
       return Response.redirect(`${baseUrl}/admin/setup`, 302);
@@ -987,6 +1003,9 @@ export async function onRequest(context) {
       };
     } else if (reqEmail) {
       const acc = await db.prepare('SELECT * FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(reqEmail).first().catch(() => null);
+      if (acc && !acc.password_hash) {
+        return jsonResp(401, { error: "No password is set on this account yet. Click 'Email me a sign-in link' below to sign in." });
+      }
       if (acc && (await verifySecret(candidate, acc.password_hash))) {
         nextSession = {
           role: 'tenant',
@@ -1517,6 +1536,8 @@ export async function onRequest(context) {
     let acc = await db.prepare('SELECT * FROM accounts WHERE LOWER(email) = ? LIMIT 1').bind(email).first().catch(() => null);
     if (acc) {
       await db.prepare('UPDATE accounts SET reset_nonce = ? WHERE id = ?').bind(nonce, acc.id).run();
+    } else if (body.loginOnly) {
+      return jsonResp(404, { error: 'No account found for that email. Create a free workspace from our pricing page first.' });
     } else {
       // Enforce 1 Free account per email domain
       const domainFreeExists = await db
@@ -1665,13 +1686,57 @@ export async function onRequest(context) {
       sv: Number(validAccount.session_version || 1),
     };
     const sessionToken = await createAdminSessionToken(nextSession, sessionSecret);
+    const alreadyOnboarded = (await getSetting(db, `onboarded:${validAccount.id}`, '')) === '1';
+    const needsOnboarding = !validAccount.password_hash && !alreadyOnboarded;
     return new Response(null, {
       status: 302,
       headers: {
-        Location: '/app',
+        Location: needsOnboarding ? '/onboarding' : '/app',
         'Set-Cookie': buildAdminSessionCookie(sessionToken, baseUrl),
       },
     });
+  }
+
+  if (pathname === '/api/account/onboarding' && method === 'POST') {
+    if (!isEdgeAuthed || edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(401, { error: 'Sign in required.' });
+    }
+    const body = await request.json().catch(() => ({}));
+    const acc = await db.prepare('SELECT * FROM accounts WHERE id = ? LIMIT 1').bind(edgeSession.accountId).first().catch(() => null);
+    if (!acc) return jsonResp(404, { error: 'Account not found.' });
+
+    if (body.skip) {
+      await setSetting(db, `onboarded:${acc.id}`, '1');
+      return jsonResp(200, { ok: true, redirectTo: '/app' });
+    }
+
+    const orgName = String(body.orgName || acc.org_name || '').trim() || acc.org_name || 'Workspace';
+    const password = String(body.password || '');
+    if (password.length < 8) {
+      return jsonResp(400, { error: 'Password must be at least 8 characters.' });
+    }
+
+    const pwHash = await hashSecret(password);
+    await db
+      .prepare('UPDATE accounts SET org_name = ?, password_hash = ? WHERE id = ?')
+      .bind(orgName, pwHash, acc.id)
+      .run();
+    await setSetting(db, `onboarded:${acc.id}`, '1');
+
+    const refreshedSession = {
+      role: 'tenant',
+      accountId: acc.id,
+      email: acc.email,
+      holder: orgName,
+      domain: '',
+      sv: Number(acc.session_version || 1),
+    };
+    const refreshedToken = await createAdminSessionToken(refreshedSession, sessionSecret);
+    return jsonResp(
+      200,
+      { ok: true, redirectTo: '/app' },
+      { 'Set-Cookie': buildAdminSessionCookie(refreshedToken, baseUrl) }
+    );
   }
 
   if (pathname === '/api/license/checkout' && method === 'POST') {

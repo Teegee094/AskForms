@@ -1426,7 +1426,7 @@ function renderPartnerClientsView(shouldAnimate) {
   wrapContent(`${createCard}${clientGrid}`, shouldAnimate);
 }
 
-function renderLoginScreen(errorMessage = '') {
+function renderLoginScreen(errorMessage = '', infoMessage = '') {
   els.sidebar.classList.add('hidden');
   els.emergencyResetBanner?.classList.add('hidden');
   els.topbar.classList.add('hidden');
@@ -1439,28 +1439,66 @@ function renderLoginScreen(errorMessage = '') {
           ${icons.brand}
           <span class="brand-name">AskForms</span>
         </div>
-        <h1 class="section-title" style="font-size:21px;margin-bottom:18px;">Sign in</h1>
+        <h1 class="section-title" style="font-size:21px;margin-bottom:6px;">Sign in to your workspace</h1>
+        <p style="font-size:13.5px;color:var(--ink-muted);margin:0 0 18px;">Sign in with your email and password, or request a one-click sign-in link.</p>
+        ${
+          infoMessage
+            ? `<div style="padding:10px 12px;border-radius:10px;margin-bottom:16px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:13px;">${escapeHtml(infoMessage)}</div>`
+            : ''
+        }
         ${
           errorMessage
             ? `<div style="padding:10px 12px;border-radius:10px;margin-bottom:16px;background:var(--danger-soft);border:1px solid #fecaca;color:var(--danger);font-size:13px;">${escapeHtml(errorMessage)}</div>`
             : ''
         }
         <div class="field-group">
-          <label class="field-label" for="login-identity">Email or Website Domain</label>
-          <input class="input mono" id="login-identity" name="identity" type="text" placeholder="you@company.com.au" autofocus autocomplete="username" />
+          <label class="field-label" for="login-identity">Email Address</label>
+          <input class="input" id="login-identity" name="identity" type="email" placeholder="you@company.com" required autofocus autocomplete="email" />
         </div>
         <div class="field-group">
-          <label class="field-label" for="login-password">Password or License Key</label>
-          <input class="input mono" id="login-password" name="password" type="password" placeholder="Admin password or ASK1... key" required autocomplete="current-password" />
+          <label class="field-label" for="login-password">Password</label>
+          <input class="input" id="login-password" name="password" type="password" placeholder="Enter your password" required autocomplete="current-password" />
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Sign In</button>
+        <div style="display:flex;align-items:center;gap:12px;margin:14px 0;color:var(--ink-muted);font-size:12px;">
+          <span style="flex:1;height:1px;background:var(--border);"></span>
+          <span>or</span>
+          <span style="flex:1;height:1px;background:var(--border);"></span>
+        </div>
+        <button type="button" id="login-magic-btn" class="btn btn-secondary" style="width:100%;">Email me a sign-in link</button>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:13px;">
           <a href="/admin/forgot" style="color:var(--brand-teal-ink);font-weight:600;">Forgot Password?</a>
-          <a href="/docs/password-reset" style="color:var(--ink-muted);">Recovery Guide</a>
+          <a href="/#pricing" style="color:var(--ink-muted);">Create Account</a>
         </div>
       </form>
     </div>
   `;
+
+  const magicBtn = document.getElementById('login-magic-btn');
+  if (magicBtn) {
+    magicBtn.addEventListener('click', async () => {
+      const emailEl = document.getElementById('login-identity');
+      const emailVal = String(emailEl?.value || '').trim();
+      if (!emailVal || !emailVal.includes('@')) {
+        renderLoginScreen('Enter your email address above first, then click Email me a sign-in link.');
+        return;
+      }
+      magicBtn.disabled = true;
+      magicBtn.textContent = 'Sending link...';
+      try {
+        const res = await fetch('/api/hosted/magic-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailVal, loginOnly: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Unable to send sign-in link.');
+        renderLoginScreen('', data.message || `We sent a 15-minute sign-in link to ${emailVal}. Check your inbox.`);
+      } catch (err) {
+        renderLoginScreen(err.message || 'Unable to send sign-in link.');
+      }
+    });
+  }
 }
 
 // ============================================================
@@ -2297,7 +2335,7 @@ document.addEventListener('click', async (e) => {
       await api.logout();
       state.authenticated = false;
       closeDrawer();
-      render();
+      window.location.href = '/admin/login';
       return;
     }
     if (action === 'refresh-preview') {

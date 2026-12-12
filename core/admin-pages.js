@@ -294,37 +294,45 @@ export function renderAdminSetupPage({ workspace = {}, locked = false }) {
 export function renderAdminLoginPage({ workspace = {}, errorMsg = '', infoMsg = '', hostedMode = false }) {
   const brandName = sanitizeBrand(workspace.brand_name);
   return wrapAdminShell({
-    title: 'Admin Sign In',
+    title: 'Sign In',
     brandName,
     bodyHtml: `<main class="card">
       <a class="brand" href="/">${BRAND_MARK_SVG}<span class="brand-name">${escapeHtml(brandName)}</span></a>
-      <h1>Sign in to Admin</h1>
-      <p class="lead">Access your forms, conditional logic, webhooks, and brand settings.</p>
+      <h1>Sign in to your workspace</h1>
+      <p class="lead">Sign in with your email and password, or request a one-click sign-in link.</p>
       ${infoMsg ? `<div class="alert alert-ok">${escapeHtml(infoMsg)}</div>` : ''}
       ${errorMsg ? `<div class="alert alert-danger">${escapeHtml(errorMsg)}</div>` : ''}
       <div id="login-err" class="alert alert-danger hidden"></div>
+      <div id="login-ok" class="alert alert-ok hidden"></div>
       <form id="admin-login-form">
         <div class="field">
-          <label for="l-email">Email or Website Domain</label>
-          <input id="l-email" name="email" type="text" autofocus autocomplete="username" placeholder="you@company.com.au" />
+          <label for="l-email">Email Address</label>
+          <input id="l-email" name="email" type="email" required autofocus autocomplete="email" placeholder="you@company.com" />
         </div>
         <div class="field">
-          <label for="l-pw">Password or License Key</label>
-          <input id="l-pw" name="password" type="password" required autocomplete="current-password" placeholder="Enter password or ASK1... key" />
+          <label for="l-pw">Password</label>
+          <input id="l-pw" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password" />
         </div>
         <button id="login-btn" type="submit" class="btn" style="margin-top:6px;">Sign In</button>
       </form>
+      <div style="display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--muted);font-size:12.5px;">
+        <span style="flex:1;height:1px;background:var(--border);"></span>
+        <span>or</span>
+        <span style="flex:1;height:1px;background:var(--border);"></span>
+      </div>
+      <button id="magic-btn" type="button" class="btn btn-secondary" style="width:100%;">Email me a sign-in link</button>
       <div class="links-row">
         <a href="/admin/forgot">Forgot Password?</a>
-        <a href="/docs/password-reset">Recovery Guide</a>
+        <a href="/#pricing">Create Account</a>
       </div>
-      ${hostedMode ? `<div class="links-row" style="margin-top:10px;padding-top:12px;border-top:1px solid var(--border);"><span>Need an account?</span><a href="/#pricing">View Plans</a></div>` : ''}
       <script>
         document.getElementById('admin-login-form').addEventListener('submit', async function (e) {
           e.preventDefault();
           var errBox = document.getElementById('login-err');
+          var okBox = document.getElementById('login-ok');
           var btn = document.getElementById('login-btn');
           errBox.classList.add('hidden');
+          okBox.classList.add('hidden');
           btn.disabled = true;
           btn.textContent = 'Signing in...';
           var fd = new FormData(e.target);
@@ -334,19 +342,53 @@ export function renderAdminLoginPage({ workspace = {}, errorMsg = '', infoMsg = 
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                email: idVal.includes('@') ? idVal : '',
-                domain: !idVal.includes('@') ? idVal : '',
+                email: idVal,
                 password: fd.get('password')
               })
             });
             var data = await res.json().catch(function () { return {}; });
             if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
-            window.location.href = '/admin';
+            window.location.href = '/app';
           } catch (err) {
             errBox.textContent = err.message;
             errBox.classList.remove('hidden');
             btn.disabled = false;
             btn.textContent = 'Sign In';
+          }
+        });
+
+        document.getElementById('magic-btn').addEventListener('click', async function () {
+          var emailInput = document.getElementById('l-email');
+          var errBox = document.getElementById('login-err');
+          var okBox = document.getElementById('login-ok');
+          var btn = document.getElementById('magic-btn');
+          errBox.classList.add('hidden');
+          okBox.classList.add('hidden');
+          var emailVal = String(emailInput.value || '').trim();
+          if (!emailVal || emailVal.indexOf('@') === -1) {
+            errBox.textContent = 'Enter your email address above first, then click Email me a sign-in link.';
+            errBox.classList.remove('hidden');
+            emailInput.focus();
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Sending link...';
+          try {
+            var res = await fetch('/api/hosted/magic-link', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: emailVal, loginOnly: true })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok) throw new Error(data.error || 'Unable to send sign-in link.');
+            okBox.textContent = data.message || ('We sent a 15-minute sign-in link to ' + emailVal + '. Check your inbox.');
+            okBox.classList.remove('hidden');
+          } catch (err) {
+            errBox.textContent = err.message;
+            errBox.classList.remove('hidden');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Email me a sign-in link';
           }
         });
       </script>
@@ -513,3 +555,93 @@ export function renderAdminResetPage({ workspace = {}, mode = 'invalid', token =
     </main>`,
   });
 }
+
+export function renderOnboardingPage({ workspace = {}, account = {} } = {}) {
+  const brandName = sanitizeBrand(workspace.brand_name);
+  const email = String(account.email || '');
+  const orgName = String(account.org_name || '').trim();
+  return wrapAdminShell({
+    title: 'Finish Setting Up Your Workspace',
+    brandName,
+    bodyHtml: `<main class="card">
+      <a class="brand" href="/">${BRAND_MARK_SVG}<span class="brand-name">${escapeHtml(brandName)}</span></a>
+      <h1>Finish setting up your workspace</h1>
+      <p class="lead">You are signed in as <strong>${escapeHtml(email)}</strong>. Set a password now so you can sign back in anytime without waiting for an email link.</p>
+      <div id="ob-err" class="alert alert-danger hidden"></div>
+      <form id="onboarding-form">
+        <div class="field">
+          <label for="ob-org">Workspace or Company Name</label>
+          <input id="ob-org" name="orgName" type="text" required value="${escapeHtml(orgName)}" placeholder="Acme Studio" autocomplete="organization" />
+        </div>
+        <div class="field">
+          <label for="ob-pw">Create Password</label>
+          <input id="ob-pw" name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" />
+        </div>
+        <div class="field">
+          <label for="ob-pw2">Confirm Password</label>
+          <input id="ob-pw2" name="confirmPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="Re-enter password" />
+        </div>
+        <button id="ob-btn" type="submit" class="btn" style="margin-top:6px;">Save &amp; Open Workspace</button>
+      </form>
+      <div class="links-row" style="justify-content:center;margin-top:16px;">
+        <button id="ob-skip" type="button" style="background:none;border:0;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">Skip for now (use magic links)</button>
+      </div>
+      <script>
+        document.getElementById('onboarding-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var errBox = document.getElementById('ob-err');
+          var btn = document.getElementById('ob-btn');
+          errBox.classList.add('hidden');
+          var fd = new FormData(e.target);
+          var pw = String(fd.get('password') || '');
+          var pw2 = String(fd.get('confirmPassword') || '');
+          if (pw.length < 8) {
+            errBox.textContent = 'Password must be at least 8 characters.';
+            errBox.classList.remove('hidden');
+            return;
+          }
+          if (pw !== pw2) {
+            errBox.textContent = 'Passwords do not match.';
+            errBox.classList.remove('hidden');
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            var res = await fetch('/api/account/onboarding', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orgName: String(fd.get('orgName') || '').trim(),
+                password: pw
+              })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok) throw new Error(data.error || 'Could not save workspace setup.');
+            window.location.href = data.redirectTo || '/app';
+          } catch (err) {
+            errBox.textContent = err.message;
+            errBox.classList.remove('hidden');
+            btn.disabled = false;
+            btn.textContent = 'Save & Open Workspace';
+          }
+        });
+
+        document.getElementById('ob-skip').addEventListener('click', async function () {
+          var skipBtn = document.getElementById('ob-skip');
+          skipBtn.disabled = true;
+          skipBtn.textContent = 'Opening workspace...';
+          try {
+            await fetch('/api/account/onboarding', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ skip: true })
+            });
+          } catch (_) {}
+          window.location.href = '/app';
+        });
+      </script>
+    </main>`,
+  });
+}
+
