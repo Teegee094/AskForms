@@ -337,13 +337,179 @@ function renderTopbar() {
   `;
 }
 
+function getPlanTierState() {
+  const ha = state.hostedAccount;
+  const isHosted = Boolean(!isDemoMode() && ha?.isHosted);
+  const policy = ha?.policy || {};
+  const sub = ha?.subscription || {};
+  const plan = isHosted ? String(policy.plan || sub.plan || 'free').toLowerCase() : 'self_hosted';
+  const planLabel = plan === 'unlimited' ? 'Unlimited' : plan === 'starter' ? 'Starter' : plan === 'free' ? 'Free' : 'Self-Hosted';
+  const activeFormsCount = (state.forms || []).filter((f) => !f.is_archived).length;
+  const domainsCount = Array.isArray(ha?.domains) ? ha.domains.length : 0;
+  const maxForms = isHosted ? (plan === 'free' ? 3 : null) : null;
+  const maxDomains = isHosted ? (plan === 'free' ? 0 : plan === 'starter' ? 1 : 5) : null;
+  const limit = isHosted ? Number(policy.limit || (plan === 'free' ? 250 : plan === 'starter' ? 2500 : 50000)) : null;
+  const used = isHosted ? Number(policy.used || 0) : 0;
+  return {
+    isHosted,
+    plan,
+    planLabel,
+    isFree: isHosted && plan === 'free',
+    isStarter: isHosted && plan === 'starter',
+    isUnlimited: isHosted && plan === 'unlimited',
+    canRemoveBranding: !isHosted || plan !== 'free',
+    canAddDomain: !isHosted || (maxDomains !== null && domainsCount < maxDomains),
+    atFormLimit: isHosted && maxForms !== null && activeFormsCount >= maxForms,
+    maxForms,
+    maxDomains,
+    activeFormsCount,
+    domainsCount,
+    used,
+    limit,
+    usageMonth: policy.usageMonth || '',
+  };
+}
+
+function openUpgradeModal(recommendedPlan = 'starter') {
+  const pt = getPlanTierState();
+  let billing = 'monthly';
+  const email = state.hostedAccount?.account?.email || state.session?.email || '';
+  const orgName = state.hostedAccount?.account?.org_name || state.workspace?.brand_name || '';
+
+  const renderModal = () => {
+    const starterPrice = billing === 'annual' ? '$199 / yr' : '$19 / mo';
+    const unlimitedPrice = billing === 'annual' ? '$399 / yr' : '$39 / mo';
+    const html = `
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" style="margin:0;">Upgrade your AskForms plan</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">Current plan: <strong>${escapeHtml(pt.planLabel)}</strong> (${escapeHtml(email || 'Workspace')})</p>
+        </div>
+        <button type="button" class="icon-circle-btn" id="upgrade-modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:20px 24px 24px;">
+        <div style="display:flex;justify-content:center;margin-bottom:18px;">
+          <div class="filter-pills" role="group" aria-label="Billing interval">
+            <button type="button" class="filter-pill ${billing === 'monthly' ? 'active' : ''}" data-up-billing="monthly">Monthly</button>
+            <button type="button" class="filter-pill ${billing === 'annual' ? 'active' : ''}" data-up-billing="annual">Yearly</button>
+          </div>
+        </div>
+        <div id="upgrade-err" class="hidden" style="padding:10px 12px;border-radius:10px;margin-bottom:14px;background:var(--danger-soft);border:1px solid #fecaca;color:var(--danger);font-size:13px;"></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+          <div class="card card-padded" style="border-color:${recommendedPlan === 'starter' ? 'var(--brand-teal)' : 'var(--border)'};display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <strong style="font-size:16px;color:var(--ink);">Starter</strong>
+                <span style="font-size:17px;font-weight:800;color:var(--brand-petrol);">${starterPrice} <small style="font-size:11px;font-weight:600;color:var(--ink-muted);">AUD</small></span>
+              </div>
+              <ul style="margin:12px 0 0;padding-left:18px;font-size:13px;color:var(--ink-sub);display:flex;flex-direction:column;gap:6px;">
+                <li>Unlimited active forms</li>
+                <li>2,500 submissions / month</li>
+                <li>Remove AskForms branding</li>
+                <li>1 custom domain with SSL</li>
+                <li>PDF attachments &amp; webhooks</li>
+              </ul>
+            </div>
+            <button type="button" class="btn ${pt.isStarter ? 'btn-secondary' : 'btn-primary'}" style="width:100%;" data-start-upgrade="starter" ${pt.isStarter ? 'disabled' : ''}>
+              ${pt.isStarter ? 'Current Plan' : 'Choose Starter'}
+            </button>
+          </div>
+          <div class="card card-padded" style="border-color:${recommendedPlan === 'unlimited' ? 'var(--brand-teal)' : 'var(--border)'};display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <strong style="font-size:16px;color:var(--ink);">Unlimited</strong>
+                <span style="font-size:17px;font-weight:800;color:var(--brand-petrol);">${unlimitedPrice} <small style="font-size:11px;font-weight:600;color:var(--ink-muted);">AUD</small></span>
+              </div>
+              <ul style="margin:12px 0 0;padding-left:18px;font-size:13px;color:var(--ink-sub);display:flex;flex-direction:column;gap:6px;">
+                <li>Unlimited active forms</li>
+                <li>50,000 submissions / month</li>
+                <li>Remove AskForms branding</li>
+                <li>Up to 5 custom domains</li>
+                <li>Priority edge delivery</li>
+              </ul>
+            </div>
+            <button type="button" class="btn ${pt.isUnlimited ? 'btn-secondary' : 'btn-primary'}" style="width:100%;" data-start-upgrade="unlimited" ${pt.isUnlimited ? 'disabled' : ''}>
+              ${pt.isUnlimited ? 'Current Plan' : 'Choose Unlimited'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    els.modal.innerHTML = html;
+    els.modal.style.maxWidth = '580px';
+    els.modalBackdrop.classList.remove('hidden');
+    els.modal.classList.remove('hidden');
+
+    document.getElementById('upgrade-modal-close')?.addEventListener('click', closeModal);
+    els.modal.querySelectorAll('[data-up-billing]').forEach((b) => {
+      b.addEventListener('click', () => {
+        billing = b.getAttribute('data-up-billing') || 'monthly';
+        renderModal();
+      });
+    });
+    els.modal.querySelectorAll('[data-start-upgrade]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const targetPlan = btn.getAttribute('data-start-upgrade');
+        const errEl = document.getElementById('upgrade-err');
+        if (errEl) errEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Opening Stripe...';
+        try {
+          const res = await fetch('/api/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ plan: targetPlan, billing, email, orgName }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.checkoutUrl) throw new Error(data.error || 'Checkout unavailable right now.');
+          window.location.href = data.checkoutUrl;
+        } catch (err) {
+          if (errEl) {
+            errEl.textContent = err.message;
+            errEl.classList.remove('hidden');
+          }
+          btn.disabled = false;
+          btn.textContent = targetPlan === 'unlimited' ? 'Choose Unlimited' : 'Choose Starter';
+        }
+      });
+    });
+  };
+
+  renderModal();
+}
+
 function renderSidebar() {
+  const pt = getPlanTierState();
   const modeLabel = isDemoMode()
     ? 'Demo Workspace'
-    : state.hostedMode
-    ? 'Hosted Workspace'
+    : pt.isHosted
+    ? `${pt.planLabel} Plan`
     : 'Self-Hosted Edge';
-  const footerHtml = `<div class="sidebar-footer" title="${modeLabel}"><span class="form-dot"></span><span>${modeLabel}</span></div>`;
+
+  let upgradeCardHtml = '';
+  if (pt.isHosted && !pt.isUnlimited) {
+    const nextPlan = pt.isFree ? 'starter' : 'unlimited';
+    const nextLabel = pt.isFree ? 'Upgrade to Starter' : 'Upgrade to Unlimited';
+    const summaryText = pt.isFree
+      ? `${pt.activeFormsCount}/${pt.maxForms} forms &middot; ${pt.used}/${pt.limit} mo`
+      : `${pt.used.toLocaleString()}/${pt.limit.toLocaleString()} mo &middot; ${pt.domainsCount}/${pt.maxDomains} domain`;
+    upgradeCardHtml = `
+      <div class="sidebar-upgrade-wrap">
+        <div class="sidebar-upgrade-card">
+          <div class="sidebar-upgrade-plan">${escapeHtml(pt.planLabel)} Plan</div>
+          <div class="sidebar-upgrade-meta tabular-nums">${summaryText}</div>
+          <button type="button" class="btn btn-primary btn-sm sidebar-upgrade-btn" data-open-upgrade="${nextPlan}">
+            ${nextLabel}
+          </button>
+        </div>
+        <button type="button" class="sidebar-upgrade-rail-btn" data-open-upgrade="${nextPlan}" title="${nextLabel}" aria-label="${nextLabel}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+        </button>
+      </div>
+    `;
+  }
+
+  const footerHtml = `${upgradeCardHtml}<div class="sidebar-footer" title="${modeLabel}"><span class="form-dot"></span><span>${modeLabel}</span></div>`;
   const railToggleBtnHtml = `
     <button type="button" id="sidebar-rail-collapse-btn" class="sidebar-rail-toggle-btn" data-action="toggle-sidebar" aria-expanded="${String(!state.sidebarCollapsed)}" aria-label="${state.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}" title="${state.sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}">
       ${icons.panelLeft}
@@ -501,6 +667,7 @@ function wrapContent(innerHtml, shouldAnimate) {
 
 function renderFormsOverview(shouldAnimate) {
   const stats = state.stats || {};
+  const pt = getPlanTierState();
   const projects = Array.from(new Set(state.forms.map((f) => String(f.client_name || 'Website').trim() || 'Website')));
   const filtered = state.forms.filter((f) => {
     const matchesStatus = state.statusFilter === 'archived' ? Boolean(f.is_archived) : !f.is_archived;
@@ -513,11 +680,11 @@ function renderFormsOverview(shouldAnimate) {
     <section class="kpi-strip" aria-label="Workspace telemetry">
       <div class="kpi-card">
         <span class="kpi-label">Active Forms</span>
-        <span class="kpi-value tabular-nums">${Number(stats.activeForms || 0)}</span>
+        <span class="kpi-value tabular-nums">${Number(stats.activeForms || 0)}${pt.maxForms !== null ? ` <small style="font-size:13px;font-weight:600;color:var(--ink-muted);">/ ${pt.maxForms}</small>` : ''}</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">Submissions Forwarded</span>
-        <span class="kpi-value tabular-nums">${Number(stats.forwardedTotal || 0)}</span>
+        <span class="kpi-value tabular-nums">${Number(stats.forwardedTotal || 0)}${pt.limit !== null ? ` <small style="font-size:13px;font-weight:600;color:var(--ink-muted);">/ ${pt.limit.toLocaleString()}</small>` : ''}</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">Spam Blocked</span>
@@ -530,6 +697,10 @@ function renderFormsOverview(shouldAnimate) {
     </section>
   `;
 
+  const newFormBtnHtml = pt.atFormLimit
+    ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade for Unlimited Forms</button>`
+    : `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-drawer">${icons.plus} New Form</button>`;
+
   const toolbarHtml = `
     <div class="toolbar-row">
       <div class="toolbar-group">
@@ -541,9 +712,10 @@ function renderFormsOverview(shouldAnimate) {
           <button type="button" class="filter-pill ${state.statusFilter === 'active' ? 'active' : ''}" data-status-filter="active">Active</button>
           <button type="button" class="filter-pill ${state.statusFilter === 'archived' ? 'active' : ''}" data-status-filter="archived">Archived</button>
         </div>
+        ${pt.atFormLimit ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Free limit reached (${pt.activeFormsCount}/${pt.maxForms})</span>` : ''}
       </div>
       <div class="toolbar-group">
-        <button type="button" class="btn btn-primary btn-sm" data-action="open-create-drawer">${icons.plus} New Form</button>
+        ${newFormBtnHtml}
       </div>
     </div>
   `;
@@ -555,7 +727,7 @@ function renderFormsOverview(shouldAnimate) {
            <p style="margin:0 auto 16px;max-width:420px;font-size:13.5px;">
              ${state.statusFilter === 'archived' ? 'Forms you archive appear here for safe keeping.' : 'Create your first stateless form in seconds with Classic or Card layout.'}
            </p>
-           ${state.statusFilter === 'active' ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-drawer">${icons.plus} New Form</button>` : ''}
+           ${state.statusFilter === 'active' ? newFormBtnHtml : ''}
          </div>`
       : `<div class="tile-grid">
            ${filtered
@@ -1008,11 +1180,21 @@ function renderFormWorkspace(shouldAnimate) {
 }
 
 function channelIconForId(chId) {
-  if (chId === 'email_resend') return icons.mail;
-  if (chId === 'ntfy' || chId === 'gotify') return icons.bell;
-  if (chId === 'telegram') return icons.send;
-  if (chId === 'custom_webhook') return icons.webhook;
-  return icons.chat;
+  const logos = {
+    email_resend: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#111827"/><path d="M7.5 6.8h5.3c2.3 0 3.7 1.2 3.7 3.2 0 1.4-.8 2.5-2.1 2.9l2.6 4.3h-2.6l-2.3-3.9H9.7v3.9H7.5V6.8zm2.2 1.8v3h2.8c1.1 0 1.7-.5 1.7-1.5s-.6-1.5-1.7-1.5H9.7z" fill="#ffffff"/></svg>`,
+    ntfy: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#338574"/><path d="M5.5 7.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H10l-3.5 2.5V16.5h1a2 2 0 0 1-2-2v-7z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 10.2 10.7 12l-2.2 1.8M12 13.8h3" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    telegram: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#26A5E4"/><path d="M17.3 7.3 15.4 16.4c-.14.65-.52.81-1.05.5l-2.9-2.14-1.4 1.35c-.16.16-.29.29-.59.29l.21-2.96 5.39-4.87c.23-.21-.05-.32-.36-.12L8.04 12.66l-2.86-.9c-.62-.19-.63-.62.13-.92l11.18-4.31c.52-.19.97.13.81.77z" fill="#ffffff"/></svg>`,
+    discord: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#5865F2"/><path d="M17.6 7.5a12.3 12.3 0 0 0-3-.93l-.35.72a11.3 11.3 0 0 0-4.5 0L9.4 6.57a12.3 12.3 0 0 0-3 .93C4.5 10.3 4 13.05 4.25 15.75a12.4 12.4 0 0 0 3.7 1.88l.78-1.28a8 8 0 0 1-1.24-.6l.3-.23a8.8 8.8 0 0 0 8.42 0l.3.23c-.4.24-.81.44-1.24.6l.78 1.28a12.4 12.4 0 0 0 3.7-1.88c.3-3.13-.52-5.85-2.15-8.25zM9.6 14.1c-.72 0-1.3-.66-1.3-1.46s.57-1.46 1.3-1.46c.73 0 1.32.66 1.3 1.46 0 .8-.57 1.46-1.3 1.46zm4.8 0c-.72 0-1.3-.66-1.3-1.46s.57-1.46 1.3-1.46c.73 0 1.32.66 1.3 1.46 0 .8-.57 1.46-1.3 1.46z" fill="#ffffff"/></svg>`,
+    slack: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.2 14.8a1.9 1.9 0 1 1-1.9-1.9h1.9v1.9zm1 0a1.9 1.9 0 1 1 3.8 0v4.8a1.9 1.9 0 1 1-3.8 0v-4.8z" fill="#E01E5A"/><path d="M9.1 6.2a1.9 1.9 0 1 1 1.9-1.9v1.9H9.1zm0 1a1.9 1.9 0 1 1 0 3.8H4.3a1.9 1.9 0 1 1 0-3.8h4.8z" fill="#36C5F0"/><path d="M17.8 9.1a1.9 1.9 0 1 1 1.9 1.9h-1.9V9.1zm-1 0a1.9 1.9 0 1 1-3.8 0V4.3a1.9 1.9 0 1 1 3.8 0v4.8z" fill="#2EB67D"/><path d="M14.9 17.8a1.9 1.9 0 1 1-1.9 1.9v-1.9h1.9zm0-1a1.9 1.9 0 1 1 0-3.8h4.8a1.9 1.9 0 1 1 0 3.8h-4.8z" fill="#ECB22E"/></svg>`,
+    whatsapp: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25D366"/><path d="M12 5.4a6.5 6.5 0 0 0-5.6 9.8l-.8 3 3.1-.8A6.5 6.5 0 1 0 12 5.4zm3.7 9.1c-.16.45-.92.86-1.28.91-.33.05-.75.07-1.21-.08-.28-.09-.64-.21-1.1-.41-1.93-.83-3.19-2.78-3.29-2.91-.1-.13-.78-1.04-.78-1.99 0-.95.5-1.42.68-1.61.18-.19.39-.24.52-.24h.38c.12 0 .28-.05.44.33.16.39.55 1.35.6 1.45.05.1.08.22.02.35-.06.13-.1.22-.19.33-.1.11-.2.25-.29.34-.1.1-.2.2-.08.4.11.2.51.84 1.1 1.36.75.67 1.39.88 1.59.98.2.1.31.08.43-.05.12-.13.49-.57.62-.77.13-.2.26-.16.44-.1.18.06 1.15.54 1.35.64.2.1.33.15.38.23.05.08.05.47-.11.92z" fill="#ffffff"/></svg>`,
+    teams: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="17.2" cy="8.2" r="2.2" fill="#5059C9"/><path d="M14.5 11.4h4.4a1.6 1.6 0 0 1 1.6 1.6v3.2a3.3 3.3 0 0 1-3.3 3.3 3.3 3.3 0 0 1-3.3-3.3v-4.2a.6.6 0 0 1 .6-.6z" fill="#5059C9"/><circle cx="12.5" cy="7.2" r="2.6" fill="#7B83EB"/><path d="M8.5 10.8h7a1.8 1.8 0 0 1 1.8 1.8v4.2a4.6 4.6 0 0 1-4.6 4.6h-.4a4.6 4.6 0 0 1-4.6-4.6v-5.2a.8.8 0 0 1 .8-.8z" fill="#7B83EB"/><rect x="3" y="7.5" width="9" height="9" rx="1.8" fill="#4B53BC"/><path d="M9.6 10.2H8.2v4.3H6.8v-4.3H5.4V9h4.2v1.2z" fill="#ffffff"/></svg>`,
+    google_chat: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="4.5" width="14" height="11.5" rx="2.5" fill="#00AC47"/><path d="M8 16v3.5l3.5-3.5H18a2.5 2.5 0 0 0 2.5-2.5V8.5H18V14a2 2 0 0 1-2 2H8z" fill="#00832D"/><path d="M8 8.5h8v5H8z" fill="#ffffff" opacity="0.2"/></svg>`,
+    line: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#06C755"/><path d="M19.5 11.4c0-3.4-3.4-6.2-7.5-6.2S4.5 8 4.5 11.4c0 3 2.7 5.6 6.3 6.1.25.05.58.16.66.37.08.19.05.49.02.68l-.11.65c-.03.19-.15.75.66.41.81-.34 4.37-2.57 5.96-4.4 1.1-1.21 1.41-2.44 1.41-3.82z" fill="#ffffff"/></svg>`,
+    wechat: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#07C160"/><ellipse cx="10" cy="10.5" rx="5.2" ry="4.2" fill="#ffffff"/><ellipse cx="15" cy="14.3" rx="4.4" ry="3.5" fill="#d1fae5"/><circle cx="8.3" cy="9.8" r="0.7" fill="#07C160"/><circle cx="11.7" cy="9.8" r="0.7" fill="#07C160"/><circle cx="13.8" cy="13.8" r="0.6" fill="#07C160"/><circle cx="16.4" cy="13.8" r="0.6" fill="#07C160"/></svg>`,
+    gotify: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#00A8E8"/><path d="M12 5.2a4.6 4.6 0 0 0-4.6 4.6v2.7L6 14.8v.8h12v-.8l-1.4-2.3V9.8A4.6 4.6 0 0 0 12 5.2zm0 13.6a1.9 1.9 0 0 0 1.8-1.4h-3.6A1.9 1.9 0 0 0 12 18.8z" fill="#ffffff"/></svg>`,
+    custom_webhook: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0d9488"/><path d="M15.6 15.8a2.6 2.6 0 1 1 2.2-4l-1.5.9a.9.9 0 1 0-.7 1.4h-3.4l-1.7-3a2.6 2.6 0 1 1 3.7-3.4l-1.5.9a.9.9 0 1 0-1.5.9l1.7 3-1.7 3a2.6 2.6 0 1 1-3.7-1.1l1.5.9a.9.9 0 1 0 1.5.9l1.7-3h3.4a.9.9 0 0 0 .8 1.6z" fill="#ffffff"/></svg>`,
+  };
+  return logos[chId] || icons.webhook;
 }
 
 function renderChannelsView(shouldAnimate) {
@@ -1216,58 +1398,83 @@ function renderWorkspaceView(shouldAnimate) {
             <label class="field-label" for="ws-thanks-b">Default Thank You Body</label>
             <input class="input" id="ws-thanks-b" name="thanks_body" value="${escapeHtml(ws.thanks_body || '')}" />
           </div>
-          <div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
-            <div>
-              <div class="cell-primary">Remove AskForms footer branding</div>
-              <div class="cell-secondary">Hide the small powered-by badge on public hosted forms.</div>
-            </div>
-            <label class="toggle-switch"><input type="checkbox" name="remove_branding" ${ws.remove_branding ? 'checked' : ''} /><span class="toggle-track"></span></label>
-          </div>
+          ${(() => {
+            const pt = getPlanTierState();
+            if (pt.isHosted && pt.isFree) {
+              return `<div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
+                <div>
+                  <div class="cell-primary">Remove AskForms footer branding <span class="tag" style="margin-left:6px;background:#fef3c7;color:#92400e;">Starter+</span></div>
+                  <div class="cell-secondary">Upgrade to Starter ($19/mo) to remove the AskForms badge from all public forms.</div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade</button>
+              </div>`;
+            }
+            return `<div class="toggle-row" style="border-bottom:0;padding-bottom:0;">
+              <div>
+                <div class="cell-primary">Remove AskForms footer branding</div>
+                <div class="cell-secondary">Hide the small powered-by badge on public hosted forms.</div>
+              </div>
+              <label class="toggle-switch"><input type="checkbox" name="remove_branding" ${ws.remove_branding ? 'checked' : ''} /><span class="toggle-track"></span></label>
+            </div>`;
+          })()}
         </section>
 
         ${
           !demo && state.hostedAccount?.isHosted
             ? (() => {
-                const sub = state.hostedAccount.subscription || {};
-                const policy = state.hostedAccount.policy || {};
+                const pt = getPlanTierState();
                 const doms = Array.isArray(state.hostedAccount.domains) ? state.hostedAccount.domains : [];
                 return `<section class="card card-padded">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
-                    <h2 class="section-title" style="margin:0;">Hosted Plan &amp; Custom Domains</h2>
-                    <span class="tag tag-accent tabular-nums">${Number(policy.used || 0)} / ${Number(policy.limit || 2500)} forwarded (${escapeHtml(policy.usageMonth || '')})</span>
-                  </div>
-                  <div class="toggle-row" style="padding-top:4px;">
-                    <div>
-                      <div class="cell-primary">Remove AskForms branding badge</div>
-                      <div class="cell-secondary">${sub.remove_branding ? 'White-label add-on active across your hosted forms.' : 'Subtle footer badge active unless the branding removal add-on is enabled.'}</div>
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                      <h2 class="section-title" style="margin:0;">Plan &amp; Custom Domains</h2>
+                      <span class="tag tag-accent">${escapeHtml(pt.planLabel)} Plan</span>
                     </div>
-                    <button type="button" class="btn btn-secondary btn-sm" data-toggle-branding-addon="${sub.remove_branding ? '0' : '1'}">
-                      ${sub.remove_branding ? 'Disable Add-on' : 'Enable Add-on'}
-                    </button>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span class="tag tabular-nums">${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded (${escapeHtml(pt.usageMonth || '')})</span>
+                      ${!pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">${pt.isFree ? 'Upgrade Plan' : 'Upgrade to Unlimited'}</button>` : ''}
+                    </div>
                   </div>
-                  <div style="margin-top:16px;">
-                    <div class="field-label">Custom Domains</div>
-                    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
-                      ${
-                        doms.length === 0
-                          ? '<div style="font-size:13px;color:var(--ink-muted);">No custom domains configured yet. Point a CNAME to askforms.app and add your hostname below.</div>'
-                          : doms
-                              .map(
-                                (d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                                  <span class="mono" style="font-size:13px;">${escapeHtml(d.hostname)}</span>
-                                  <div style="display:flex;align-items:center;gap:8px;">
-                                    <span class="tag tag-success">${d.verified ? 'Active' : 'Pending'}</span>
-                                    <button type="button" class="btn btn-ghost btn-sm" data-delete-domain="${escapeHtml(d.id)}">${icons.trash}</button>
-                                  </div>
+                  <div style="margin-top:8px;">
+                    <div class="field-label" style="display:flex;align-items:center;gap:8px;">
+                      <span>Custom Domains</span>
+                      ${pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains}</span>`}
+                    </div>
+                    ${
+                      pt.isFree
+                        ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                            <div style="font-size:13px;color:var(--ink-muted);">Publish forms on <code class="mono">forms.yourcompany.com</code> with automatic SSL. Included on Starter (1 domain) and Unlimited (5 domains).</div>
+                            <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter</button>
+                          </div>`
+                        : `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+                            ${
+                              doms.length === 0
+                                ? '<div style="font-size:13px;color:var(--ink-muted);">No custom domains configured yet. Point a CNAME to askforms.app and add your hostname below.</div>'
+                                : doms
+                                    .map(
+                                      (d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                                        <span class="mono" style="font-size:13px;">${escapeHtml(d.hostname)}</span>
+                                        <div style="display:flex;align-items:center;gap:8px;">
+                                          <span class="tag tag-success">${d.verified ? 'Active' : 'Pending'}</span>
+                                          <button type="button" class="btn btn-ghost btn-sm" data-delete-domain="${escapeHtml(d.id)}">${icons.trash}</button>
+                                        </div>
+                                      </div>`
+                                    )
+                                    .join('')
+                            }
+                          </div>
+                          ${
+                            pt.canAddDomain
+                              ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                  <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
+                                  <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
                                 </div>`
-                              )
-                              .join('')
-                      }
-                    </div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                      <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
-                      <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
-                    </div>
+                              : `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                                  <span style="font-size:13px;color:var(--ink-muted);">Domain limit reached (${doms.length}/${pt.maxDomains}). Upgrade to Unlimited for up to 5 custom domains.</span>
+                                  <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="unlimited">Upgrade to Unlimited</button>
+                                </div>`
+                          }`
+                    }
                   </div>
                   <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
                     <div class="field-label">${state.hostedAccount.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
@@ -1308,13 +1515,17 @@ function renderWorkspaceView(shouldAnimate) {
                    <label class="field-label" for="ws-resend">Workspace Email API Key</label>
                    <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'}) : paste new key to replace` : 're_xxxxxxxxx'}" autocomplete="new-password" />
                  </div>
-                 <div class="field-group">
-                   <label class="field-label" for="ws-license-key-input">Single-Domain License Key</label>
-                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                     <input class="input mono" id="ws-license-key-input" placeholder="${ws.has_license_key ? `Active (${escapeHtml(ws.license_key_preview)})` : 'Paste ASK1... key'}" style="flex:1;min-width:190px;" />
-                     <button type="button" class="btn btn-secondary btn-sm" data-action="activate-license">Activate Key</button>
-                   </div>
-                 </div>
+                 ${
+                   state.hostedAccount?.isHosted
+                     ? ''
+                     : `<div class="field-group">
+                          <label class="field-label" for="ws-license-key-input">Single-Domain License Key</label>
+                          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <input class="input mono" id="ws-license-key-input" placeholder="${ws.has_license_key ? `Active (${escapeHtml(ws.license_key_preview)})` : 'Paste ASK1... key'}" style="flex:1;min-width:190px;" />
+                            <button type="button" class="btn btn-secondary btn-sm" data-action="activate-license">Activate Key</button>
+                          </div>
+                        </div>`
+                 }
                  <div style="padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                    <a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Backup</a>
                  </div>
@@ -2329,6 +2540,11 @@ document.addEventListener('click', async (e) => {
         state.createPromptLoading = false;
         renderDrawer();
       }
+      return;
+    }
+    const upgradeBtn = target.closest('[data-open-upgrade]');
+    if (upgradeBtn) {
+      openUpgradeModal(upgradeBtn.getAttribute('data-open-upgrade') || 'starter');
       return;
     }
     if (action === 'logout') {

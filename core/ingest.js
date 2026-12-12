@@ -386,11 +386,12 @@ function encodeHeaderValue(val = '') {
   return `=?UTF-8?B?${utf8ToBase64(s)}?=`;
 }
 
-function buildMimeMessage({ from, toList, ccList, replyTo, subject, text, html, attachments = [] }) {
+function buildMimeMessage({ from, toList, ccList, replyTo, subject, text, html, attachments = [], inlineImages = [] }) {
   const fromBare = extractBareEmail(from) || 'noreply@askforms.app';
   const domain = fromBare.split('@')[1] || 'askforms.app';
   const msgId = `<${Date.now()}.${Math.random().toString(36).slice(2, 10)}@${domain}>`;
   const altBoundary = `af_alt_${Math.random().toString(36).slice(2, 12)}`;
+  const relBoundary = `af_rel_${Math.random().toString(36).slice(2, 12)}`;
   const mixBoundary = `af_mix_${Math.random().toString(36).slice(2, 12)}`;
 
   const headers = [
@@ -423,14 +424,43 @@ function buildMimeMessage({ from, toList, ccList, replyTo, subject, text, html, 
     `--${altBoundary}--`,
   ].join('\r\n');
 
+  let contentHeader = `Content-Type: multipart/alternative; boundary="${altBoundary}"`;
+  let contentBody = altPart;
+
+  if (inlineImages.length > 0) {
+    contentHeader = `Content-Type: multipart/related; boundary="${relBoundary}"`;
+    const relParts = [
+      `--${relBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      ``,
+      altPart,
+    ];
+    for (const img of inlineImages) {
+      const safeName = String(img.filename || 'logo.png').replace(/["\r\n]/g, '_');
+      const ct = img.contentType || 'image/png';
+      const cid = String(img.cid || 'logo@askforms.app').replace(/[<>]/g, '');
+      relParts.push(
+        `--${relBoundary}`,
+        `Content-Type: ${ct}; name="${safeName}"`,
+        `Content-Disposition: inline; filename="${safeName}"`,
+        `Content-ID: <${cid}>`,
+        `Content-Transfer-Encoding: base64`,
+        ``,
+        wrapBase64(img.base64 || '')
+      );
+    }
+    relParts.push(`--${relBoundary}--`);
+    contentBody = relParts.join('\r\n');
+  }
+
   let body;
   if (attachments.length > 0) {
     headers.push(`Content-Type: multipart/mixed; boundary="${mixBoundary}"`);
     const parts = [
       `--${mixBoundary}`,
-      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      contentHeader,
       ``,
-      altPart,
+      contentBody,
     ];
     for (const att of attachments) {
       const safeName = String(att.filename || 'attachment.bin').replace(/["\r\n]/g, '_');
@@ -447,8 +477,8 @@ function buildMimeMessage({ from, toList, ccList, replyTo, subject, text, html, 
     parts.push(`--${mixBoundary}--`);
     body = parts.join('\r\n');
   } else {
-    headers.push(`Content-Type: multipart/alternative; boundary="${altBoundary}"`);
-    body = altPart;
+    headers.push(contentHeader);
+    body = contentBody;
   }
 
   return `${headers.join('\r\n')}\r\n\r\n${body}`;
@@ -473,6 +503,7 @@ async function sendViaSmtps({ host, port = 465, user, pass, from, toList, ccList
     text: payload.text,
     html: payload.html,
     attachments: payload.attachments || [],
+    inlineImages: payload.inlineImages || [],
   });
   const stuffed = mime.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
   const authToken = utf8ToBase64(`\u0000${user}\u0000${pass}`);

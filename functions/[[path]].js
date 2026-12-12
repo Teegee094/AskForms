@@ -59,6 +59,7 @@ import {
   renderNotificationEmailText,
 } from '../core/ingest.js';
 import { generateSubmissionPdf, pdfBytesToBase64 } from '../core/pdf.js';
+import { ASKFORMS_LOGO_PNG_BASE64 } from '../core/brand-logo-b64.js';
 import { generateQrSvg } from '../core/qr.js';
 import { renderPasswordGatePage, renderPublicFormPage, renderThanksPage } from '../core/renderer.js';
 import {
@@ -1157,7 +1158,8 @@ export async function onRequest(context) {
                 : '';
       if (provider) {
         const brandName = ws.brand_name || 'AskForms';
-        const emailLogo = ws.logo_url || `${baseUrl}/apple-touch-icon.png?v=3`;
+        const useCidLogo = provider === 'smtp' && !ws.logo_url;
+        const emailLogo = useCidLogo ? 'cid:askforms-logo@askforms.app' : (ws.logo_url || `${baseUrl}/apple-touch-icon.png?v=3`);
         await dispatchEmailStateless(
           {
             provider,
@@ -1181,6 +1183,18 @@ export async function onRequest(context) {
               ctaUrl: resetUrl,
             }),
             text: `Reset your ${brandName} password within 15 minutes: ${resetUrl}`,
+            ...(useCidLogo
+              ? {
+                  inlineImages: [
+                    {
+                      cid: 'askforms-logo@askforms.app',
+                      filename: 'askforms-logo.png',
+                      contentType: 'image/png',
+                      base64: ASKFORMS_LOGO_PNG_BASE64,
+                    },
+                  ],
+                }
+              : {}),
           }
         ).catch(() => {});
       }
@@ -1616,7 +1630,8 @@ export async function onRequest(context) {
     let sendErr = '';
     if (provider) {
       const brandName = ws.brand_name || 'AskForms';
-      const emailLogo = ws.logo_url || `${baseUrl}/apple-touch-icon.png?v=3`;
+      const useCidLogo = provider === 'smtp' && !ws.logo_url;
+      const emailLogo = useCidLogo ? 'cid:askforms-logo@askforms.app' : (ws.logo_url || `${baseUrl}/apple-touch-icon.png?v=3`);
       const sendRes = await dispatchEmailStateless(
         {
           provider,
@@ -1640,6 +1655,18 @@ export async function onRequest(context) {
             ctaUrl: magicUrl,
           }),
           text: `Sign in to ${brandName} within 15 minutes: ${magicUrl}`,
+          ...(useCidLogo
+            ? {
+                inlineImages: [
+                  {
+                    cid: 'askforms-logo@askforms.app',
+                    filename: 'askforms-logo.png',
+                    contentType: 'image/png',
+                    base64: ASKFORMS_LOGO_PNG_BASE64,
+                  },
+                ],
+              }
+            : {}),
         }
       ).catch((err) => ({ ok: false, error: err?.message || 'Email send failed' }));
       emailed = Boolean(sendRes?.ok);
@@ -2043,8 +2070,13 @@ export async function onRequest(context) {
     if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
       return jsonResp(403, { error: 'Hosted account required.' });
     }
+    const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first();
+    const policy = evaluateHostedPolicy({ formAccountId: edgeSession.accountId, subscription: subRow });
     const body = await request.json().catch(() => ({}));
     const removeBranding = Boolean(body.remove_branding ?? body.removeBranding);
+    if (removeBranding && policy.plan === 'free') {
+      return jsonResp(403, { error: 'Removing AskForms branding requires Starter ($19/mo) or Unlimited ($39/mo).' });
+    }
     await db
       .prepare(`UPDATE subscriptions SET remove_branding = ?, updated_at = datetime('now') WHERE account_id = ?`)
       .bind(removeBranding ? 1 : 0, edgeSession.accountId)
@@ -2257,6 +2289,22 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/forms' && method === 'POST') {
+    if (tenantAccountId) {
+      const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(tenantAccountId).first();
+      const policy = evaluateHostedPolicy({ formAccountId: tenantAccountId, subscription: subRow });
+      if (policy.maxForms !== null) {
+        const cntRow = await db
+          .prepare('SELECT COUNT(*) AS cnt FROM forms WHERE account_id = ? AND COALESCE(is_archived, 0) = 0')
+          .bind(tenantAccountId)
+          .first();
+        if (Number(cntRow?.cnt || 0) >= policy.maxForms) {
+          return jsonResp(403, {
+            error: `Your ${policy.planLabel} plan includes up to ${policy.maxForms} active forms. Upgrade to Starter for unlimited forms.`,
+            upgradeRequired: true,
+          });
+        }
+      }
+    }
     const body = await request.json().catch(() => ({}));
     const name = String(body.name || 'Website Enquiry').trim();
     let id = slugifySlug(body.id || body.slug || name, `form-${Date.now()}`);

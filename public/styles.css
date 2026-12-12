@@ -2111,3 +2111,58 @@ code, pre, .mono { font-family: var(--font-mono); }
   .header-brand-btn .brand-name { display: none; }
 }
 
+/* Sidebar Plan Upgrade CTA (Expanded + Collapsed Icon Rail) */
+.sidebar-upgrade-wrap {
+  padding: 10px 12px 6px;
+}
+.sidebar-upgrade-card {
+  background: #f4f8f9;
+  border: 1px solid #cfe0e5;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sidebar-upgrade-plan {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand-petrol);
+  letter-spacing: -0.01em;
+}
+.sidebar-upgrade-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+.sidebar-upgrade-btn {
+  width: 100%;
+  justify-content: center;
+}
+.sidebar-upgrade-rail-btn {
+  display: none;
+  width: 38px;
+  height: 38px;
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 0;
+  background: var(--brand-petrol);
+  color: #ffffff;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.sidebar-upgrade-rail-btn:hover {
+  background: #0d9488;
+}
+.app-shell.sidebar-collapsed .sidebar-upgrade-wrap {
+  padding: 8px 6px;
+}
+.app-shell.sidebar-collapsed .sidebar-upgrade-card {
+  display: none;
+}
+.app-shell.sidebar-collapsed .sidebar-upgrade-rail-btn {
+  display: flex;
+}
+
+
