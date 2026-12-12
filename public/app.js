@@ -440,7 +440,13 @@ function openUpgradeModal(recommendedPlan = 'starter') {
     els.modalBackdrop.classList.remove('hidden');
     els.modal.classList.remove('hidden');
 
-    document.getElementById('upgrade-modal-close')?.addEventListener('click', closeModal);
+    const closeUpgradeModal = () => {
+      els.modal.classList.add('hidden');
+      els.modalBackdrop.classList.add('hidden');
+      els.modal.innerHTML = '';
+    };
+    document.getElementById('upgrade-modal-close')?.addEventListener('click', closeUpgradeModal);
+    els.modalBackdrop.onclick = closeUpgradeModal;
     els.modal.querySelectorAll('[data-up-billing]').forEach((b) => {
       b.addEventListener('click', () => {
         billing = b.getAttribute('data-up-billing') || 'monthly';
@@ -2477,6 +2483,13 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const upgradeBtn = e.target.closest('[data-open-upgrade]');
+  if (upgradeBtn) {
+    e.preventDefault();
+    openUpgradeModal(upgradeBtn.getAttribute('data-open-upgrade') || 'starter');
+    return;
+  }
+
   const actionEl = e.target.closest('[data-action]');
   if (actionEl) {
     const action = actionEl.dataset.action;
@@ -2540,11 +2553,6 @@ document.addEventListener('click', async (e) => {
         state.createPromptLoading = false;
         renderDrawer();
       }
-      return;
-    }
-    const upgradeBtn = target.closest('[data-open-upgrade]');
-    if (upgradeBtn) {
-      openUpgradeModal(upgradeBtn.getAttribute('data-open-upgrade') || 'starter');
       return;
     }
     if (action === 'logout') {
