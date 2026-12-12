@@ -102,7 +102,7 @@ export async function createStripeCheckoutSession({
 
     const priceId = isUnlimited
       ? String(isAnnual ? env.STRIPE_PRICE_UNLIMITED_ANNUAL || '' : env.STRIPE_PRICE_UNLIMITED_MONTHLY || '').trim()
-      : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || '' : env.STRIPE_PRICE_STARTER_MONTHLY || env.STRIPE_PRICE_HOSTED || '').trim();
+      : String(isAnnual ? env.STRIPE_PRICE_STARTER_ANNUAL || '' : env.STRIPE_PRICE_STARTER_MONTHLY || '').trim();
 
     params.set('mode', 'subscription');
     params.set('success_url', `${baseUrl}/admin/login?subscribed=1&plan=${tier}&session_id={CHECKOUT_SESSION_ID}`);
