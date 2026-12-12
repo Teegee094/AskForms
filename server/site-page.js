@@ -10,13 +10,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const WHITE_BRAND_MARK_SVG = `<svg width="24" height="24" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-  <rect x="20" y="34" width="200" height="28" rx="14" fill="currentColor"/>
-  <rect x="20" y="78" width="200" height="28" rx="14" fill="currentColor"/>
-  <path d="M34 122H206A14 14 0 0 1 206 150H194L174 134A22 22 0 0 0 140 150H34A14 14 0 0 1 34 122Z" fill="currentColor"/>
-  <path d="M161 146L210 185L188 189L196 208L181 214L173 195L156 206Z" fill="#4FD1C5"/>
-</svg>`;
-
 export function renderCommercialSitePage(workspace = {}, defaultFormId = 'template-quote', baseUrl = '') {
   const envObj = typeof process !== 'undefined' && process.env ? process.env : {};
   const starterMonthly = Number(workspace.starter_monthly_aud || envObj.HOSTED_STARTER_MONTHLY_AUD || 19);
@@ -89,7 +82,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       ADAPTIVE FLOATING SCROLL HEADER + MAGNETIC HOVER INDICATOR
+       FLOATING FROSTED GLASS HEADER + MAGNETIC HOVER INDICATOR
        ============================================================ */
     .float-nav-wrap {
       position: fixed;
@@ -113,24 +106,25 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      background: rgba(10, 31, 36, 0.56);
-      backdrop-filter: blur(18px) saturate(150%);
-      -webkit-backdrop-filter: blur(18px) saturate(150%);
-      border: 1px solid rgba(79, 209, 197, 0.18);
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1px solid rgba(20, 56, 62, 0.11);
       border-radius: 14px;
-      box-shadow: 0 14px 36px -18px rgba(4, 14, 17, 0.6);
+      box-shadow: 0 10px 28px -18px rgba(12, 38, 43, 0.14);
       overflow: hidden;
+      animation: navEnter 420ms var(--spring) both;
       transition: max-width 280ms var(--spring), background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
     }
     .float-nav.is-scrolled {
       max-width: 960px;
+      background: rgba(255, 255, 255, 0.86);
+      border-color: rgba(20, 56, 62, 0.15);
+      box-shadow: 0 18px 42px -20px rgba(12, 38, 43, 0.22);
     }
-    .float-nav.is-light {
-      background: rgba(255, 255, 255, 0.72);
-      backdrop-filter: blur(18px) saturate(160%);
-      -webkit-backdrop-filter: blur(18px) saturate(160%);
-      border-color: rgba(20, 56, 62, 0.14);
-      box-shadow: 0 18px 40px -20px rgba(12, 38, 43, 0.25);
+    @keyframes navEnter {
+      from { opacity: 0; transform: translate3d(0, -10px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
     .scroll-progress-line {
       position: absolute;
@@ -148,15 +142,13 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       align-items: center;
       gap: 9px;
       text-decoration: none;
-      color: #ffffff;
+      color: var(--petrol);
       font-family: var(--font-display);
       font-weight: 700;
       font-size: 16px;
       letter-spacing: -0.025em;
       flex-shrink: 0;
-      transition: color 200ms ease;
     }
-    .float-nav.is-light .fn-brand { color: var(--petrol); }
 
     .fn-nav-area {
       position: relative;
@@ -169,13 +161,10 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       left: 0;
       height: 100%;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(20, 56, 62, 0.065);
       opacity: 0;
       pointer-events: none;
-      transition: transform 200ms var(--spring), width 200ms var(--spring), opacity 140ms ease, background-color 200ms ease;
-    }
-    .float-nav.is-light .fn-hover-pill {
-      background: rgba(20, 56, 62, 0.07);
+      transition: transform 200ms var(--spring), width 200ms var(--spring), opacity 140ms ease;
     }
     .fn-links {
       position: relative;
@@ -194,12 +183,10 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       text-decoration: none;
       font-size: 13.5px;
       font-weight: 500;
-      color: rgba(240, 253, 250, 0.78);
+      color: var(--ink-muted);
       transition: color 140ms ease;
     }
-    .fn-links a:hover { color: #ffffff; }
-    .float-nav.is-light .fn-links a { color: var(--ink-muted); }
-    .float-nav.is-light .fn-links a:hover { color: var(--petrol); }
+    .fn-links a:hover { color: var(--petrol); }
 
     .fn-actions {
       display: flex;
@@ -213,12 +200,10 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       text-decoration: none;
       font-size: 13px;
       font-weight: 600;
-      color: rgba(240, 253, 250, 0.88);
+      color: var(--petrol);
       transition: background-color 140ms ease, color 140ms ease;
     }
-    .fn-ghost:hover { background: rgba(255, 255, 255, 0.1); color: #ffffff; }
-    .float-nav.is-light .fn-ghost { color: var(--petrol); }
-    .float-nav.is-light .fn-ghost:hover { background: rgba(20, 56, 62, 0.06); }
+    .fn-ghost:hover { background: rgba(20, 56, 62, 0.06); }
 
     .fn-cta {
       display: inline-flex;
@@ -226,19 +211,14 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       height: 38px;
       padding: 0 15px;
       border-radius: 9px;
-      background: var(--mint);
-      color: var(--petrol-void);
+      background: var(--petrol);
+      color: #ffffff;
       text-decoration: none;
       font-size: 13px;
       font-weight: 700;
-      transition: background-color 140ms ease, color 140ms ease;
+      transition: background-color 140ms ease;
     }
-    .fn-cta:hover { background: var(--mint-hover); }
-    .float-nav.is-light .fn-cta {
-      background: var(--petrol);
-      color: #ffffff;
-    }
-    .float-nav.is-light .fn-cta:hover { background: var(--petrol-deep); }
+    .fn-cta:hover { background: var(--petrol-deep); }
 
     /* Shared Containers & Buttons */
     .af-wrap {
@@ -264,7 +244,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       white-space: nowrap;
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
-    .af-btn:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+    .af-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
     .af-btn-primary { background: var(--petrol); color: #ffffff; }
     .af-btn-primary:hover { background: var(--petrol-deep); }
     .af-btn-mint { background: var(--mint); color: var(--petrol-void); font-weight: 700; }
@@ -273,74 +253,84 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .af-btn-teal:hover { background: var(--teal-ink); }
     .af-btn-outline { background: #ffffff; color: var(--petrol); border-color: var(--line-strong); }
     .af-btn-outline:hover { background: #edf4f6; border-color: var(--petrol); }
-    .af-btn-dark-ghost {
-      background: rgba(255, 255, 255, 0.06);
-      color: #f0fdfa;
-      border-color: rgba(255, 255, 255, 0.18);
-    }
-    .af-btn-dark-ghost:hover {
-      background: rgba(255, 255, 255, 0.13);
-      border-color: rgba(79, 209, 197, 0.5);
-    }
 
     /* ============================================================
-       HERO: FULL-BLEED KINETIC ZERO-TRACE ENGINE (60FPS CANVAS)
+       COHESIVE EDITORIAL HERO + CHOREOGRAPHED ON-LOAD MOTION
        ============================================================ */
     .hero-cinema {
       position: relative;
-      min-height: min(92vh, 880px);
-      padding: 132px 0 68px;
-      background:
-        radial-gradient(ellipse 80% 60% at 50% 0%, rgba(13, 148, 136, 0.22), transparent 70%),
-        linear-gradient(180deg, var(--petrol-void) 0%, var(--petrol-deep) 60%, var(--petrol) 100%);
-      color: #ffffff;
+      padding: 132px 0 60px;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f8f9 72%, #f4f8f9 100%);
+      color: var(--ink);
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
     }
-    .hero-canvas {
+    .hero-ambient {
       position: absolute;
       inset: 0;
-      width: 100%;
-      height: 100%;
       pointer-events: none;
       z-index: 1;
+      will-change: transform;
+    }
+    .hero-ambient::before {
+      content: "";
+      position: absolute;
+      inset: -80px -10% 10%;
+      background:
+        radial-gradient(ellipse 52% 46% at 18% 12%, rgba(79, 209, 197, 0.2), transparent 72%),
+        radial-gradient(ellipse 48% 42% at 84% 18%, rgba(13, 148, 136, 0.11), transparent 74%);
+      animation: ambientBreath 11s ease-in-out infinite alternate;
+    }
+    .hero-ambient::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(20, 56, 62, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(20, 56, 62, 0.045) 1px, transparent 1px);
+      background-size: 64px 64px;
+      -webkit-mask-image: radial-gradient(ellipse 78% 66% at 50% 24%, #000 18%, transparent 82%);
+      mask-image: radial-gradient(ellipse 78% 66% at 50% 24%, #000 18%, transparent 82%);
+    }
+    @keyframes ambientBreath {
+      from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
+      to { transform: translate3d(0, -10px, 0) scale(1.03); opacity: 1; }
     }
     .hero-inner {
       position: relative;
       z-index: 3;
     }
 
-    /* Editorial Masthead */
+    /* Editorial Masthead with Jimo-style staggered on-load reveal */
     .hero-masthead {
       display: grid;
       grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
       gap: 36px;
       align-items: end;
-      margin-bottom: 44px;
+      margin-bottom: 42px;
     }
     .hero-h1 {
       margin: 0;
-      font-size: clamp(46px, 6.6vw, 88px);
+      font-size: clamp(46px, 6.4vw, 84px);
       font-weight: 700;
-      line-height: 0.94;
-      color: #ffffff;
+      line-height: 0.95;
+      color: var(--petrol);
     }
     .hero-line {
       display: block;
       overflow: hidden;
+      padding-bottom: 4px;
     }
     .hero-line > span {
       display: inline-block;
-      animation: heroUnmask 380ms var(--spring) both;
+      animation: heroUnmask 520ms var(--spring) both;
+      animation-delay: 60ms;
     }
-    .hero-line:nth-child(2) > span { animation-delay: 80ms; }
+    .hero-line:nth-child(2) > span { animation-delay: 145ms; }
     .hero-serif {
       font-family: var(--font-serif);
       font-style: italic;
       font-weight: 400;
-      color: var(--mint);
+      color: var(--teal);
       letter-spacing: -0.01em;
       padding-right: 4px;
     }
@@ -348,18 +338,27 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       from { transform: translate3d(0, 108%, 0); opacity: 0; }
       to { transform: translate3d(0, 0, 0); opacity: 1; }
     }
+    @keyframes heroFadeUp {
+      from { transform: translate3d(0, 18px, 0); opacity: 0; }
+      to { transform: translate3d(0, 0, 0); opacity: 1; }
+    }
+    @keyframes calcStageEnter {
+      from { transform: translate3d(0, 26px, 0) scale(0.985); opacity: 0; }
+      to { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+    }
 
     .hero-side {
       display: flex;
       flex-direction: column;
-      gap: 22px;
+      gap: 20px;
       padding-bottom: 6px;
+      animation: heroFadeUp 520ms var(--spring) 190ms both;
     }
     .hero-lead {
       margin: 0;
       font-size: 16px;
       line-height: 1.62;
-      color: rgba(240, 253, 250, 0.8);
+      color: var(--ink-muted);
       max-width: 38ch;
     }
     .hero-ctas {
@@ -370,20 +369,31 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       INTERACTIVE FORM COST & PLAN FIT CALCULATOR (HERO STAGE)
+       SCULPTED DEEP PETROL SAVINGS CALCULATOR CENTERPIECE
        ============================================================ */
+    .calc-stage-wrap {
+      will-change: transform;
+      animation: calcStageEnter 620ms var(--spring) 260ms both;
+    }
     .calc-stage {
       position: relative;
       display: grid;
       grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
       align-items: stretch;
-      background: rgba(8, 28, 32, 0.68);
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-      border: 1px solid rgba(79, 209, 197, 0.24);
+      background: linear-gradient(155deg, var(--petrol-deep) 0%, var(--petrol) 100%);
+      border: 1px solid rgba(20, 56, 62, 0.92);
       border-radius: 22px;
       overflow: hidden;
-      box-shadow: 0 38px 84px -32px rgba(3, 12, 14, 0.85);
+      box-shadow:
+        0 1px 0 0 rgba(79, 209, 197, 0.22) inset,
+        0 34px 72px -30px rgba(12, 38, 43, 0.42);
+      transition: box-shadow 220ms ease, border-color 220ms ease;
+    }
+    .calc-stage.is-tick {
+      border-color: rgba(79, 209, 197, 0.55);
+      box-shadow:
+        0 1px 0 0 rgba(79, 209, 197, 0.35) inset,
+        0 34px 74px -26px rgba(13, 148, 136, 0.34);
     }
     .calc-pane {
       padding: 28px 30px;
@@ -723,7 +733,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       flex-wrap: wrap;
       gap: 14px;
       font-size: 13px;
-      color: rgba(240, 253, 250, 0.7);
+      color: var(--ink-muted);
+      animation: heroFadeUp 520ms var(--spring) 340ms both;
     }
     .hero-dock-btns {
       display: inline-flex;
@@ -735,9 +746,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       height: 34px;
       padding: 0 13px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.05);
-      color: #f0fdfa;
+      border: 1px solid var(--line-strong);
+      background: #ffffff;
+      color: var(--petrol);
       font-family: var(--font-body);
       font-size: 12.5px;
       font-weight: 600;
@@ -745,21 +756,22 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: background-color 140ms ease, border-color 140ms ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
     .dock-chip-btn:hover {
-      background: rgba(79, 209, 197, 0.14);
-      border-color: var(--mint);
+      background: var(--teal-wash);
+      border-color: var(--teal);
+      color: var(--petrol-deep);
     }
 
     /* ============================================================
-       KINETIC CAPABILITY TICKER (SLOWS SMOOTHLY ON HOVER)
+       COHESIVE CAPABILITY TICKER (SLOWS SMOOTHLY ON HOVER)
        ============================================================ */
     .ticker-band {
-      background: var(--petrol-void);
-      color: rgba(240, 253, 250, 0.86);
-      border-top: 1px solid rgba(79, 209, 197, 0.16);
-      border-bottom: 1px solid rgba(79, 209, 197, 0.16);
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--petrol);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
       overflow: hidden;
       padding: 15px 0;
     }
@@ -767,7 +779,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       display: flex;
       width: max-content;
       gap: 32px;
-      animation: tickerSlide 28s linear infinite;
+      animation: tickerSlide 30s linear infinite;
       will-change: transform;
     }
     .ticker-item {
@@ -776,13 +788,14 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       gap: 14px;
       font-family: var(--font-mono);
       font-size: 12.5px;
+      font-weight: 500;
       white-space: nowrap;
     }
     .ticker-sep {
       width: 5px;
       height: 5px;
       border-radius: 50%;
-      background: var(--mint);
+      background: var(--teal);
     }
     @keyframes tickerSlide {
       from { transform: translate3d(0, 0, 0); }
@@ -1243,15 +1256,46 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     .tpl-arrow { transition: transform 150ms var(--spring); }
     .tpl-index-row:hover .tpl-arrow { transform: translate3d(4px, 0, 0); }
 
-    /* Scroll reveal */
+    /* Scroll reveal & staggered child cascade */
     .reveal {
       opacity: 1;
       transform: translate3d(0, 0, 0);
-      transition: opacity 240ms ease, transform 240ms var(--spring);
+      transition: opacity 420ms ease, transform 480ms var(--spring);
     }
     .js-ready .reveal:not(.is-visible) {
       opacity: 0;
-      transform: translate3d(0, 14px, 0);
+      transform: translate3d(0, 20px, 0);
+    }
+    .js-ready .reveal [data-stagger-item] {
+      opacity: 0;
+      transform: translate3d(0, 18px, 0);
+      transition: opacity 420ms ease, transform 500ms var(--spring);
+      transition-delay: var(--stagger-delay, 0ms);
+    }
+    .js-ready .reveal.is-visible [data-stagger-item] {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* Subtle architectural edge sweep on dark zero-storage bento card */
+    .bento-dark .edge-stat-row {
+      position: relative;
+      overflow: hidden;
+    }
+    .bento-dark .edge-stat-row::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(79, 209, 197, 0.16) 50%, transparent 100%);
+      transform: translate3d(-100%, 0, 0);
+      pointer-events: none;
+    }
+    .reveal.is-visible .bento-dark .edge-stat-row::after {
+      animation: edgeSweep 3.4s var(--spring) 0.4s infinite;
+    }
+    @keyframes edgeSweep {
+      0%, 55% { transform: translate3d(-100%, 0, 0); }
+      100% { transform: translate3d(120%, 0, 0); }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1262,7 +1306,8 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         scroll-behavior: auto !important;
       }
       .ticker-track { animation: none !important; }
-      .js-ready .reveal:not(.is-visible) { opacity: 1; transform: none; }
+      .js-ready .reveal:not(.is-visible),
+      .js-ready .reveal [data-stagger-item] { opacity: 1; transform: none; }
     }
 
     @media (max-width: 1040px) {
@@ -1282,7 +1327,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
     @media (max-width: 560px) {
       .fn-ghost { display: none; }
-      .hero-cinema { padding: 104px 0 48px; min-height: auto; }
+      .hero-cinema { padding: 104px 0 44px; }
       .calc-pane { padding: 20px 18px; gap: 18px; }
       .calc-toggles { grid-template-columns: 1fr; }
       .calc-seg .slide-seg-btn { padding: 8px 4px; font-size: 12px; }
@@ -1291,11 +1336,11 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   </style>
 </head>
 <body>
-  <!-- Adaptive Floating Scroll Header -->
+  <!-- Floating Frosted Glass Header -->
   <div class="float-nav-wrap">
     <header class="float-nav" id="floating-nav">
       <a class="fn-brand" href="/">
-        ${WHITE_BRAND_MARK_SVG}
+        ${SITE_BRAND_MARK_SVG}
         <span>AskForms</span>
       </a>
       <nav class="fn-nav-area" id="fn-nav-area" aria-label="Primary">
@@ -1317,9 +1362,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
   </div>
 
   <main>
-    <!-- Full-Bleed Kinetic Zero-Trace Hero -->
+    <!-- Cohesive Editorial Hero with Choreographed Load & Scroll Motion -->
     <section class="hero-cinema" id="hero-cinema">
-      <canvas class="hero-canvas" id="hero-canvas" aria-hidden="true"></canvas>
+      <div class="hero-ambient" id="hero-ambient" aria-hidden="true"></div>
 
       <div class="af-wrap hero-inner">
         <div class="hero-masthead">
@@ -1332,13 +1377,14 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
               Collect submissions on your own domain, validate at Cloudflare edge speed, and forward directly to email PDFs, Sheets, or HMAC webhooks without storing a single byte.
             </p>
             <div class="hero-ctas">
-              <a class="af-btn af-btn-mint" href="#pricing">Start free</a>
-              <a class="af-btn af-btn-dark-ghost" href="/app?demo=1">Open demo studio</a>
+              <a class="af-btn af-btn-primary" href="#pricing">Start free</a>
+              <a class="af-btn af-btn-outline" href="/app?demo=1">Open demo studio</a>
             </div>
           </div>
         </div>
 
         <!-- Interactive Form Cost & Plan Fit Calculator -->
+        <div class="calc-stage-wrap" id="calc-stage-wrap">
         <div class="calc-stage" id="calc-stage">
           <div class="calc-pane">
             <div class="calc-group">
@@ -1429,6 +1475,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
               </button>
             </div>
           </div>
+        </div>
         </div>
 
         <!-- Clean Launch Dock for Real Embedded Form Drawers -->
@@ -1739,32 +1786,46 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     (function () {
       var prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      // 1. Adaptive Floating Scroll Header (Dark over Hero -> Frosted Light over Page)
+      // 1. Unified Scroll Choreography (Floating Header, Hero Depth & Scroll Progress)
       var navEl = document.getElementById('floating-nav');
       var heroEl = document.getElementById('hero-cinema');
+      var heroAmbientEl = document.getElementById('hero-ambient');
+      var calcWrapEl = document.getElementById('calc-stage-wrap');
+      var calcStageEl = document.getElementById('calc-stage');
       var progEl = document.getElementById('scroll-progress-line');
       var ticking = false;
-      function updateScrollChrome() {
+
+      function updateScrollMotion() {
         ticking = false;
         var y = window.scrollY || window.pageYOffset || 0;
-        var heroBottom = heroEl ? heroEl.offsetHeight - 76 : 640;
         if (navEl) {
           navEl.classList.toggle('is-scrolled', y > 28);
-          navEl.classList.toggle('is-light', y > heroBottom);
         }
         if (progEl) {
           var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
           progEl.style.transform = 'scaleX(' + Math.min(1, Math.max(0, y / max)) + ')';
         }
+        if (!prefersReduced && heroEl) {
+          var h = Math.max(420, heroEl.offsetHeight);
+          var p = Math.min(1, Math.max(0, y / h));
+          if (heroAmbientEl) {
+            heroAmbientEl.style.transform = 'translate3d(0, ' + (p * 42).toFixed(1) + 'px, 0)';
+          }
+          if (calcWrapEl) {
+            var lift = p * -16;
+            var sc = 1 - p * 0.022;
+            calcWrapEl.style.transform = 'translate3d(0, ' + lift.toFixed(1) + 'px, 0) scale(' + sc.toFixed(4) + ')';
+          }
+        }
       }
       window.addEventListener('scroll', function () {
         if (!ticking) {
           ticking = true;
-          requestAnimationFrame(updateScrollChrome);
+          requestAnimationFrame(updateScrollMotion);
         }
       }, { passive: true });
-      window.addEventListener('resize', updateScrollChrome);
-      updateScrollChrome();
+      window.addEventListener('resize', updateScrollMotion);
+      updateScrollMotion();
 
       // 2. Magnetic Sliding Hover Indicator in Floating Header
       var navArea = document.getElementById('fn-nav-area');
@@ -1782,163 +1843,24 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       }
 
-      // 3. 60fps Interactive Zero-Retention Flow-Field Canvas (Pauses off-screen, honors reduced-motion)
-      var canvas = document.getElementById('hero-canvas');
-      var burstParticles = [];
-      var spawnHeroBurst = function () {};
-      if (canvas && heroEl) {
-        var ctx = canvas.getContext('2d');
-        var cw = 0, ch = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
-        var mouse = { x: -999, y: -999, active: false };
-        var streams = [];
-        var heroVisible = true;
-
-        function resizeCanvas() {
-          var rect = heroEl.getBoundingClientRect();
-          cw = rect.width;
-          ch = rect.height;
-          canvas.width = Math.max(1, Math.floor(cw * dpr));
-          canvas.height = Math.max(1, Math.floor(ch * dpr));
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          streams = [];
-          var count = Math.min(44, Math.max(20, Math.floor(cw / 32)));
-          for (var i = 0; i < count; i++) {
-            streams.push({
-              x: Math.random() * cw,
-              y: Math.random() * ch,
-              vx: 0.45 + Math.random() * 0.75,
-              r: 1.1 + Math.random() * 1.4,
-              phase: Math.random() * Math.PI * 2,
-              alpha: 0.16 + Math.random() * 0.32
-            });
-          }
-        }
-        resizeCanvas();
-        window.addEventListener('resize', resizeCanvas);
-
-        heroEl.addEventListener('pointermove', function (e) {
-          var rect = heroEl.getBoundingClientRect();
-          mouse.x = e.clientX - rect.left;
-          mouse.y = e.clientY - rect.top;
-          mouse.active = true;
-        });
-        heroEl.addEventListener('pointerleave', function () { mouse.active = false; });
-
-        spawnHeroBurst = function () {
-          var rect = heroEl.getBoundingClientRect();
-          var cx = rect.width * 0.5;
-          var cy = rect.height * 0.66;
-          for (var i = 0; i < 34; i++) {
-            var angle = (Math.random() - 0.5) * 1.25;
-            var speed = 2.6 + Math.random() * 5.2;
-            burstParticles.push({
-              x: cx - 30 + Math.random() * 30,
-              y: cy + (Math.random() - 0.5) * 70,
-              vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed,
-              life: 1,
-              decay: 0.018 + Math.random() * 0.02,
-              r: 1.6 + Math.random() * 2.2
-            });
-          }
-        };
-
-        function drawFrame(ts) {
-          if (!heroVisible) {
-            requestAnimationFrame(drawFrame);
-            return;
-          }
-          ctx.clearRect(0, 0, cw, ch);
-
-          // Architectural subtle coordinate grid
-          var step = 64;
-          ctx.strokeStyle = 'rgba(79, 209, 197, 0.045)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (var gx = step; gx < cw; gx += step) {
-            ctx.moveTo(gx, 0);
-            ctx.lineTo(gx, ch);
-          }
-          for (var gy = step; gy < ch; gy += step) {
-            ctx.moveTo(0, gy);
-            ctx.lineTo(cw, gy);
-          }
-          ctx.stroke();
-
-          // Subtle cursor spotlight on dark petrol
-          if (mouse.active && !prefersReduced) {
-            var grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 240);
-            grad.addColorStop(0, 'rgba(79, 209, 197, 0.11)');
-            grad.addColorStop(1, 'rgba(79, 209, 197, 0)');
-            ctx.fillStyle = grad;
-            ctx.fillRect(mouse.x - 240, mouse.y - 240, 480, 480);
-          }
-
-          // Flowing data threads that dissolve across the center meridian
-          var midX = cw * 0.5;
-          for (var i = 0; i < streams.length; i++) {
-            var p = streams[i];
-            if (!prefersReduced) {
-              p.x += p.vx;
-              p.y += Math.sin((ts || 0) * 0.0008 + p.phase) * 0.22;
-              if (mouse.active) {
-                var dx = p.x - mouse.x;
-                var dy = p.y - mouse.y;
-                var dist = Math.hypot(dx, dy);
-                if (dist > 1 && dist < 130) {
-                  p.y += (dy / dist) * 0.85;
-                }
-              }
-              if (p.x > cw + 20) {
-                p.x = -20;
-                p.y = Math.random() * ch;
-              }
-            }
-            // Fade softly as particles cross right half (visualizing zero retention)
-            var dissolveFactor = p.x > midX ? Math.max(0.12, 1 - ((p.x - midX) / (cw * 0.55))) : 1;
-            var a = p.alpha * dissolveFactor;
-            ctx.strokeStyle = 'rgba(79, 209, 197, ' + (a * 0.55).toFixed(3) + ')';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(p.x - 26, p.y);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
-
-            ctx.fillStyle = 'rgba(79, 209, 197, ' + a.toFixed(3) + ')';
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Active transmit burst particles
-          for (var j = burstParticles.length - 1; j >= 0; j--) {
-            var bp = burstParticles[j];
-            bp.x += bp.vx;
-            bp.y += bp.vy;
-            bp.vx *= 0.97;
-            bp.vy *= 0.97;
-            bp.life -= bp.decay;
-            if (bp.life <= 0) {
-              burstParticles.splice(j, 1);
-              continue;
-            }
-            ctx.fillStyle = 'rgba(79, 209, 197, ' + (bp.life * 0.9).toFixed(3) + ')';
-            ctx.beginPath();
-            ctx.arc(bp.x, bp.y, bp.r * bp.life, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          if (!prefersReduced) requestAnimationFrame(drawFrame);
-        }
-
-        if ('IntersectionObserver' in window) {
-          var heroIo = new IntersectionObserver(function (entries) {
-            heroVisible = Boolean(entries[0] && entries[0].isIntersecting);
-          }, { threshold: 0.01 });
-          heroIo.observe(heroEl);
-        }
-        drawFrame(0);
+      // 3. Subtle Tactile Pulse on Calculator Stage & Staggered Section Delays
+      var calcPulseTimer = 0;
+      function spawnHeroBurst() {
+        if (!calcStageEl || prefersReduced) return;
+        calcStageEl.classList.add('is-tick');
+        clearTimeout(calcPulseTimer);
+        calcPulseTimer = setTimeout(function () {
+          calcStageEl.classList.remove('is-tick');
+        }, 260);
       }
+
+      document.querySelectorAll('.bento-grid, .pricing-grid, .tpl-index').forEach(function (group) {
+        var stepMs = group.classList.contains('tpl-index') ? 45 : 75;
+        Array.prototype.forEach.call(group.children, function (child, idx) {
+          child.setAttribute('data-stagger-item', '');
+          child.style.setProperty('--stagger-delay', (idx * stepMs) + 'ms');
+        });
+      });
 
       // 4. Interactive Form Savings & Plan Fit Calculator
       var CALC_STOPS = [100, 250, 1000, 2500, 10000, 25000];
