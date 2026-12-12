@@ -1725,9 +1725,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         <div class="hero-dock-row">
           <span>Want to test a full live form?</span>
           <div class="hero-dock-btns">
-            <button type="button" class="dock-chip-btn" data-launch-tpl="template-quote" data-launch-title="Classic Quote Form">Classic Form &#8599;</button>
+            <button type="button" class="dock-chip-btn" data-launch-tpl="template-quote" data-launch-title="Fast Quote Request">Classic Form &#8599;</button>
             <button type="button" class="dock-chip-btn" data-launch-tpl="template-appointment" data-launch-title="Appointment Booking">Appointment Flow &#8599;</button>
-            <button type="button" class="dock-chip-btn" data-launch-tpl="template-feedback" data-launch-title="Customer Feedback">Feedback Survey &#8599;</button>
+            <button type="button" class="dock-chip-btn" data-launch-tpl="template-onboarding" data-launch-title="Client Onboarding">Client Onboarding &#8599;</button>
           </div>
         </div>
       </div>

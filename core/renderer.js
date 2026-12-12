@@ -556,6 +556,8 @@ export function renderPublicFormPage({
     html, body {
       margin: 0;
       padding: 0;
+      height: ${embedded ? '100%' : 'auto'};
+      overflow: ${embedded ? 'hidden' : 'visible'};
       background: ${embedded ? 'transparent' : theme.bg};
       color: ${theme.ink};
       font-family: ${theme.bodyFont};
@@ -563,22 +565,27 @@ export function renderPublicFormPage({
     }
     .af-hidden, .af-field-hidden { display: none !important; }
     .af-shell {
-      min-height: 100vh;
-      padding: ${embedded ? '8px 8px 0' : '36px 18px 0'};
+      ${embedded ? 'height: 100%; overflow: hidden;' : 'min-height: 100vh;'}
+      display: flex;
+      flex-direction: column;
+    }
+    .af-scroll-area {
+      flex: 1 1 auto;
+      min-height: 0;
+      ${embedded ? 'overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 16px;' : 'padding: 36px 18px 28px;'}
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: flex-start;
     }
     .af-card {
       width: 100%;
+      flex: 0 0 auto;
       max-width: ${embedded ? '100%' : theme.maxWidth};
       background: ${theme.surface};
       border: 1px solid ${theme.border};
       border-radius: ${theme.cardRadius};
-      padding: ${embedded ? '22px' : '34px 36px'};
-      margin-top: ${embedded ? '0' : 'auto'};
-      margin-bottom: ${embedded ? '16px' : '28px'};
+      padding: ${embedded ? '20px' : '34px 36px'};
+      margin: 0;
       box-shadow: ${embedded ? 'none' : '0 10px 30px -10px rgba(20, 56, 62, 0.08)'};
     }
     .af-form-head { margin-bottom: 22px; }
@@ -768,17 +775,14 @@ export function renderPublicFormPage({
     .af-star-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid ${theme.border}; background: ${theme.surface}; color: #94a3b0; font-size: 20px; cursor: pointer; }
     .af-star-btn:hover, .af-star-btn.lit { border-color: ${theme.accent}; color: ${theme.accent}; }
     .af-powered {
-      margin-top: auto;
-      position: sticky;
-      bottom: 0;
-      width: ${embedded ? 'calc(100% + 16px)' : 'calc(100% + 36px)'};
-      margin-left: ${embedded ? '-8px' : '-18px'};
-      margin-right: ${embedded ? '-8px' : '-18px'};
+      flex-shrink: 0;
+      ${embedded ? '' : 'position: sticky; bottom: 0;'}
+      width: 100%;
       padding: 10px 14px;
       text-align: center;
       font-size: 12px;
       color: ${theme.muted};
-      background: ${embedded ? 'rgba(255, 255, 255, 0.92)' : 'rgba(238, 244, 246, 0.92)'};
+      background: ${embedded ? '#ffffff' : 'rgba(238, 244, 246, 0.94)'};
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border-top: 1px solid ${theme.border};
@@ -791,23 +795,25 @@ export function renderPublicFormPage({
 </head>
 <body>
   <div class="af-shell">
-    <main class="af-card">
-      ${formHeaderHtml}
-      ${reviewGateHtml}
-      <form id="af-public-form" class="${[reviewGateUrl ? 'af-hidden' : '', theme.labelAlign === 'left' ? 'af-align-left' : ''].filter(Boolean).join(' ')}" action="${escapeHtml(actionUrl)}" method="POST" enctype="multipart/form-data" novalidate>
-        ${progressBarHtml}
-        <input type="text" name="_gotcha" style="display:none !important" tabindex="-1" autocomplete="off" />
-        <input type="hidden" id="af-rating-hidden" name="rating" value="" />
-        ${bodyStepsHtml}
-        <div id="af-review-summary" class="af-review-summary af-hidden"></div>
-        <div id="af-form-error" class="af-form-error" role="alert"></div>
-      </form>
-      <div id="af-done-panel" class="af-done af-hidden" role="status">
-        <h2 class="af-done-title" id="af-done-title">${escapeHtml(config.thankYou?.heading || 'Submission received')}</h2>
-        <p class="af-done-body" id="af-done-body">${escapeHtml(config.thankYou?.body || 'Thank you for your response.')}</p>
-        ${config.thankYou?.showFillAgain !== false ? `<button type="button" class="af-btn af-btn-secondary" id="af-reset-btn">Submit another response</button>` : ''}
-      </div>
-    </main>
+    <div class="af-scroll-area" id="af-scroll-area">
+      <main class="af-card" id="af-card">
+        ${formHeaderHtml}
+        ${reviewGateHtml}
+        <form id="af-public-form" class="${[reviewGateUrl ? 'af-hidden' : '', theme.labelAlign === 'left' ? 'af-align-left' : ''].filter(Boolean).join(' ')}" action="${escapeHtml(actionUrl)}" method="POST" enctype="multipart/form-data" novalidate>
+          ${progressBarHtml}
+          <input type="text" name="_gotcha" style="display:none !important" tabindex="-1" autocomplete="off" />
+          <input type="hidden" id="af-rating-hidden" name="rating" value="" />
+          ${bodyStepsHtml}
+          <div id="af-review-summary" class="af-review-summary af-hidden"></div>
+          <div id="af-form-error" class="af-form-error" role="alert"></div>
+        </form>
+        <div id="af-done-panel" class="af-done af-hidden" role="status">
+          <h2 class="af-done-title" id="af-done-title">${escapeHtml(config.thankYou?.heading || 'Submission received')}</h2>
+          <p class="af-done-body" id="af-done-body">${escapeHtml(config.thankYou?.body || 'Thank you for your response.')}</p>
+          ${config.thankYou?.showFillAgain !== false ? `<button type="button" class="af-btn af-btn-secondary" id="af-reset-btn">Submit another response</button>` : ''}
+        </div>
+      </main>
+    </div>
     ${brandingFooterHtml}
   </div>
 
@@ -825,7 +831,11 @@ export function renderPublicFormPage({
 
       function postHeight() {
         if (window.parent !== window) {
-          const h = document.documentElement.scrollHeight;
+          const cardEl = document.getElementById('af-card');
+          const poweredEl = document.querySelector('.af-powered');
+          const cardH = cardEl ? cardEl.offsetHeight : document.body.scrollHeight;
+          const footH = poweredEl ? poweredEl.offsetHeight : 0;
+          const h = cardH + footH + 28;
           window.parent.postMessage({ type: 'askforms:resize', formId: FORM_ID, height: h }, '*');
           window.parent.postMessage({ type: 'formflow:resize', formId: FORM_ID, height: h }, '*');
         }

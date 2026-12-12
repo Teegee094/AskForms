@@ -75,9 +75,8 @@
     '.af-head-title{font-size:15px;font-weight:700;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.af-close{width:32px;height:32px;border-radius:999px;border:0;background:rgba(255,255,255,0.14);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.14s ease;}',
     '.af-close:hover{background:rgba(255,255,255,0.24);}',
-    '.af-frame-wrap{flex:1;min-height:0;overflow-y:auto;background:#ffffff;scrollbar-width:none;-ms-overflow-style:none;}',
-    '.af-frame-wrap::-webkit-scrollbar{display:none;}',
-    '.af-iframe{width:100%;height:100%;min-height:460px;border:0;display:block;background:transparent;}',
+    '.af-frame-wrap{flex:1;min-height:0;overflow:hidden;background:#ffffff;display:flex;flex-direction:column;}',
+    '.af-iframe{width:100%;height:100%;flex:1;min-height:0;border:0;display:block;background:transparent;}',
     '.af-inline-iframe{width:100%;min-height:420px;border:0;display:block;background:transparent;}'
   ].join('\n');
   document.head.appendChild(style);
@@ -238,12 +237,9 @@
   window.addEventListener('message', function (e) {
     if (!e.data) return;
     if (e.data.type === 'askforms:resize' || e.data.type === 'formflow:resize') {
-      var h = Math.max(380, Number(e.data.height) + 18);
-      if (iframe && isOpen) {
-        iframe.style.height = h + 'px';
-      }
-      if (inlineIframe) {
-        inlineIframe.style.height = h + 'px';
+      var h = Math.max(320, Number(e.data.height) || 0);
+      if (inlineIframe && h > 0) {
+        inlineIframe.style.height = (h + 12) + 'px';
       }
     }
   });
