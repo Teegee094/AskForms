@@ -4,7 +4,7 @@ import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEF
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
-import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=5';
+import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=6';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -245,7 +245,8 @@ function renderTopbar() {
   let screenTitle = 'Forms';
   if (isStudio) screenTitle = state.selectedForm.name;
   else if (state.view === 'channels') screenTitle = 'Alert Channels';
-  else if (state.view === 'workspace') screenTitle = 'Brand & Hosting';
+  else if (state.view === 'workspace') screenTitle = 'Brand Kit';
+  else if (state.view === 'addons') screenTitle = 'Add-ons & Integrations';
   else if (state.view === 'partner') screenTitle = 'Partner Clients';
 
   const ws = state.workspace || {};
@@ -712,6 +713,7 @@ function renderSidebar() {
   const isForms = state.view === 'forms';
   const isChannels = state.view === 'channels';
   const isWorkspace = state.view === 'workspace';
+  const isAddons = state.view === 'addons';
   const isPartner = state.view === 'partner';
   const showPartner = isPartnerUser();
 
@@ -769,7 +771,8 @@ function renderSidebar() {
       <div class="sidebar-nav-groups">
         <button type="button" class="sidebar-nav-btn ${isForms ? 'active' : ''}" data-nav="forms" title="All Forms">${icons.forms} <span>All Forms</span></button>
         <button type="button" class="sidebar-nav-btn ${isChannels ? 'active' : ''}" data-nav="channels" title="Alert Channels">${icons.bell} <span>Alert Channels</span></button>
-        <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace" title="Brand &amp; Hosting">${icons.palette} <span>Brand &amp; Hosting</span></button>
+        <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace" title="Brand Kit">${icons.palette} <span>Brand Kit</span></button>
+        <button type="button" class="sidebar-nav-btn ${isAddons ? 'active' : ''}" data-nav="addons" title="Add-ons &amp; Integrations">${icons.sliders} <span>Add-ons &amp; Integrations</span></button>
         ${showPartner ? `<button type="button" class="sidebar-nav-btn ${isPartner ? 'active' : ''}" data-nav="partner" title="Partner Clients">${icons.shield} <span>Partner Clients</span></button>` : ''}
       </div>
 
@@ -1404,10 +1407,21 @@ function renderWorkspaceView(shouldAnimate) {
     { hex: '#f8fafc', label: 'Slate Mist' },
   ];
 
+  const ownDomainLabel = (() => {
+    try {
+      const raw = String(ws.website_url || '').trim();
+      if (!raw) return '';
+      const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      return u.hostname.replace(/^www\./i, '');
+    } catch {
+      return '';
+    }
+  })();
+
   const toolbarHtml = `
     <div class="toolbar-row">
       <div class="toolbar-group">
-        ${ws.license?.isLicensed && !demo ? `<span class="tag tag-success">${escapeHtml(ws.license.licensedDomain)}</span>` : '<span style="font-size:13px;color:var(--ink-muted);">Workspace branding, custom domains, and mail defaults.</span>'}
+        ${ownDomainLabel ? `<span class="tag tag-success">${escapeHtml(ownDomainLabel)}</span>` : '<span style="font-size:13px;color:var(--ink-muted);">Default logo, colours, typography, and confirmation styling applied to your hosted forms.</span>'}
       </div>
       <div class="toolbar-group">
         <button type="button" class="btn btn-secondary btn-sm" data-action="export-brand-kit">${icons.download} Export Brand Kit</button>
@@ -1617,159 +1631,9 @@ function renderWorkspaceView(shouldAnimate) {
                 <div class="cell-primary">Remove AskForms footer branding</div>
                 <div class="cell-secondary">Hide the small powered-by badge on public hosted forms.</div>
               </div>
-              <label class="toggle-switch"><input type="checkbox" name="remove_branding" ${ws.remove_branding ? 'checked' : ''} /><span class="toggle-track"></span></label>
+              <label class="toggle-switch"><input type="checkbox" id="ws-remove-branding" name="remove_branding" ${ws.remove_branding ? 'checked' : ''} /><span class="toggle-track"></span></label>
             </div>`;
           })()}
-        </section>
-
-        ${
-          state.hostedAccount?.isHosted
-            ? (() => {
-                const pt = getPlanTierState();
-                const doms = Array.isArray(state.hostedAccount.domains) ? state.hostedAccount.domains : [];
-                return `<section class="card card-padded">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                      <h2 class="section-title" style="margin:0;">Plan &amp; Custom Domains</h2>
-                      <span class="tag tag-accent">${escapeHtml(demo ? 'Demo Sandbox' : `${pt.planLabel} Plan`)}</span>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                      <span class="tag tabular-nums">${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded (${escapeHtml(pt.usageMonth || '')})</span>
-                      ${!demo && !pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">${pt.isFree ? 'Upgrade Plan' : 'Upgrade to Unlimited'}</button>` : ''}
-                    </div>
-                  </div>
-                  <div style="margin-top:8px;">
-                    <div class="field-label" style="display:flex;align-items:center;gap:8px;">
-                      <span>Custom Domains</span>
-                      ${!demo && pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains || 5}</span>`}
-                    </div>
-                    ${
-                      !demo && pt.isFree
-                        ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                            <div style="font-size:13px;color:var(--ink-muted);">Publish forms on <code class="mono">forms.yourcompany.com</code> with automatic SSL. Included on Starter (1 domain) and Unlimited (5 domains).</div>
-                            <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter</button>
-                          </div>`
-                        : `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
-                            ${
-                              doms.length === 0
-                                ? '<div style="font-size:13px;color:var(--ink-muted);">No custom domains configured yet. Point a CNAME to askforms.app and add your hostname below.</div>'
-                                : doms
-                                    .map(
-                                      (d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                                        <span class="mono" style="font-size:13px;">${escapeHtml(d.hostname)}</span>
-                                        <div style="display:flex;align-items:center;gap:8px;">
-                                          <span class="tag tag-success">${d.verified ? 'Active' : 'Pending'}</span>
-                                          <button type="button" class="btn btn-ghost btn-sm" data-delete-domain="${escapeHtml(d.id)}">${icons.trash}</button>
-                                        </div>
-                                      </div>`
-                                    )
-                                    .join('')
-                            }
-                          </div>
-                          ${
-                            demo || pt.canAddDomain
-                              ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                  <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
-                                  <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
-                                </div>`
-                              : `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                                  <span style="font-size:13px;color:var(--ink-muted);">Domain limit reached (${doms.length}/${pt.maxDomains}). Upgrade to Unlimited for up to 5 custom domains.</span>
-                                  <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="unlimited">Upgrade to Unlimited</button>
-                                </div>`
-                          }`
-                    }
-                  </div>
-                  <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
-                    <div class="field-label">${state.hostedAccount.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
-                    <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;">
-                      ${demo ? 'In Demo Studio, settings stay isolated in your browser only.' : state.hostedAccount.account?.hasPassword ? 'You can sign in with either your password or a magic link.' : 'Signed in via magic link. Set a password anytime to enable direct email + password login.'}
-                    </div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                      <input class="input" id="hosted-password-input" type="password" minlength="8" placeholder="New password (8+ characters)" style="flex:1;min-width:200px;" autocomplete="new-password" />
-                      <button type="button" class="btn btn-secondary btn-sm" data-save-hosted-password="1">${state.hostedAccount.account?.hasPassword ? 'Update Password' : 'Set Password'}</button>
-                    </div>
-                  </div>
-                </section>`;
-              })()
-            : ''
-        }
-
-        <section class="card card-padded">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-            <h2 class="section-title" style="margin:0;">AI &amp; MCP Form Architect</h2>
-            <span class="tag tag-accent">MCP JSON-RPC</span>
-          </div>
-          <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
-            Connect Claude Desktop, Cursor, or Antigravity to your AskForms workspace. Describe your business and your AI will ask follow-up questions and build live forms with fields and conditional logic directly in your account.
-          </p>
-          <div class="field-group">
-            <label class="field-label">MCP Server Endpoint</label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <input class="input mono" value="https://workspace.askforms.app/api/mcp" readonly style="flex:1;min-width:220px;" />
-              <button type="button" class="btn btn-secondary btn-sm" data-copy="https://workspace.askforms.app/api/mcp">${icons.copy} Copy URL</button>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
-            <button type="button" class="btn btn-primary btn-sm" data-generate-mcp-token="1">
-              ${state.mcpToken ? 'Rotate MCP Token' : 'Generate MCP Token'}
-            </button>
-            ${demo ? `<span style="font-size:12px;color:var(--ink-muted);">Demo preview &middot; sign in at workspace.askforms.app for a live token.</span>` : ''}
-          </div>
-          ${
-            state.mcpToken
-              ? (() => {
-                  const cfgJson = JSON.stringify(
-                    {
-                      mcpServers: {
-                        askforms: {
-                          url: state.mcpToken.endpoint || 'https://workspace.askforms.app/api/mcp',
-                          headers: { Authorization: `Bearer ${state.mcpToken.token}` },
-                        },
-                      },
-                    },
-                    null,
-                    2
-                  );
-                  return `<div style="margin-top:14px;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-                      <span class="field-label" style="margin:0;">Personal MCP Config (copy now, shown once)</span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-copy="${escapeHtml(cfgJson)}">${icons.copy} Copy JSON</button>
-                    </div>
-                    <pre class="mono" style="margin:0;font-size:11.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:var(--brand-petrol);">${escapeHtml(cfgJson)}</pre>
-                  </div>`;
-                })()
-              : ''
-          }
-        </section>
-
-        <section class="card card-padded">
-          <h2 class="section-title">Default Email Provider &amp; Backup</h2>
-          <div class="form-grid-2">
-            <div class="field-group">
-              <label class="field-label" for="ws-provider">Default Provider</label>
-              <select class="select" id="ws-provider" name="email_provider">
-                <option value="local" ${ws.email_provider === 'local' ? 'selected' : ''}>Local / Per-Form Override</option>
-                <option value="resend" ${ws.email_provider === 'resend' ? 'selected' : ''}>Resend API</option>
-                <option value="postmark" ${ws.email_provider === 'postmark' ? 'selected' : ''}>Postmark API</option>
-                <option value="smtp_relay" ${ws.email_provider === 'smtp_relay' ? 'selected' : ''}>HTTP / SMTP Relay</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="ws-from">From Email Address</label>
-              <input class="input" id="ws-from" name="mail_from" value="${escapeHtml(ws.mail_from || '')}" placeholder="forms@yourdomain.com.au" />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="ws-resend">Workspace Email API Key</label>
-            <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'}) : paste new key to replace` : 'Enter API key'}" autocomplete="new-password" />
-          </div>
-          <div style="padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            ${
-              demo
-                ? `<button type="button" class="btn btn-secondary btn-sm" data-reset-demo="1">Reset Local Demo Sandbox</button>`
-                : `<a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Backup</a>`
-            }
-          </div>
         </section>
 
         <div style="display:flex;justify-content:flex-end;">
@@ -1777,29 +1641,242 @@ function renderWorkspaceView(shouldAnimate) {
         </div>
       </div>
 
-      <div style="position:sticky;top:84px;">
-        <div class="card" style="overflow:hidden;">
-          <div id="brand-preview-head" style="padding:16px 20px;background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:700;">
-              ${ws.logo_url ? `<img src="${escapeHtml(ws.logo_url)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />` : escapeHtml(ws.brand_name || 'AskForms')}
+      ${(() => {
+        const fp = ws.font_preset || 'minimal';
+        const rp = ws.radius_preset || 'balanced';
+        const headFont =
+          fp === 'editorial' || fp === 'classic'
+            ? 'Georgia, "Times New Roman", serif'
+            : fp === 'modern'
+              ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+              : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        const bodyFont =
+          fp === 'classic'
+            ? 'Georgia, "Times New Roman", serif'
+            : fp === 'modern'
+              ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+              : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        const cardR = rp === 'sharp' ? '4px' : '14px';
+        const inputR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '8px';
+        const btnR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '999px';
+        return `<div style="position:sticky;top:84px;">
+          <div class="card" id="brand-preview-shell" style="overflow:hidden;font-family:${bodyFont};">
+            <div id="brand-preview-head" style="padding:16px 20px;background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div id="brand-preview-logo" style="min-width:0;font-size:14.5px;font-weight:700;font-family:${headFont};">
+                ${ws.logo_url ? `<img src="${escapeHtml(ws.logo_url)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />` : escapeHtml(ws.brand_name || 'AskForms')}
+              </div>
+              <span style="font-size:11px;opacity:0.8;">Hosted Preview</span>
             </div>
-            <span style="font-size:11px;opacity:0.8;">Hosted Preview</span>
+            <div id="brand-preview-stage" style="padding:20px;background:${escapeHtml(activeBg)};">
+              <div id="brand-preview-card" style="background:#ffffff;border:1px solid var(--border);border-radius:${cardR};padding:18px;">
+                <div id="brand-preview-heading" style="font-size:17px;font-weight:700;color:var(--ink-primary);margin-bottom:12px;font-family:${headFont};">Get a Quote</div>
+                <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+                  <div class="brand-preview-input" style="height:34px;border:1px solid var(--border);border-radius:${inputR};background:var(--bg-canvas);padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">Alex Taylor</div>
+                  <div class="brand-preview-input" style="height:34px;border:1px solid var(--border);border-radius:${inputR};background:var(--bg-canvas);padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">alex@example.com.au</div>
+                </div>
+                <div id="brand-preview-btn" style="height:38px;border-radius:${btnR};background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">
+                  Send Enquiry
+                </div>
+              </div>
+              <div id="brand-preview-footer" style="margin-top:12px;text-align:center;font-size:11px;color:var(--ink-muted);display:${ws.remove_branding ? 'none' : 'block'};">
+                Powered by AskForms
+              </div>
+            </div>
           </div>
-          <div id="brand-preview-stage" style="padding:20px;background:${escapeHtml(activeBg)};">
-            <div style="background:#ffffff;border:1px solid var(--border);border-radius:14px;padding:18px;">
-              <div style="font-size:17px;font-weight:700;color:var(--ink-primary);margin-bottom:12px;">Get a Quote</div>
-              <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
-                <div style="height:34px;border:1px solid var(--border);border-radius:8px;background:var(--bg-canvas);padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">Alex Taylor</div>
-                <div style="height:34px;border:1px solid var(--border);border-radius:8px;background:var(--bg-canvas);padding:0 11px;display:flex;align-items:center;font-size:12.5px;color:var(--ink-faint);">alex@example.com.au</div>
+        </div>`;
+      })()}
+    </form>
+  `;
+  wrapContent(html, shouldAnimate);
+}
+
+function renderAddonsView(shouldAnimate) {
+  const ws = state.workspace || {};
+  const demo = isDemoMode();
+  const pt = getPlanTierState();
+  const doms = Array.isArray(state.hostedAccount?.domains) ? state.hostedAccount.domains : [];
+  const workspaceId = ws.account_id || state.hostedAccount?.account?.id || 'default';
+  const rawBase = state.baseUrl || window.location.origin;
+  const publicBase = rawBase.replace(/^https:\/\/(workspace|demo)\.askforms\.app$/i, 'https://askforms.app');
+  const hubMode = state.addonsHubMode || 'inline';
+  const hubSnippet =
+    hubMode === 'drawer'
+      ? `<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="drawer" data-label="Forms & Enquiries" async></script>`
+      : `<div id="askforms-hub"></div>\n<script src="${publicBase}/hub.js" data-workspace="${escapeHtml(workspaceId)}" data-mode="inline" data-target="#askforms-hub" async></script>`;
+
+  const html = `
+    <div style="display:flex;flex-direction:column;gap:20px;max-width:980px;">
+      ${
+        state.hostedAccount?.isHosted
+          ? `<section class="card card-padded">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <h2 class="section-title" style="margin:0;">Plan &amp; Custom Domains</h2>
+                  <span class="tag tag-accent">${escapeHtml(demo ? 'Demo Sandbox' : `${pt.planLabel} Plan`)}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="tag tabular-nums">${pt.used.toLocaleString()} / ${(pt.limit || 250).toLocaleString()} forwarded (${escapeHtml(pt.usageMonth || '')})</span>
+                  ${!demo && !pt.isUnlimited ? `<button type="button" class="btn btn-primary btn-sm" data-open-upgrade="${pt.isFree ? 'starter' : 'unlimited'}">${pt.isFree ? 'Upgrade Plan' : 'Upgrade to Unlimited'}</button>` : ''}
+                </div>
               </div>
-              <div id="brand-preview-btn" style="height:38px;border-radius:999px;background:${escapeHtml(activeAccent)};color:${escapeHtml(ws.accent_text_color || '#ffffff')};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">
-                Send Enquiry
+              <div style="margin-top:8px;">
+                <div class="field-label" style="display:flex;align-items:center;gap:8px;">
+                  <span>Custom Domains</span>
+                  ${!demo && pt.isFree ? `<span class="tag" style="background:#fef3c7;color:#92400e;">Starter+</span>` : `<span class="tag tabular-nums">${doms.length} / ${pt.maxDomains || 5}</span>`}
+                </div>
+                ${
+                  !demo && pt.isFree
+                    ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                        <div style="font-size:13px;color:var(--ink-muted);">Publish forms on <code class="mono">forms.yourcompany.com</code> with automatic SSL. Included on Starter (1 domain) and Unlimited (5 domains).</div>
+                        <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade to Starter</button>
+                      </div>`
+                    : `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+                        ${
+                          doms.length === 0
+                            ? '<div style="font-size:13px;color:var(--ink-muted);">No custom domains configured yet. Point a CNAME to askforms.app and add your hostname below.</div>'
+                            : doms
+                                .map(
+                                  (d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                                    <span class="mono" style="font-size:13px;">${escapeHtml(d.hostname)}</span>
+                                    <div style="display:flex;align-items:center;gap:8px;">
+                                      <span class="tag tag-success">${d.verified ? 'Active' : 'Pending'}</span>
+                                      <button type="button" class="btn btn-ghost btn-sm" data-delete-domain="${escapeHtml(d.id)}">${icons.trash}</button>
+                                    </div>
+                                  </div>`
+                                )
+                                .join('')
+                        }
+                      </div>
+                      ${
+                        demo || pt.canAddDomain
+                          ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                              <input class="input mono" id="hosted-domain-input" placeholder="forms.yourcompany.com" style="flex:1;min-width:200px;" />
+                              <button type="button" class="btn btn-primary btn-sm" data-add-hosted-domain="1">Add Domain</button>
+                            </div>`
+                          : `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                              <span style="font-size:13px;color:var(--ink-muted);">Domain limit reached (${doms.length}/${pt.maxDomains}). Upgrade to Unlimited for up to 5 custom domains.</span>
+                              <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="unlimited">Upgrade to Unlimited</button>
+                            </div>`
+                      }`
+                }
               </div>
-            </div>
+              <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);">
+                <div class="field-label">${state.hostedAccount.account?.hasPassword ? 'Update Account Password' : 'Set an Account Password'}</div>
+                <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;">
+                  ${demo ? 'In Demo Studio, settings stay isolated in your browser only.' : state.hostedAccount.account?.hasPassword ? 'You can sign in with either your password or a magic link.' : 'Signed in via magic link. Set a password anytime to enable direct email + password login.'}
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input class="input" id="hosted-password-input" type="password" minlength="8" placeholder="New password (8+ characters)" style="flex:1;min-width:200px;" autocomplete="new-password" />
+                  <button type="button" class="btn btn-secondary btn-sm" data-save-hosted-password="1">${state.hostedAccount.account?.hasPassword ? 'Update Password' : 'Set Password'}</button>
+                </div>
+              </div>
+            </section>`
+          : ''
+      }
+
+      <section class="card card-padded">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+          <h2 class="section-title" style="margin:0;">Auto-Updating Website Hub</h2>
+          <span class="tag tag-accent">Embed Once</span>
+        </div>
+        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
+          Embed your entire AskForms workspace once on your website. Whenever you create, edit, or archive forms in AskForms, your site updates automatically without touching code again.
+        </p>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <label class="field-label" for="addons-hub-mode" style="margin:0;">Display Style</label>
+          <select class="select" id="addons-hub-mode" data-addons-hub-mode="1" style="max-width:260px;">
+            <option value="inline" ${hubMode === 'inline' ? 'selected' : ''}>Inline Form Directory (on a page)</option>
+            <option value="drawer" ${hubMode === 'drawer' ? 'selected' : ''}>Floating Site-Wide Drawer</option>
+          </select>
+        </div>
+        <div class="code-box" style="margin:0;">
+          <div class="code-box-head">
+            <span>Workspace Hub Embed Snippet</span>
+            <button type="button" class="btn btn-primary btn-sm" data-copy="${escapeHtml(hubSnippet)}">${icons.copy} Copy Code</button>
+          </div>
+          <pre class="code-block">${escapeHtml(hubSnippet)}</pre>
+        </div>
+      </section>
+
+      <section class="card card-padded">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+          <h2 class="section-title" style="margin:0;">AI &amp; MCP Form Architect</h2>
+          <span class="tag tag-accent">MCP JSON-RPC</span>
+        </div>
+        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);line-height:1.5;">
+          Connect Claude Desktop, Cursor, or Antigravity to your AskForms workspace. Describe your business and your AI will ask follow-up questions and build live forms with fields and conditional logic directly in your account.
+        </p>
+        <div class="field-group">
+          <label class="field-label">MCP Server Endpoint</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input class="input mono" value="https://workspace.askforms.app/api/mcp" readonly style="flex:1;min-width:220px;" />
+            <button type="button" class="btn btn-secondary btn-sm" data-copy="https://workspace.askforms.app/api/mcp">${icons.copy} Copy URL</button>
           </div>
         </div>
-      </div>
-    </form>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-sm" data-generate-mcp-token="1">
+            ${state.mcpToken ? 'Rotate MCP Token' : 'Generate MCP Token'}
+          </button>
+          ${demo ? `<span style="font-size:12px;color:var(--ink-muted);">Demo preview &middot; sign in at workspace.askforms.app for a live token.</span>` : ''}
+        </div>
+        ${
+          state.mcpToken
+            ? (() => {
+                const cfgJson = JSON.stringify(
+                  {
+                    mcpServers: {
+                      askforms: {
+                        url: state.mcpToken.endpoint || 'https://workspace.askforms.app/api/mcp',
+                        headers: { Authorization: `Bearer ${state.mcpToken.token}` },
+                      },
+                    },
+                  },
+                  null,
+                  2
+                );
+                return `<div style="margin-top:14px;padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                    <span class="field-label" style="margin:0;">Personal MCP Config (copy now, shown once)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-copy="${escapeHtml(cfgJson)}">${icons.copy} Copy JSON</button>
+                  </div>
+                  <pre class="mono" style="margin:0;font-size:11.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:var(--brand-petrol);">${escapeHtml(cfgJson)}</pre>
+                </div>`;
+              })()
+            : ''
+        }
+      </section>
+
+      <form id="addons-email-form" class="card card-padded">
+        <h2 class="section-title">Default Email Provider &amp; Backup</h2>
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="ws-provider">Default Provider</label>
+            <select class="select" id="ws-provider" name="email_provider">
+              <option value="local" ${ws.email_provider === 'local' ? 'selected' : ''}>Local / Per-Form Override</option>
+              <option value="resend" ${ws.email_provider === 'resend' ? 'selected' : ''}>Resend API</option>
+              <option value="postmark" ${ws.email_provider === 'postmark' ? 'selected' : ''}>Postmark API</option>
+              <option value="smtp_relay" ${ws.email_provider === 'smtp_relay' ? 'selected' : ''}>HTTP / SMTP Relay</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ws-from">From Email Address</label>
+            <input class="input" id="ws-from" name="mail_from" value="${escapeHtml(ws.mail_from || '')}" placeholder="forms@yourdomain.com.au" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="ws-resend">Workspace Email API Key</label>
+          <input class="input mono" id="ws-resend" name="resend_api_key" type="password" placeholder="${ws.has_resend_key ? `Saved (${ws.resend_api_key_preview || 're_***'}) : paste new key to replace` : 'Enter API key'}" autocomplete="new-password" />
+        </div>
+        <div style="padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          ${
+            demo
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-reset-demo="1">Reset Local Demo Sandbox</button>`
+              : `<a class="btn btn-secondary btn-sm" href="/api/workspace/backup.json">${icons.download} Export Full Backup</a>`
+          }
+          <button type="submit" class="btn btn-primary btn-sm">${icons.check} Save Email Settings</button>
+        </div>
+      </form>
+    </div>
   `;
   wrapContent(html, shouldAnimate);
 }
@@ -2554,6 +2631,7 @@ function render() {
   else if (state.view === 'form') renderFormWorkspace(shouldAnimate);
   else if (state.view === 'channels') renderChannelsView(shouldAnimate);
   else if (state.view === 'workspace') renderWorkspaceView(shouldAnimate);
+  else if (state.view === 'addons') renderAddonsView(shouldAnimate);
   else if (state.view === 'partner') renderPartnerClientsView(shouldAnimate);
 
   if (state.drawer) renderDrawer();
@@ -3771,6 +3849,68 @@ document.addEventListener('change', async (e) => {
     return;
   }
 
+  if (e.target.id === 'ws-font') {
+    const fp = e.target.value;
+    const headFont =
+      fp === 'editorial' || fp === 'classic'
+        ? 'Georgia, "Times New Roman", serif'
+        : fp === 'modern'
+          ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+          : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+    const bodyFont =
+      fp === 'classic'
+        ? 'Georgia, "Times New Roman", serif'
+        : fp === 'modern'
+          ? '"Plus Jakarta Sans", Inter, -apple-system, sans-serif'
+          : 'Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+    const shell = document.getElementById('brand-preview-shell');
+    const logo = document.getElementById('brand-preview-logo');
+    const heading = document.getElementById('brand-preview-heading');
+    if (shell) shell.style.fontFamily = bodyFont;
+    if (logo) logo.style.fontFamily = headFont;
+    if (heading) heading.style.fontFamily = headFont;
+    return;
+  }
+
+  if (e.target.id === 'ws-radius') {
+    const rp = e.target.value;
+    const cardR = rp === 'sharp' ? '4px' : '14px';
+    const inputR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '8px';
+    const btnR = rp === 'sharp' ? '3px' : rp === 'soft' ? '10px' : '999px';
+    const card = document.getElementById('brand-preview-card');
+    const btn = document.getElementById('brand-preview-btn');
+    if (card) card.style.borderRadius = cardR;
+    if (btn) btn.style.borderRadius = btnR;
+    document.querySelectorAll('.brand-preview-input').forEach((el) => {
+      el.style.borderRadius = inputR;
+    });
+    return;
+  }
+
+  if (e.target.id === 'ws-remove-branding') {
+    const foot = document.getElementById('brand-preview-footer');
+    if (foot) foot.style.display = e.target.checked ? 'none' : 'block';
+    return;
+  }
+
+  if (e.target.matches('[data-addons-hub-mode]')) {
+    state.addonsHubMode = e.target.value;
+    render();
+    return;
+  }
+
+  if (e.target.matches('[data-publish-mode-select]')) {
+    state.publishEmbedMode = e.target.value;
+    render();
+    return;
+  }
+
+  if (e.target.matches('[data-publish-hub-select]')) {
+    state.publishHubDisplay = e.target.value;
+    render();
+    return;
+  }
+
   if (e.target.id === 'ws-logo-file' && e.target.files?.[0]) {
     const file = e.target.files[0];
     if (file.size > 512 * 1024) {
@@ -3878,6 +4018,19 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'ws-bg' && /^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
     const stage = document.getElementById('brand-preview-stage');
     if (stage) stage.style.background = e.target.value.trim();
+    return;
+  }
+
+  if (e.target.id === 'ws-brand' || e.target.id === 'ws-logo-url') {
+    const slot = document.getElementById('brand-preview-logo');
+    if (!slot) return;
+    const logoUrl = String(document.getElementById('ws-logo-url')?.value || '').trim();
+    const brandName = String(document.getElementById('ws-brand')?.value || 'AskForms').trim() || 'AskForms';
+    if (logoUrl) {
+      slot.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="" style="max-height:22px;max-width:130px;object-fit:contain;display:block;" />`;
+    } else {
+      slot.textContent = brandName;
+    }
   }
 });
 
@@ -4260,17 +4413,31 @@ document.addEventListener('submit', async (e) => {
       thanks_body: String(fd.get('thanks_body') || '').trim(),
       remove_branding: fd.get('remove_branding') === 'on',
     };
-    if (!isDemoMode()) {
-      payload.email_provider = String(fd.get('email_provider') || 'local');
-      payload.mail_from = String(fd.get('mail_from') || '').trim();
-      const resendKey = String(fd.get('resend_api_key') || '').trim();
-      if (resendKey) payload.resend_api_key = resendKey;
-    }
     try {
       await api.updateWorkspace(payload);
       await refreshBootstrap();
       render();
-      showToast('Brand & hosting settings saved');
+      showToast('Brand Kit saved');
+    } catch (err) {
+      showToast(err.message);
+    }
+    return;
+  }
+
+  if (formEl.id === 'addons-email-form') {
+    e.preventDefault();
+    const fd = new FormData(formEl);
+    const payload = {
+      email_provider: String(fd.get('email_provider') || 'local'),
+      mail_from: String(fd.get('mail_from') || '').trim(),
+    };
+    const resendKey = String(fd.get('resend_api_key') || '').trim();
+    if (resendKey) payload.resend_api_key = resendKey;
+    try {
+      await api.updateWorkspace(payload);
+      await refreshBootstrap();
+      render();
+      showToast('Email provider settings saved');
     } catch (err) {
       showToast(err.message);
     }

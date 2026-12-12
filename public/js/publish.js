@@ -286,6 +286,7 @@ export function renderPublishTab(form, state) {
       </div>
     `;
   } else if (subTab === 'embed') {
+    const activeModeObj = EMBED_MODES.find((m) => m.id === embedMode) || EMBED_MODES[0];
     const previewHtml = renderEmbedVisualPreview({
       mode: embedMode,
       hubDisplay,
@@ -296,66 +297,69 @@ export function renderPublishTab(form, state) {
     });
 
     mainPanelHtml = `
-      <div style="display:flex;flex-direction:column;gap:20px;">
+      <div style="display:flex;flex-direction:column;gap:18px;">
         <section class="card card-padded">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <div>
-              <h3 class="section-title" style="margin:0 0 2px;">Choose Your Website Embed Style</h3>
-              <p style="margin:0;font-size:13px;color:var(--ink-muted);">Preview how each layout appears on your website, then copy the snippet below.</p>
+          <div style="display:grid;grid-template-columns:minmax(0,1.05fr) minmax(280px,0.95fr);gap:24px;align-items:start;">
+            <div style="display:flex;flex-direction:column;gap:14px;min-width:0;">
+              <div>
+                <h3 class="section-title" style="margin:0 0 4px;">Embed on Your Website</h3>
+                <p style="margin:0;font-size:13px;color:var(--ink-muted);">Pick how this form should appear on your site and paste the snippet below.</p>
+              </div>
+
+              <div class="field-group" style="margin:0;">
+                <label class="field-label" for="publish-embed-style">Embed Style</label>
+                <select class="select" id="publish-embed-style" data-publish-mode-select="1">
+                  ${EMBED_MODES.map(
+                    (m) => `<option value="${m.id}" ${m.id === embedMode ? 'selected' : ''}>${escapeHtml(m.label)}: ${escapeHtml(m.desc)}</option>`
+                  ).join('')}
+                </select>
+                <div style="margin-top:6px;font-size:12px;color:var(--ink-muted);line-height:1.45;">
+                  ${
+                    embedMode === 'hub'
+                      ? 'Embed once. Any time you add, edit, or archive a form in AskForms, your website updates automatically.'
+                      : escapeHtml(activeModeObj.desc)
+                  }
+                </div>
+              </div>
+
+              ${
+                embedMode === 'hub'
+                  ? `<div class="field-group" style="margin:0;">
+                      <label class="field-label" for="publish-hub-display">Hub Layout</label>
+                      <select class="select" id="publish-hub-display" data-publish-hub-select="1">
+                        <option value="inline" ${hubDisplay === 'inline' ? 'selected' : ''}>Inline Directory (embed on a /contact or /forms page)</option>
+                        <option value="drawer" ${hubDisplay === 'drawer' ? 'selected' : ''}>Floating Site-Wide Drawer (button across your whole site)</option>
+                      </select>
+                    </div>`
+                  : ''
+              }
+
+              <div class="code-box" style="margin:0;">
+                <div class="code-box-head">
+                  <span>${escapeHtml(snippetTitle)}</span>
+                  <button type="button" class="btn btn-primary btn-sm" data-copy-text="${escapeHtml(snippet)}">${icons.copy} Copy Code</button>
+                </div>
+                <pre class="code-block" style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(snippet)}</pre>
+              </div>
             </div>
-            ${
-              embedMode === 'hub'
-                ? `<div style="display:inline-flex;gap:6px;background:var(--surface-canvas);padding:3px;border-radius:9px;border:1px solid var(--border-subtle);">
-                    <button type="button" class="filter-pill ${hubDisplay === 'inline' ? 'active' : ''}" data-publish-hub-display="inline" style="margin:0;">Inline Directory</button>
-                    <button type="button" class="filter-pill ${hubDisplay === 'drawer' ? 'active' : ''}" data-publish-hub-display="drawer" style="margin:0;">Floating Site-Wide</button>
-                  </div>`
-                : ''
-            }
-          </div>
 
-          <div class="embed-mode-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
-            ${EMBED_MODES.map(
-              (m) => `
-              <button type="button" class="embed-mode-btn ${m.id === embedMode ? 'active' : ''}" data-publish-mode="${m.id}">
-                <div style="font-size:13px;font-weight:700;color:var(--ink-primary);margin-bottom:3px;">${escapeHtml(m.label)}</div>
-                <div style="font-size:11.5px;color:var(--ink-muted);line-height:1.4;">${escapeHtml(m.desc)}</div>
-              </button>`
-            ).join('')}
-          </div>
-
-          ${
-            embedMode === 'hub'
-              ? `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#eef8f7;border:1px solid rgba(20,56,62,0.14);font-size:12.5px;color:var(--ink-primary);line-height:1.45;">
-                  <strong>Zero-maintenance website embed:</strong> Paste this snippet once. Any time you create, edit, or archive a form in AskForms, your website updates automatically with your Brand Kit applied.
-                </div>`
-              : ''
-          }
-
-          ${previewHtml}
-
-          <div class="code-box">
-            <div class="code-box-head">
-              <span>${escapeHtml(snippetTitle)}</span>
-              <button type="button" class="btn btn-primary btn-sm" data-copy-text="${escapeHtml(snippet)}">${icons.copy} Copy Code</button>
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Visual Preview</div>
+              ${previewHtml.replace('margin:14px 0 16px;', 'margin:0;')}
             </div>
-            <pre class="code-block">${escapeHtml(snippet)}</pre>
           </div>
         </section>
 
-        <section class="card card-padded">
-          <div style="margin-bottom:12px;">
-            <h3 class="section-title" style="margin:0 0 3px;">How to Add This to Your Website</h3>
-            <p style="margin:0;font-size:13px;color:var(--ink-muted);">Follow your website builder's official guide to paste the HTML snippet above.</p>
+        <section class="card card-padded" style="padding:16px 20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+            <span style="font-size:13px;font-weight:700;color:var(--ink-primary);">Website Platform Guides</span>
+            <span style="font-size:12px;color:var(--ink-muted);">Official instructions for pasting custom HTML snippets</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${PLATFORM_EMBED_GUIDES.map(
               (g) => `
-              <a href="${escapeHtml(g.url)}" target="_blank" rel="noopener noreferrer" style="display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--surface-canvas);text-decoration:none;transition:border-color 0.14s ease;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:var(--ink-primary);">
-                  <span>${escapeHtml(g.name)}</span>
-                  <span style="color:var(--brand-petrol);font-size:12px;">Guide &nearr;</span>
-                </div>
-                <div style="font-size:12px;color:var(--ink-muted);line-height:1.4;">${escapeHtml(g.hint)}</div>
+              <a href="${escapeHtml(g.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(g.hint)}" class="btn btn-secondary btn-sm" style="text-decoration:none;">
+                ${escapeHtml(g.name)} &nearr;
               </a>`
             ).join('')}
           </div>

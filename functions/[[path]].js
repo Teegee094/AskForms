@@ -341,6 +341,34 @@ async function getWorkspace(db, reqOrigin = '', env = {}) {
   };
 }
 
+async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = {}) {
+  const base = await getWorkspace(db, reqOrigin, env);
+  if (!accountId) return base;
+  let tenantBrand = {};
+  try {
+    const row = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${accountId}`).first();
+    if (row?.value) tenantBrand = JSON.parse(row.value) || {};
+  } catch {}
+  const acct = await db.prepare('SELECT name FROM accounts WHERE id = ? LIMIT 1').bind(accountId).first().catch(() => null);
+  return {
+    ...base,
+    brand_name: tenantBrand.brand_name || acct?.name || 'AskForms',
+    website_url: tenantBrand.website_url || '',
+    support_email: tenantBrand.support_email || '',
+    license_holder: tenantBrand.license_holder || acct?.name || 'Hosted Workspace',
+    logo_url: tenantBrand.logo_url || '',
+    accent_color: tenantBrand.accent_color || base.accent_color || '#14383e',
+    accent_text_color: tenantBrand.accent_text_color || base.accent_text_color || '#ffffff',
+    bg_color: tenantBrand.bg_color || base.bg_color || '#eef4f6',
+    font_preset: tenantBrand.font_preset || base.font_preset || 'minimal',
+    radius_preset: tenantBrand.radius_preset || base.radius_preset || 'balanced',
+    thanks_heading: tenantBrand.thanks_heading || base.thanks_heading || 'Submission received',
+    thanks_body: tenantBrand.thanks_body || base.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
+    email_footer: tenantBrand.email_footer || '',
+    license: { status: 'hosted', isLicensed: false, licensedDomain: null, holder: acct?.name || null },
+  };
+}
+
 function sanitizeWorkspaceForClient(ws) {
   const { resend_api_key: _drop, ...safe } = ws;
   return safe;
@@ -897,7 +925,7 @@ export async function onRequest(context) {
       const hydrated = showcaseTpl
         ? { ...form, config: normalizeFormConfig(form) }
         : await hydrateForm(db, form, true);
-      const ws = await getWorkspace(db, origin || referer, env);
+      const ws = await getWorkspaceForAccount(db, form.account_id || '', origin || referer, env);
       const subRow = form.account_id
         ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
         : null;
@@ -928,7 +956,7 @@ export async function onRequest(context) {
       if (!form) return jsonResp(404, { ok: false, error: 'Form not found' }, corsHeaders(origin));
 
       const hydrated = await hydrateForm(db, form, true);
-      const ws = await getWorkspace(db, origin || referer, env);
+      const ws = await getWorkspaceForAccount(db, form.account_id || '', origin || referer, env);
       const subRow = form.account_id
         ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
         : null;
@@ -1009,7 +1037,7 @@ export async function onRequest(context) {
       ? { ...form, config: normalizeFormConfig(form) }
       : await hydrateForm(db, form, true);
     const reqSource = request.headers.get('Origin') || request.headers.get('Referer') || '';
-    const ws = await getWorkspace(db, reqSource, env);
+    const ws = await getWorkspaceForAccount(db, form.account_id || '', reqSource, env);
     const subRow = form.account_id
       ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
       : null;
@@ -1047,16 +1075,11 @@ export async function onRequest(context) {
       return { ...base, brand_name: 'AskForms', logo_url: '', auth_enabled: true };
     }
     if (edgeSession.role === 'tenant') {
-      let tenantBrand = {};
-      try {
-        const tbRow = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${edgeSession.accountId}`).first();
-        if (tbRow?.value) tenantBrand = JSON.parse(tbRow.value) || {};
-      } catch {}
+      const tenantWs = sanitizeWorkspaceForClient(await getWorkspaceForAccount(db, edgeSession.accountId, '', env));
       return {
-        ...base,
-        ...tenantBrand,
-        brand_name: tenantBrand.brand_name || edgeSession.holder || 'AskForms',
-        license_holder: tenantBrand.license_holder || edgeSession.holder || 'Hosted Workspace',
+        ...tenantWs,
+        brand_name: tenantWs.brand_name || edgeSession.holder || 'AskForms',
+        license_holder: tenantWs.license_holder || edgeSession.holder || 'Hosted Workspace',
         auth_enabled: true,
         session_role: 'tenant',
         account_id: edgeSession.accountId,
