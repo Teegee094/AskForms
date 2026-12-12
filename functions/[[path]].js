@@ -349,13 +349,13 @@ async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = 
     const row = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${accountId}`).first();
     if (row?.value) tenantBrand = JSON.parse(row.value) || {};
   } catch {}
-  const acct = await db.prepare('SELECT name FROM accounts WHERE id = ? LIMIT 1').bind(accountId).first().catch(() => null);
+  const acct = await db.prepare('SELECT org_name, email FROM accounts WHERE id = ? LIMIT 1').bind(accountId).first().catch(() => null);
   return {
     ...base,
-    brand_name: tenantBrand.brand_name || acct?.name || 'AskForms',
+    brand_name: tenantBrand.brand_name || acct?.org_name || 'AskForms',
     website_url: tenantBrand.website_url || '',
     support_email: tenantBrand.support_email || '',
-    license_holder: tenantBrand.license_holder || acct?.name || 'Hosted Workspace',
+    license_holder: tenantBrand.license_holder || acct?.org_name || 'Hosted Workspace',
     logo_url: tenantBrand.logo_url || '',
     accent_color: tenantBrand.accent_color || base.accent_color || '#14383e',
     accent_text_color: tenantBrand.accent_text_color || base.accent_text_color || '#ffffff',
@@ -365,8 +365,27 @@ async function getWorkspaceForAccount(db, accountId = '', reqOrigin = '', env = 
     thanks_heading: tenantBrand.thanks_heading || base.thanks_heading || 'Submission received',
     thanks_body: tenantBrand.thanks_body || base.thanks_body || 'Thank you for getting in touch. Your submission has been forwarded directly to our team.',
     email_footer: tenantBrand.email_footer || '',
-    license: { status: 'hosted', isLicensed: false, licensedDomain: null, holder: acct?.name || null },
+    remove_branding: Boolean(tenantBrand.remove_branding),
+    license: { status: 'hosted', isLicensed: false, licensedDomain: null, holder: acct?.org_name || null },
   };
+}
+
+async function evaluateAccountPolicy(db, accountId = '', env = {}, workspace = {}) {
+  const accId = String(accountId || '').trim();
+  if (!accId) {
+    return evaluateHostedPolicy({ formAccountId: '', subscription: null, workspace, adminEmails: env.ADMIN_UNLIMITED_EMAILS || '' });
+  }
+  const [acct, subRow] = await Promise.all([
+    db.prepare('SELECT email FROM accounts WHERE id = ? LIMIT 1').bind(accId).first().catch(() => null),
+    db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(accId).first().catch(() => null),
+  ]);
+  return evaluateHostedPolicy({
+    formAccountId: accId,
+    accountEmail: acct?.email || '',
+    subscription: subRow,
+    workspace,
+    adminEmails: env.ADMIN_UNLIMITED_EMAILS || '',
+  });
 }
 
 function sanitizeWorkspaceForClient(ws) {
@@ -832,29 +851,16 @@ export async function onRequest(context) {
       let removeBranding = Boolean(wsBrand.remove_branding);
 
       if (!isDefault) {
-        const acct = await db.prepare('SELECT id, name FROM accounts WHERE id = ? LIMIT 1').bind(targetAccountId).first().catch(() => null);
+        const acct = await db.prepare('SELECT id, org_name FROM accounts WHERE id = ? LIMIT 1').bind(targetAccountId).first().catch(() => null);
         if (!acct) {
           return jsonResp(404, { error: 'Workspace hub not found.' }, corsHeaders(origin));
         }
-        const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(targetAccountId).first().catch(() => null);
-        const policy = evaluateHostedPolicy({ formAccountId: targetAccountId, subscription: subRow });
+        const tenantWs = await getWorkspaceForAccount(db, targetAccountId, origin, env);
+        const policy = await evaluateAccountPolicy(db, targetAccountId, env, tenantWs);
         removeBranding = Boolean(policy.removeBranding);
-
-        let tenantBrand = {};
-        const tbRow = await db.prepare('SELECT value FROM app_settings WHERE key = ? LIMIT 1').bind(`tenant_brand:${targetAccountId}`).first().catch(() => null);
-        if (tbRow?.value) {
-          try {
-            tenantBrand = JSON.parse(tbRow.value) || {};
-          } catch {}
-        }
         wsBrand = {
-          ...wsBrand,
-          brand_name: tenantBrand.brand_name || acct.name || 'AskForms',
-          logo_url: tenantBrand.logo_url || '',
-          accent_color: tenantBrand.accent_color || wsBrand.accent_color || '#14383e',
-          bg_color: tenantBrand.bg_color || wsBrand.bg_color || '#f7f9fa',
-          font_preset: tenantBrand.font_preset || wsBrand.font_preset || 'minimal',
-          radius_preset: tenantBrand.radius_preset || wsBrand.radius_preset || 'soft',
+          ...tenantWs,
+          brand_name: tenantWs.brand_name || acct.org_name || 'AskForms',
           remove_branding: removeBranding,
         };
       }
@@ -926,10 +932,7 @@ export async function onRequest(context) {
         ? { ...form, config: normalizeFormConfig(form) }
         : await hydrateForm(db, form, true);
       const ws = await getWorkspaceForAccount(db, form.account_id || '', origin || referer, env);
-      const subRow = form.account_id
-        ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
-        : null;
-      const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+      const policy = await evaluateAccountPolicy(db, form.account_id || '', env, ws);
       const unlocked = showcaseTpl ? true : await isFormUnlocked(request, form, hydrated.config, db, env);
       return htmlResp(
         200,
@@ -957,10 +960,7 @@ export async function onRequest(context) {
 
       const hydrated = await hydrateForm(db, form, true);
       const ws = await getWorkspaceForAccount(db, form.account_id || '', origin || referer, env);
-      const subRow = form.account_id
-        ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
-        : null;
-      const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+      const policy = await evaluateAccountPolicy(db, form.account_id || '', env, ws);
 
       if (policy.isHosted && policy.quotaExceeded) {
         return jsonResp(
@@ -1038,10 +1038,7 @@ export async function onRequest(context) {
       : await hydrateForm(db, form, true);
     const reqSource = request.headers.get('Origin') || request.headers.get('Referer') || '';
     const ws = await getWorkspaceForAccount(db, form.account_id || '', reqSource, env);
-    const subRow = form.account_id
-      ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
-      : null;
-    const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+    const policy = await evaluateAccountPolicy(db, form.account_id || '', env, ws);
     const unlocked = showcaseTpl ? true : await isFormUnlocked(request, form, hydrated.config, db, env);
     return htmlResp(
       200,
@@ -2185,8 +2182,7 @@ export async function onRequest(context) {
 
       if (toolName === 'create_form') {
         if (mcpAccountId) {
-          const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(mcpAccountId).first();
-          const policy = evaluateHostedPolicy({ formAccountId: mcpAccountId, subscription: subRow });
+          const policy = await evaluateAccountPolicy(db, mcpAccountId, env);
           if (policy.maxForms !== null) {
             const cntRow = await db
               .prepare('SELECT COUNT(*) AS cnt FROM forms WHERE account_id = ? AND COALESCE(is_archived, 0) = 0')
@@ -2386,7 +2382,8 @@ export async function onRequest(context) {
     const acc = { id: accRow.id, email: accRow.email, org_name: accRow.org_name, created_at: accRow.created_at, hasPassword: Boolean(accRow.password_hash) };
     const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(acc.id).first();
     const { results: doms } = await db.prepare('SELECT * FROM domains WHERE account_id = ? ORDER BY created_at DESC').bind(acc.id).all();
-    const policy = evaluateHostedPolicy({ formAccountId: acc.id, subscription: sub, workspace: await getWorkspace(db, '', env) });
+    const tenantWs = await getWorkspaceForAccount(db, acc.id, '', env);
+    const policy = await evaluateAccountPolicy(db, acc.id, env, tenantWs);
     return jsonResp(200, { isHosted: true, account: acc, subscription: sub, domains: doms || [], policy });
   }
 
@@ -2427,8 +2424,7 @@ export async function onRequest(context) {
     if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
       return jsonResp(403, { error: 'Hosted account required.' });
     }
-    const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first();
-    const policy = evaluateHostedPolicy({ formAccountId: edgeSession.accountId, subscription: sub });
+    const policy = await evaluateAccountPolicy(db, edgeSession.accountId, env);
     const domCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM domains WHERE account_id = ?').bind(edgeSession.accountId).first();
     const currentDomains = Number(domCountRow?.cnt || 0);
     if (policy.maxDomains !== null && currentDomains >= policy.maxDomains) {
@@ -2463,8 +2459,7 @@ export async function onRequest(context) {
     if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
       return jsonResp(403, { error: 'Hosted account required.' });
     }
-    const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first();
-    const policy = evaluateHostedPolicy({ formAccountId: edgeSession.accountId, subscription: subRow });
+    const policy = await evaluateAccountPolicy(db, edgeSession.accountId, env);
     const body = await request.json().catch(() => ({}));
     const removeBranding = Boolean(body.remove_branding ?? body.removeBranding);
     if (removeBranding && policy.plan === 'free') {
@@ -2632,8 +2627,16 @@ export async function onRequest(context) {
       for (const k of tenantKeys) {
         if (body[k] !== undefined) current[k] = body[k];
       }
+      if (body.remove_branding !== undefined) {
+        const policy = await evaluateAccountPolicy(db, tenantAccountId, env);
+        if (policy.plan !== 'free') {
+          const rb = Boolean(body.remove_branding);
+          current.remove_branding = rb;
+          await db.prepare(`UPDATE subscriptions SET remove_branding = ?, updated_at = datetime('now') WHERE account_id = ?`).bind(rb ? 1 : 0, tenantAccountId).run().catch(() => {});
+        }
+      }
       if (body.brand_name) {
-        await db.prepare('UPDATE accounts SET name = ? WHERE id = ?').bind(String(body.brand_name).slice(0, 80), tenantAccountId).run().catch(() => {});
+        await db.prepare('UPDATE accounts SET org_name = ? WHERE id = ?').bind(String(body.brand_name).slice(0, 80), tenantAccountId).run().catch(() => {});
       }
       await setSetting(db, `tenant_brand:${tenantAccountId}`, JSON.stringify(current));
       return jsonResp(200, { workspace: await getScopedWorkspace() });
@@ -2671,8 +2674,7 @@ export async function onRequest(context) {
 
   if (pathname === '/api/workspace/analyze-brand' && method === 'POST') {
     if (tenantAccountId) {
-      const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(tenantAccountId).first();
-      const policy = evaluateHostedPolicy({ formAccountId: tenantAccountId, subscription: subRow });
+      const policy = await evaluateAccountPolicy(db, tenantAccountId, env);
       if (policy.plan === 'free' || policy.tier === 'free') {
         return jsonResp(403, {
           error: 'Website Brand Analysis is included on Starter and Unlimited plans. Upgrade to pull your logo and colours automatically.',
@@ -2730,8 +2732,7 @@ export async function onRequest(context) {
 
   if (pathname === '/api/forms' && method === 'POST') {
     if (tenantAccountId) {
-      const subRow = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(tenantAccountId).first();
-      const policy = evaluateHostedPolicy({ formAccountId: tenantAccountId, subscription: subRow });
+      const policy = await evaluateAccountPolicy(db, tenantAccountId, env);
       if (policy.maxForms !== null) {
         const cntRow = await db
           .prepare('SELECT COUNT(*) AS cnt FROM forms WHERE account_id = ? AND COALESCE(is_archived, 0) = 0')
@@ -2805,11 +2806,8 @@ export async function onRequest(context) {
     const body = await request.json().catch(() => ({}));
     const existingHydrated = await hydrateForm(db, form, true);
     const mergedCfg = await mergeFormConfigUpdate(existingHydrated.config, body, body.name || form.name);
-    const ws = await getWorkspace(db, '', env);
-    const subRow = form.account_id
-      ? await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(form.account_id).first().catch(() => null)
-      : null;
-    const policy = evaluateHostedPolicy({ formAccountId: form.account_id, subscription: subRow, workspace: ws });
+    const ws = await getWorkspaceForAccount(db, form.account_id || '', '', env);
+    const policy = await evaluateAccountPolicy(db, form.account_id || '', env, ws);
     const html = renderPublicFormPage({
       form: { ...form, name: body.name || form.name },
       config: mergedCfg,

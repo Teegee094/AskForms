@@ -121,10 +121,25 @@ export function getHostedPlanConfig(rawPlan = 'starter') {
   return HOSTED_PLANS.starter;
 }
 
+export const DEFAULT_ADMIN_UNLIMITED_EMAILS = ['admin@teageelabs.com'];
+
+export function isAdminUnlimitedEmail(email = '', extraEmails = '') {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  const set = new Set(DEFAULT_ADMIN_UNLIMITED_EMAILS);
+  for (const item of String(extraEmails || '').split(',')) {
+    const trimmed = item.trim().toLowerCase();
+    if (trimmed) set.add(trimmed);
+  }
+  return set.has(clean);
+}
+
 export function evaluateHostedPolicy({
   formAccountId = '',
+  accountEmail = '',
   subscription = null,
   workspace = {},
+  adminEmails = '',
   now = new Date(),
 } = {}) {
   const usageMonth = currentUsageMonth(now);
@@ -146,9 +161,30 @@ export function evaluateHostedPolicy({
     };
   }
 
+  const used = subscription?.usage_month === usageMonth ? Number(subscription.submissions_count || 0) : 0;
+
+  // Owner / Admin Unlimited Tier (complimentary full access, AskForms branding kept on unless toggled off)
+  if (isAdminUnlimitedEmail(accountEmail, adminEmails)) {
+    const removeBranding = Boolean(workspace.remove_branding === true || Number(subscription?.remove_branding) === 1);
+    return {
+      isHosted: true,
+      isAdminTier: true,
+      active: true,
+      plan: 'unlimited',
+      planLabel: 'Admin Unlimited',
+      status: 'active',
+      removeBranding,
+      quotaExceeded: false,
+      used,
+      limit: 999999,
+      maxForms: null,
+      maxDomains: 25,
+      usageMonth,
+    };
+  }
+
   // Hosted Subscription: Free / Starter / Unlimited
   const planCfg = getHostedPlanConfig(subscription?.plan || 'starter');
-  const used = subscription?.usage_month === usageMonth ? Number(subscription.submissions_count || 0) : 0;
   const limit = Number(subscription?.monthly_limit ?? planCfg.monthlyLimit);
   const status = String(subscription?.status || 'active').toLowerCase();
   const active = Boolean(subscription && (status === 'active' || status === 'trialing'));
