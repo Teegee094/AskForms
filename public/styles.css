@@ -1166,6 +1166,23 @@ code, pre, .mono { font-family: var(--font-mono); }
   .split-grid { grid-template-columns: 1fr; }
 }
 
+.code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.code-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.code-box-head > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
 .code-block {
   margin: 0;
   padding: 16px 18px;
