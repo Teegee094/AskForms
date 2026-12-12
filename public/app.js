@@ -1,11 +1,11 @@
 import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=16';
 import { icons } from './icons.js?v=7';
-import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, buildNewField } from './js/catalog.js?v=2';
+import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
-import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=4';
+import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=5';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -67,7 +67,9 @@ const state = {
   openCardMenuId: null,
   createMode: 'scratch', // 'scratch' | 'template' | 'prompt' | 'import'
   createLayout: 'classic',
-  createSelectedTemplate: 'contact',
+  createSelectedTemplate: 'trades_quote',
+  createTemplateIndustry: 'all',
+  createTemplateSearch: '',
   createPromptDraft: null,
   createPromptLoading: false,
   projectFilter: 'ALL',
@@ -2320,22 +2322,59 @@ function renderCreateFormDrawer(presetClient = '') {
       </div>
     `;
   } else if (mode === 'template') {
+    const industryFilter = state.createTemplateIndustry || 'all';
+    const tplQuery = String(state.createTemplateSearch || '').trim().toLowerCase();
+    const allEntries = Object.entries(FORM_TEMPLATES);
+    const industryCounts = { all: allEntries.length };
+    const industryLabelMap = {};
+    for (const ind of TEMPLATE_INDUSTRIES) {
+      industryLabelMap[ind.id] = ind.label;
+      if (ind.id !== 'all') industryCounts[ind.id] = 0;
+    }
+    for (const [, t] of allEntries) {
+      const ind = t.industry || 'general';
+      industryCounts[ind] = (industryCounts[ind] || 0) + 1;
+    }
+    const visibleEntries = allEntries.filter(([k, t]) => {
+      const ind = t.industry || 'general';
+      if (industryFilter !== 'all' && ind !== industryFilter) return false;
+      if (!tplQuery) return true;
+      const hay = `${k} ${t.label} ${t.description || ''} ${industryLabelMap[ind] || ''}`.toLowerCase();
+      return hay.includes(tplQuery);
+    });
+
     bodyFields = `
       <div class="field-group">
-        <label class="field-label">Choose a Starter Template</label>
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;">
-          ${Object.entries(FORM_TEMPLATES)
-            .map(
-              ([k, t]) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <label class="field-label" style="margin:0;">Choose an Industry Template (${visibleEntries.length})</label>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <select class="select" id="cf-tpl-industry" style="height:34px;font-size:12.5px;">
+            ${TEMPLATE_INDUSTRIES.map(
+              (ind) => `<option value="${escapeHtml(ind.id)}" ${industryFilter === ind.id ? 'selected' : ''}>${escapeHtml(ind.label)} (${industryCounts[ind.id] || 0})</option>`
+            ).join('')}
+          </select>
+          <input class="input" id="cf-tpl-search" type="search" value="${escapeHtml(state.createTemplateSearch || '')}" placeholder="Search templates (e.g. plumber, salon, NDIS)..." style="height:34px;font-size:12.5px;" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:270px;overflow-y:auto;padding-right:2px;">
+          ${
+            visibleEntries.length === 0
+              ? `<div style="text-align:center;padding:24px 12px;font-size:13px;color:var(--ink-muted);border:1px solid var(--border-subtle);border-radius:10px;">No templates match your filter.</div>`
+              : visibleEntries
+                  .map(([k, t]) => {
+                    const indLabel = industryLabelMap[t.industry || 'general'] || 'General';
+                    return `
             <button type="button" class="create-mode-card ${selectedTpl === k ? 'is-selected' : ''}" data-create-template="${escapeHtml(k)}" style="padding:10px 12px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
                 <span class="create-mode-title">${escapeHtml(t.label)}</span>
-                <span class="tag">${t.layout === 'card' ? 'Card' : 'Classic'} · ${t.fields.length} fields</span>
+                <span class="tag" style="flex-shrink:0;">${t.layout === 'card' ? 'Card' : 'Classic'} &middot; ${t.fields.length} fields</span>
               </div>
               <span class="create-mode-desc">${escapeHtml(t.description || '')}</span>
-            </button>`
-            )
-            .join('')}
+              <span style="font-size:11px;font-weight:600;color:var(--ink-muted);margin-top:2px;">${escapeHtml(indLabel)}</span>
+            </button>`;
+                  })
+                  .join('')
+          }
         </div>
         <input type="hidden" name="template" value="${escapeHtml(selectedTpl)}" />
       </div>
@@ -4308,6 +4347,12 @@ document.addEventListener('change', async (e) => {
     return;
   }
 
+  if (e.target.id === 'cf-tpl-industry') {
+    state.createTemplateIndustry = e.target.value || 'all';
+    renderModal();
+    return;
+  }
+
   if (e.target.id === 'ws-logo-file' && e.target.files?.[0]) {
     const file = e.target.files[0];
     if (file.size > 512 * 1024) {
@@ -4438,6 +4483,20 @@ document.addEventListener('input', (e) => {
     const pos = e.target.selectionStart || e.target.value.length;
     render();
     const nextEl = document.getElementById('superadmin-search');
+    if (nextEl) {
+      nextEl.focus();
+      try {
+        nextEl.setSelectionRange(pos, pos);
+      } catch {}
+    }
+    return;
+  }
+
+  if (e.target.id === 'cf-tpl-search') {
+    state.createTemplateSearch = e.target.value;
+    const pos = e.target.selectionStart || e.target.value.length;
+    renderModal();
+    const nextEl = document.getElementById('cf-tpl-search');
     if (nextEl) {
       nextEl.focus();
       try {

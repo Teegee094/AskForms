@@ -264,10 +264,10 @@ export function renderSuperAdminView(data, uiState = {}) {
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:7px;">
           ${
             filtered.length === 0
-              ? `<div style="text-align:center;padding:28px;color:var(--ink-muted);font-size:13px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:12px;">No matching accounts found.</div>`
+              ? `<div style="text-align:center;padding:24px;color:var(--ink-muted);font-size:13px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:10px;">No matching accounts found.</div>`
               : filtered
                   .map((a) => {
                     const used = Number(a.monthly_used || 0);
@@ -276,39 +276,41 @@ export function renderSuperAdminView(data, uiState = {}) {
                     const barColor = pct >= 85 ? '#d97706' : a.isAdminTier ? '#1e3a5f' : '#10b981';
                     const domList = (a.domains || []).map((d) => d.hostname).filter(Boolean);
                     const failCount = Number(a.delivery_fail_count || 0);
+                    const initials = escapeHtml(getInitials(a.org_name, a.email));
+                    const avatarHtml = a.logo_url
+                      ? `<div style="width:30px;height:30px;border-radius:8px;background:#ffffff;border:1px solid var(--border);padding:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;"><img src="${escapeHtml(a.logo_url)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" onerror="this.parentElement.innerHTML='<span style=&quot;font-size:11px;font-weight:800;color:var(--ink-primary);&quot;>${initials}</span>'" /></div>`
+                      : `<div style="width:30px;height:30px;border-radius:8px;background:#ffffff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:var(--ink-primary);flex-shrink:0;">${initials}</div>`;
                     return `
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 16px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:12px;">
-                        <div style="display:flex;align-items:center;gap:12px;min-width:240px;flex:1.4;">
-                          <div style="width:38px;height:38px;border-radius:10px;background:#ffffff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:var(--ink-primary);flex-shrink:0;">
-                            ${escapeHtml(getInitials(a.org_name, a.email))}
-                          </div>
-                          <div style="min-width:0;display:flex;flex-direction:column;gap:3px;">
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                              <span style="font-weight:700;font-size:14px;color:var(--ink-primary);">${escapeHtml(a.org_name || 'Workspace')}</span>
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:9px 14px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:10px;">
+                        <div style="display:flex;align-items:center;gap:10px;min-width:230px;flex:1.4;">
+                          ${avatarHtml}
+                          <div style="min-width:0;display:flex;flex-direction:column;gap:1px;">
+                            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                              <span style="font-weight:700;font-size:13.5px;color:var(--ink-primary);">${escapeHtml(a.org_name || 'Workspace')}</span>
                               ${planBadge(a)}
                               ${failCount > 0 ? `<span class="tag" style="background:#fee2e2;color:#991b1b;">${failCount} fail</span>` : ''}
                             </div>
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                              <span class="mono" style="font-size:12px;color:var(--ink-muted);word-break:break-all;">${escapeHtml(a.email)}</span>
-                              ${domList.length > 0 ? `<span style="font-size:11.5px;color:var(--ink-secondary);">&middot; ${escapeHtml(domList.join(', '))}</span>` : ''}
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                              <span class="mono" style="font-size:11.5px;color:var(--ink-muted);word-break:break-all;">${escapeHtml(a.email)}</span>
+                              ${domList.length > 0 ? `<span style="font-size:11px;color:var(--ink-secondary);">&middot; ${escapeHtml(domList.join(', '))}</span>` : ''}
                             </div>
                           </div>
                         </div>
 
-                        <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;flex:1;justify-content:flex-end;">
-                          <div style="min-width:155px;">
-                            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:5px;">
-                              <span style="color:var(--ink-muted);">Monthly Quota</span>
+                        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;flex:1;justify-content:flex-end;">
+                          <div style="min-width:140px;">
+                            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px;margin-bottom:4px;">
+                              <span style="color:var(--ink-muted);">Quota</span>
                               <span class="tabular-nums" style="font-weight:700;color:var(--ink-primary);">${used.toLocaleString()} / ${limit.toLocaleString()}</span>
                             </div>
-                            <div style="height:5px;border-radius:999px;background:#e2e8f0;overflow:hidden;">
+                            <div style="height:4px;border-radius:999px;background:#e2e8f0;overflow:hidden;">
                               <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
                             </div>
                           </div>
 
-                          <div style="min-width:130px;text-align:right;">
-                            <div class="tabular-nums" style="font-size:13px;font-weight:700;color:var(--ink-primary);">${a.active_form_count} active ${a.active_form_count === 1 ? 'form' : 'forms'}</div>
-                            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Joined ${escapeHtml(formatSydneyDate(a.created_at))}</div>
+                          <div style="min-width:120px;text-align:right;">
+                            <div class="tabular-nums" style="font-size:12.5px;font-weight:700;color:var(--ink-primary);">${a.active_form_count} active ${a.active_form_count === 1 ? 'form' : 'forms'}</div>
+                            <div style="font-size:11px;color:var(--ink-muted);">Joined ${escapeHtml(formatSydneyDate(a.created_at))}</div>
                           </div>
 
                           <button type="button" class="btn btn-secondary btn-sm" data-open-superadmin-account="${escapeHtml(a.id)}">Manage</button>
@@ -319,37 +321,6 @@ export function renderSuperAdminView(data, uiState = {}) {
           }
         </div>
       </section>
-
-      ${
-        topForms.length > 0
-          ? `<section class="card card-padded">
-              <h2 class="section-title" style="margin:0 0 14px;">Top Active Forms (By Forwarded Volume)</h2>
-              <div style="display:flex;flex-direction:column;gap:8px;">
-                ${topForms
-                  .map(
-                    (f) => `
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:11px 14px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:10px;">
-                      <div style="min-width:200px;flex:1;">
-                        <div style="font-weight:700;font-size:13.5px;color:var(--ink-primary);">${escapeHtml(f.name)}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">/f/${escapeHtml(f.slug)} &middot; ${escapeHtml(f.account_email)}</div>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:18px;font-size:12.5px;">
-                        <div style="text-align:right;">
-                          <div class="tabular-nums" style="font-weight:800;color:var(--ink-primary);">${Number(f.forwarded_count || 0).toLocaleString()}</div>
-                          <div style="font-size:11px;color:var(--ink-muted);">forwarded</div>
-                        </div>
-                        <div style="text-align:right;">
-                          <div class="tabular-nums" style="font-weight:600;color:var(--ink-secondary);">${Number(f.spam_blocked_count || 0).toLocaleString()}</div>
-                          <div style="font-size:11px;color:var(--ink-muted);">spam blocked</div>
-                        </div>
-                      </div>
-                    </div>`
-                  )
-                  .join('')}
-              </div>
-            </section>`
-          : ''
-      }
     </div>
   `;
 }

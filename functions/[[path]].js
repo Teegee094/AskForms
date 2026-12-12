@@ -2583,14 +2583,24 @@ export async function onRequest(context) {
 
     if (pathname === '/api/superadmin/overview' && method === 'GET') {
       const usageMonth = currentUsageMonth();
-      const [acctsRes, subsRes, formsRes, domsRes] = await Promise.all([
+      const [acctsRes, subsRes, formsRes, domsRes, brandsRes] = await Promise.all([
         db.prepare('SELECT id, email, org_name, password_hash, created_at FROM accounts ORDER BY created_at DESC').all(),
         db.prepare('SELECT account_id, plan, status, remove_branding, monthly_limit, usage_month, submissions_count, updated_at FROM subscriptions').all(),
         db.prepare('SELECT id, slug, account_id, name, is_active, is_archived, forwarded_count, spam_count, delivery_ok_count, delivery_fail_count, created_at FROM forms ORDER BY forwarded_count DESC').all(),
         db.prepare('SELECT id, account_id, hostname, verified, created_at FROM domains ORDER BY created_at DESC').all(),
+        db.prepare("SELECT key, value FROM app_settings WHERE key LIKE 'tenant_brand:%'").all().catch(() => ({ results: [] })),
       ]);
 
       const accounts = acctsRes?.results || [];
+      const brandByAcct = new Map();
+      for (const b of brandsRes?.results || []) {
+        const acctId = String(b.key || '').replace(/^tenant_brand:/, '');
+        if (!acctId || !b.value) continue;
+        try {
+          const parsed = JSON.parse(b.value);
+          if (parsed && typeof parsed === 'object') brandByAcct.set(acctId, parsed);
+        } catch {}
+      }
       const subByAcct = new Map();
       for (const s of subsRes?.results || []) subByAcct.set(s.account_id, s);
       const formsByAcct = new Map();
@@ -2708,10 +2718,12 @@ export async function onRequest(context) {
           });
         }
 
+        const acctBrand = brandByAcct.get(a.id) || {};
         return {
           id: a.id,
           email: a.email,
-          org_name: a.org_name || '',
+          org_name: a.org_name || acctBrand.brand_name || '',
+          logo_url: acctBrand.logo_url || '',
           created_at: a.created_at,
           hasPassword: Boolean(a.password_hash),
           plan: policy.plan,
