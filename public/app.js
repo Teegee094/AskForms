@@ -1,11 +1,12 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=16';
-import { icons } from './icons.js?v=7';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=17';
+import { icons } from './icons.js?v=8';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
 import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=5';
+import { renderClientAnalyticsView } from './js/analytics.js?v=1';
 
 const SETTINGS_NAV_ITEMS = [
   { id: 'general', label: 'General & Status', icon: 'sliders' },
@@ -247,6 +248,7 @@ function renderTopbar() {
 
   let screenTitle = 'Forms';
   if (isStudio) screenTitle = state.selectedForm.name;
+  else if (state.view === 'analytics') screenTitle = 'Analytics';
   else if (state.view === 'channels') screenTitle = 'Alert Channels';
   else if (state.view === 'workspace') screenTitle = 'Brand Kit';
   else if (state.view === 'addons') screenTitle = 'Add-ons & Integrations';
@@ -779,6 +781,7 @@ function renderSidebar() {
 
       <div class="sidebar-nav-groups">
         <button type="button" class="sidebar-nav-btn ${isForms ? 'active' : ''}" data-nav="forms" title="All Forms">${icons.forms} <span>All Forms</span></button>
+        <button type="button" class="sidebar-nav-btn ${state.view === 'analytics' ? 'active' : ''}" data-nav="analytics" title="Analytics">${icons.chart} <span>Analytics</span></button>
         <button type="button" class="sidebar-nav-btn ${isChannels ? 'active' : ''}" data-nav="channels" title="Alert Channels">${icons.bell} <span>Alert Channels</span></button>
         <button type="button" class="sidebar-nav-btn ${isWorkspace ? 'active' : ''}" data-nav="workspace" title="Brand Kit">${icons.palette} <span>Brand Kit</span></button>
         <button type="button" class="sidebar-nav-btn ${isAddons ? 'active' : ''}" data-nav="addons" title="Add-ons &amp; Integrations">${icons.sliders} <span>Add-ons &amp; Integrations</span></button>
@@ -2016,6 +2019,17 @@ function renderAddonDrawer(kind) {
         <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
       </div>
       <div class="drawer-body" style="display:flex;flex-direction:column;gap:18px;">
+        ${
+          !demo && pt.isHosted && !pt.isFree && !pt.isAdminTier
+            ? `<div style="padding:12px 14px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);">Subscription &amp; Invoices</div>
+                  <div style="font-size:12px;color:var(--ink-muted);">Update payment card, download GST receipts, switch billing cycle, or cancel.</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-billing-portal="1">Manage Billing</button>
+              </div>`
+            : ''
+        }
         <div>
           <div class="field-label" style="display:flex;align-items:center;gap:8px;">
             <span>Custom Domains</span>
@@ -2960,6 +2974,7 @@ function render() {
   renderEmergencyBanner();
 
   if (state.view === 'forms') renderFormsOverview(shouldAnimate);
+  else if (state.view === 'analytics') wrapContent(renderClientAnalyticsView(state.forms, state.stats, getPlanTierState(), isDemoMode()), shouldAnimate);
   else if (state.view === 'form') renderFormWorkspace(shouldAnimate);
   else if (state.view === 'channels') renderChannelsView(shouldAnimate);
   else if (state.view === 'workspace') renderWorkspaceView(shouldAnimate);
@@ -2980,6 +2995,26 @@ function render() {
 // EVENTS: CLICK DELEGATION
 // ============================================================
 document.addEventListener('click', async (e) => {
+  const billingPortalBtn = e.target.closest('[data-open-billing-portal]');
+  if (billingPortalBtn) {
+    billingPortalBtn.disabled = true;
+    const prevText = billingPortalBtn.textContent;
+    billingPortalBtn.textContent = 'Opening...';
+    try {
+      const res = await api.openBillingPortal();
+      if (res?.url) {
+        window.location.href = res.url;
+        return;
+      }
+      throw new Error('Billing portal URL unavailable.');
+    } catch (err) {
+      showToast(err.message || 'Unable to open billing portal.');
+      billingPortalBtn.disabled = false;
+      billingPortalBtn.textContent = prevText;
+    }
+    return;
+  }
+
   if (state.searchOpen && !e.target.closest('.header-center')) {
     state.searchOpen = false;
     updateSearchDropdownInPlace();

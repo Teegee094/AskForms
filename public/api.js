@@ -447,6 +447,10 @@ export const api = {
     return request('/api/workspace/analyze-brand', { method: 'POST', body: JSON.stringify({ url }) });
   },
   getSuperAdminOverview: () => (IS_DEMO_MODE ? Promise.reject(new Error('Not available')) : request('/api/superadmin/overview')),
+  openBillingPortal: () =>
+    IS_DEMO_MODE
+      ? Promise.reject(new Error('Billing portal is not available in Demo Studio.'))
+      : request('/api/billing/portal', { method: 'POST', body: '{}' }),
   superAdminUpdatePlan: (accountId, payload) =>
     IS_DEMO_MODE
       ? Promise.reject(new Error('Not available'))

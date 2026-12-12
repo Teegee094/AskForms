@@ -38,6 +38,7 @@ import {
   renderAdminSetupPage,
   renderOnboardingPage,
 } from '../core/admin-pages.js';
+import { renderPrivacyPage, renderTermsPage } from '../core/legal-pages.js';
 import {
   createMagicLinkToken,
   currentUsageMonth,
@@ -628,6 +629,14 @@ export async function onRequest(context) {
 
   if (pathname === '/docs/password-reset' && method === 'GET') {
     return htmlResp(200, renderPasswordResetDocsPage({ baseUrl }));
+  }
+
+  if (pathname === '/privacy' && method === 'GET') {
+    return htmlResp(200, renderPrivacyPage());
+  }
+
+  if (pathname === '/terms' && method === 'GET') {
+    return htmlResp(200, renderTermsPage());
   }
 
   // Session & Environment Context (shared across Admin UI + API routes)
@@ -2548,6 +2557,40 @@ export async function onRequest(context) {
       .run();
     const sub = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ? LIMIT 1').bind(edgeSession.accountId).first();
     return jsonResp(200, { ok: true, subscription: sub });
+  }
+
+  if (pathname === '/api/billing/portal' && method === 'POST') {
+    if (edgeSession?.role !== 'tenant' || !edgeSession.accountId) {
+      return jsonResp(403, { error: 'Hosted account required.' });
+    }
+    const stripeKey = env.STRIPE_API_KEY || env.STRIPE_SECRET_KEY || '';
+    if (!stripeKey) {
+      return jsonResp(400, { error: 'Stripe billing portal is not configured yet.' });
+    }
+    const sub = await db
+      .prepare('SELECT stripe_customer_id FROM subscriptions WHERE account_id = ? LIMIT 1')
+      .bind(edgeSession.accountId)
+      .first();
+    const customerId = String(sub?.stripe_customer_id || '').trim();
+    if (!customerId) {
+      return jsonResp(400, { error: 'No Stripe billing profile is linked to this account yet.' });
+    }
+    const params = new URLSearchParams();
+    params.set('customer', customerId);
+    params.set('return_url', `${baseUrl}/`);
+    const stripeRes = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    const session = await stripeRes.json().catch(() => ({}));
+    if (!stripeRes.ok || !session?.url) {
+      return jsonResp(502, { error: session?.error?.message || 'Unable to open Stripe billing portal.' });
+    }
+    return jsonResp(200, { ok: true, url: session.url });
   }
 
   // Super-Admin Platform Analytics & Customer Support Routes

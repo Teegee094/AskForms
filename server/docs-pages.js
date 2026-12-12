@@ -309,10 +309,11 @@ export function renderSharedSiteFooter() {
           <a href="/admin/setup">First-Run Setup Wizard</a>
         </div>
         <div class="footer-col">
-          <h4>Workspace</h4>
+          <h4>Workspace &amp; Legal</h4>
           <a href="https://workspace.askforms.app/admin/login">Admin Sign In</a>
           <a href="https://workspace.askforms.app/admin/forgot">Forgot Password</a>
-          <a href="/docs/password-reset">Emergency Recovery</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
         </div>
       </div>
     </footer>
