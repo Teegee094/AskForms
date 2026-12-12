@@ -370,219 +370,348 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
     }
 
     /* ============================================================
-       SIGNATURE INTERACTIVE MECHANISM: ZERO-TRACE TRANSMITTER STAGE
+       INTERACTIVE FORM COST & PLAN FIT CALCULATOR (HERO STAGE)
        ============================================================ */
-    .tx-stage {
+    .calc-stage {
       position: relative;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
       align-items: stretch;
-      background: rgba(8, 28, 32, 0.62);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(79, 209, 197, 0.22);
-      border-radius: 20px;
+      background: rgba(8, 28, 32, 0.68);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid rgba(79, 209, 197, 0.24);
+      border-radius: 22px;
       overflow: hidden;
-      box-shadow: 0 36px 80px -30px rgba(3, 12, 14, 0.8);
+      box-shadow: 0 38px 84px -32px rgba(3, 12, 14, 0.85);
     }
-    .tx-pane {
-      padding: 26px 28px;
+    .calc-pane {
+      padding: 28px 30px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 18px;
+      gap: 22px;
       min-width: 0;
     }
-    .tx-pane-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: rgba(240, 253, 250, 0.65);
+    .calc-pane-output {
+      border-left: 1px solid rgba(79, 209, 197, 0.16);
+      background: rgba(4, 16, 19, 0.42);
     }
-    .tx-live-dot {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      color: var(--mint);
-    }
-    .tx-live-dot::before {
-      content: "";
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--mint);
-      box-shadow: 0 0 12px var(--mint);
-    }
-
-    /* Interactive Mini Input Form */
-    .tx-inputs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      transition: opacity 220ms ease, transform 240ms var(--spring);
-    }
-    .tx-inputs.is-dissolving {
-      opacity: 0.2;
-      transform: translate3d(18px, 0, 0);
-    }
-    .tx-field label {
-      display: block;
-      font-size: 11.5px;
-      font-weight: 500;
-      color: rgba(240, 253, 250, 0.62);
-      margin-bottom: 5px;
-    }
-    .tx-field input {
-      width: 100%;
-      height: 40px;
-      padding: 0 12px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #ffffff;
-      font-family: var(--font-body);
-      font-size: 13.5px;
-      transition: border-color 140ms ease, background-color 140ms ease;
-    }
-    .tx-field input:focus {
-      outline: none;
-      border-color: var(--mint);
-      background: rgba(255, 255, 255, 0.1);
-    }
-    .tx-route-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .tx-dest-picker {
-      display: inline-flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .tx-dest-opt {
-      height: 34px;
-      padding: 0 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.04);
-      color: rgba(240, 253, 250, 0.78);
-      font-family: var(--font-mono);
-      font-size: 12px;
-      cursor: pointer;
-      transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
-    }
-    .tx-dest-opt.active {
-      border-color: var(--mint);
-      background: rgba(79, 209, 197, 0.16);
-      color: #ffffff;
-    }
-    .tx-send-btn {
-      height: 40px;
-      padding: 0 18px;
-      border-radius: 9px;
-      border: 0;
-      background: var(--mint);
-      color: var(--petrol-void);
-      font-family: var(--font-body);
-      font-size: 13.5px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background-color 140ms ease;
-    }
-    .tx-send-btn:hover { background: var(--mint-hover); }
-
-    /* Center Edge Meridian */
-    .tx-meridian {
-      position: relative;
+    .calc-group {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      border-left: 1px solid rgba(79, 209, 197, 0.14);
-      border-right: 1px solid rgba(79, 209, 197, 0.14);
-      background: rgba(79, 209, 197, 0.03);
+      gap: 10px;
     }
-    .tx-meridian-beam {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, transparent 0%, rgba(79, 209, 197, 0.25) 50%, transparent 100%);
-      opacity: 0;
-      transition: opacity 220ms ease;
-      pointer-events: none;
+    .calc-label-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
     }
-    .tx-meridian.is-pulsing .tx-meridian-beam { opacity: 1; }
-    .tx-meridian-core {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      border: 1px solid rgba(79, 209, 197, 0.35);
-      background: var(--petrol-void);
-      display: grid;
-      place-items: center;
-      color: var(--mint);
-      font-family: var(--font-mono);
-      font-size: 14px;
+    .calc-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(240, 253, 250, 0.72);
+    }
+    .calc-vol-readout {
+      font-family: var(--font-display);
+      font-size: 20px;
       font-weight: 700;
-      position: relative;
-      z-index: 2;
-      transition: border-color 180ms ease, box-shadow 180ms ease;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
     }
-    .tx-meridian.is-pulsing .tx-meridian-core {
-      border-color: var(--mint);
-      box-shadow: 0 0 24px rgba(79, 209, 197, 0.45);
+    .calc-vol-readout span {
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(240, 253, 250, 0.6);
     }
 
-    /* Right Output + Zero-Retention Telemetry Vault */
-    .tx-telemetry {
+    /* Dark-surface 60fps sliding competitor selector */
+    .calc-seg {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 4px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .calc-seg .slide-seg-thumb {
+      top: 4px;
+      left: 0;
+      height: calc(100% - 8px);
+      border-radius: 8px;
+      background: rgba(79, 209, 197, 0.18);
+      border: 1px solid rgba(79, 209, 197, 0.48);
+      box-shadow: 0 4px 16px -6px rgba(79, 209, 197, 0.45);
+    }
+    .calc-seg .slide-seg-btn {
+      padding: 9px 8px;
+      color: rgba(240, 253, 250, 0.68);
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .calc-seg .slide-seg-btn:hover { color: #ffffff; }
+    .calc-seg .slide-seg-btn.active { color: #ffffff; }
+
+    /* Tactile Volume Slider + Clickable Stops */
+    .calc-slider-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .calc-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        var(--mint) 0%,
+        var(--mint) var(--pct, 60%),
+        rgba(255, 255, 255, 0.14) var(--pct, 60%),
+        rgba(255, 255, 255, 0.14) 100%
+      );
+      outline: none;
+      cursor: pointer;
+    }
+    .calc-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--mint);
+      border: 3px solid var(--petrol-void);
+      box-shadow: 0 0 0 1px rgba(79, 209, 197, 0.7), 0 6px 16px rgba(3, 12, 14, 0.55);
+      cursor: pointer;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .calc-range::-webkit-slider-thumb:hover {
+      background: #ffffff;
+      box-shadow: 0 0 0 4px rgba(79, 209, 197, 0.28), 0 6px 18px rgba(3, 12, 14, 0.6);
+    }
+    .calc-range::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--mint);
+      border: 3px solid var(--petrol-void);
+      box-shadow: 0 0 0 1px rgba(79, 209, 197, 0.7), 0 6px 16px rgba(3, 12, 14, 0.55);
+      cursor: pointer;
+    }
+    .calc-range:focus-visible::-webkit-slider-thumb {
+      box-shadow: 0 0 0 4px rgba(79, 209, 197, 0.45);
+    }
+    .calc-ticks {
+      position: relative;
+      height: 22px;
+      margin: 0 11px;
+    }
+    .calc-tick-btn {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      border: 0;
+      background: transparent;
+      padding: 4px 2px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: rgba(240, 253, 250, 0.5);
+      cursor: pointer;
+      white-space: nowrap;
+      border-radius: 6px;
+      transition: color 140ms ease;
+    }
+    .calc-tick-btn:nth-child(1) { left: -11px; transform: none; }
+    .calc-tick-btn:nth-child(2) { left: 20%; }
+    .calc-tick-btn:nth-child(3) { left: 40%; }
+    .calc-tick-btn:nth-child(4) { left: 60%; }
+    .calc-tick-btn:nth-child(5) { left: 80%; }
+    .calc-tick-btn:nth-child(6) { right: -11px; left: auto; transform: none; }
+    .calc-tick-btn:hover { color: rgba(240, 253, 250, 0.9); }
+    .calc-tick-btn.active { color: var(--mint); font-weight: 600; }
+
+    /* Tactile Feature Switches (Jimo / Eddie micro-control style) */
+    .calc-toggles {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
-    .tx-metric-box {
-      padding: 13px 15px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    .tx-metric-lbl {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: rgba(240, 253, 250, 0.56);
-      margin-bottom: 6px;
-    }
-    .tx-metric-val {
-      font-family: var(--font-display);
-      font-size: 26px;
-      font-weight: 700;
-      color: #ffffff;
-      font-variant-numeric: tabular-nums;
-      line-height: 1.05;
-    }
-    .tx-metric-val.is-mint { color: var(--mint); }
-    .tx-receipt {
-      padding: 12px 14px;
-      border-radius: 10px;
-      background: rgba(4, 15, 18, 0.72);
-      border: 1px solid rgba(79, 209, 197, 0.16);
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: rgba(240, 253, 250, 0.85);
+    .calc-toggle-btn {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      min-height: 44px;
-    }
-    .tx-receipt-tag {
-      color: var(--mint);
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(240, 253, 250, 0.82);
+      font-family: var(--font-body);
+      font-size: 13px;
       font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+    }
+    .calc-toggle-btn:hover {
+      border-color: rgba(79, 209, 197, 0.36);
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .calc-toggle-btn[aria-checked="true"] {
+      border-color: rgba(79, 209, 197, 0.45);
+      background: rgba(79, 209, 197, 0.11);
+      color: #ffffff;
+    }
+    .calc-switch-pill {
+      position: relative;
+      flex-shrink: 0;
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      transition: background-color 180ms ease;
+    }
+    .calc-switch-dot {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: rgba(240, 253, 250, 0.72);
+      transition: transform 220ms var(--spring), background-color 180ms ease;
+    }
+    .calc-toggle-btn[aria-checked="true"] .calc-switch-pill {
+      background: var(--mint);
+    }
+    .calc-toggle-btn[aria-checked="true"] .calc-switch-dot {
+      background: var(--petrol-void);
+      transform: translate3d(16px, 0, 0);
+    }
+
+    /* Right Output Pane: Live Savings + Comparison Bars + Plan Fit CTA */
+    .calc-result-top {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .calc-headline {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(25px, 2.5vw, 33px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: var(--mint);
+      font-variant-numeric: tabular-nums;
+    }
+    .calc-subline {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: rgba(240, 253, 250, 0.76);
+      min-height: 40px;
+    }
+
+    .calc-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .calc-bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .calc-bar-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .calc-bar-plan {
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .calc-bar-plan.is-muted { color: rgba(240, 253, 250, 0.72); font-weight: 500; }
+    .calc-bar-price {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--mint);
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
+    }
+    .calc-bar-price.is-muted { color: rgba(240, 253, 250, 0.78); font-weight: 500; }
+    .calc-bar-track {
+      position: relative;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .calc-bar-fill {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      transform-origin: left center;
+      transition: transform 320ms var(--spring);
+    }
+    .calc-bar-fill.is-af {
+      background: linear-gradient(90deg, var(--teal) 0%, var(--mint) 100%);
+    }
+    .calc-bar-fill.is-comp {
+      background: rgba(240, 253, 250, 0.34);
+    }
+    .calc-bar-fill.is-enterprise {
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(240, 253, 250, 0.24),
+        rgba(240, 253, 250, 0.24) 7px,
+        rgba(240, 253, 250, 0.08) 7px,
+        rgba(240, 253, 250, 0.08) 14px
+      );
+    }
+
+    .calc-foot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 4px;
+    }
+    .calc-cta-btn {
+      width: 100%;
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 11px;
+      border: 0;
+      background: var(--mint);
+      color: var(--petrol-void);
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background-color 150ms ease;
+    }
+    .calc-cta-btn:hover { background: var(--mint-hover); }
+    .calc-cta-sub {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(8, 28, 32, 0.76);
     }
 
     /* Subtle Hero Bottom Launch Dock for Real Form Previews */
@@ -978,6 +1107,10 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       color: #ffffff;
       box-shadow: 0 28px 56px -28px rgba(12, 38, 43, 0.52);
     }
+    .price-card.is-calc-picked {
+      border-color: var(--mint);
+      box-shadow: 0 0 0 3px rgba(79, 209, 197, 0.55), 0 28px 60px -24px rgba(13, 148, 136, 0.42);
+    }
     .price-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
     .price-name { margin: 0; font-size: 21px; font-weight: 700; color: var(--petrol); }
     .price-card.is-featured .price-name { color: #ffffff; }
@@ -1134,27 +1267,25 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
 
     @media (max-width: 1040px) {
       .hero-masthead { grid-template-columns: 1fr; gap: 22px; }
-      .tx-stage { grid-template-columns: 1fr; }
-      .tx-meridian {
-        height: 48px;
+      .calc-stage { grid-template-columns: 1fr; }
+      .calc-pane-output {
         border-left: 0;
-        border-right: 0;
-        border-top: 1px solid rgba(79, 209, 197, 0.14);
-        border-bottom: 1px solid rgba(79, 209, 197, 0.14);
+        border-top: 1px solid rgba(79, 209, 197, 0.16);
       }
       .bento-7, .bento-5 { grid-column: span 12; }
       .pricing-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 820px) {
       .fn-nav-area { display: none; }
-      .tx-inputs { grid-template-columns: 1fr; }
       .tpl-index-row { grid-template-columns: 1fr; gap: 8px; padding: 18px 8px; }
       .tpl-index-row:hover { padding-left: 12px; }
     }
     @media (max-width: 560px) {
       .fn-ghost { display: none; }
       .hero-cinema { padding: 104px 0 48px; min-height: auto; }
-      .tx-pane { padding: 20px; }
+      .calc-pane { padding: 20px 18px; gap: 18px; }
+      .calc-toggles { grid-template-columns: 1fr; }
+      .calc-seg .slide-seg-btn { padding: 8px 4px; font-size: 12px; }
       .sec-band { padding: 52px 0; }
     }
   </style>
@@ -1207,56 +1338,95 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           </div>
         </div>
 
-        <!-- Signature Interactive Mechanism: Live Pass-Through & Purge Stage -->
-        <div class="tx-stage" id="tx-stage">
-          <form class="tx-pane" id="tx-sim-form" novalidate>
-            <div class="tx-pane-head">
-              <span>forms.yourcompany.com/intake</span>
-              <span class="tx-live-dot">Edge live</span>
-            </div>
-            <div class="tx-inputs" id="tx-inputs">
-              <div class="tx-field">
-                <label for="tx-name">Respondent name</label>
-                <input id="tx-name" type="text" value="Alex Taylor" autocomplete="off" />
+        <!-- Interactive Form Cost & Plan Fit Calculator -->
+        <div class="calc-stage" id="calc-stage">
+          <div class="calc-pane">
+            <div class="calc-group">
+              <div class="calc-label-row">
+                <span class="calc-label">Switching from</span>
               </div>
-              <div class="tx-field">
-                <label for="tx-msg">Submission note</label>
-                <input id="tx-msg" type="text" value="NDIS plan intake ready" autocomplete="off" />
+              <div class="calc-seg" data-slide-seg="calc" role="tablist" aria-label="Compare against competitor">
+                <div class="slide-seg-thumb" aria-hidden="true"></div>
+                <button type="button" class="slide-seg-btn active" role="tab" aria-selected="true" data-calc-comp="jotform">Jotform</button>
+                <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="typeform">Typeform</button>
+                <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="fillout">Fillout</button>
+                <button type="button" class="slide-seg-btn" role="tab" aria-selected="false" data-calc-comp="tally">Tally</button>
               </div>
             </div>
-            <div class="tx-route-row">
-              <div class="tx-dest-picker" role="group" aria-label="Select destination">
-                <button type="button" class="tx-dest-opt active" data-tx-dest="Email + PDF">Email + PDF</button>
-                <button type="button" class="tx-dest-opt" data-tx-dest="HMAC Webhook">HMAC Webhook</button>
-                <button type="button" class="tx-dest-opt" data-tx-dest="Google Sheets">Google Sheets</button>
-              </div>
-              <button type="submit" class="tx-send-btn" id="tx-send-btn">Transmit &amp; purge &#8594;</button>
-            </div>
-          </form>
 
-          <div class="tx-meridian" id="tx-meridian" aria-hidden="true">
-            <div class="tx-meridian-beam"></div>
-            <div class="tx-meridian-core">&#8594;</div>
+            <div class="calc-group">
+              <div class="calc-label-row">
+                <label class="calc-label" for="calc-subs-slider">Monthly submissions</label>
+                <div class="calc-vol-readout" id="calc-vol-readout">2,500 <span>/ mo</span></div>
+              </div>
+              <div class="calc-slider-wrap">
+                <input
+                  id="calc-subs-slider"
+                  class="calc-range"
+                  type="range"
+                  min="0"
+                  max="5"
+                  step="1"
+                  value="3"
+                  style="--pct: 60%;"
+                  aria-label="Monthly form submissions"
+                />
+                <div class="calc-ticks" role="group" aria-label="Submission volume presets">
+                  <button type="button" class="calc-tick-btn" data-calc-stop="0">100</button>
+                  <button type="button" class="calc-tick-btn" data-calc-stop="1">250</button>
+                  <button type="button" class="calc-tick-btn" data-calc-stop="2">1k</button>
+                  <button type="button" class="calc-tick-btn active" data-calc-stop="3">2.5k</button>
+                  <button type="button" class="calc-tick-btn" data-calc-stop="4">10k</button>
+                  <button type="button" class="calc-tick-btn" data-calc-stop="5">25k+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="calc-toggles">
+              <button type="button" class="calc-toggle-btn" id="calc-tog-branding" role="switch" aria-checked="true">
+                <span>Remove branding</span>
+                <span class="calc-switch-pill" aria-hidden="true"><span class="calc-switch-dot"></span></span>
+              </button>
+              <button type="button" class="calc-toggle-btn" id="calc-tog-domain" role="switch" aria-checked="false">
+                <span>Custom domain</span>
+                <span class="calc-switch-pill" aria-hidden="true"><span class="calc-switch-dot"></span></span>
+              </button>
+            </div>
           </div>
 
-          <div class="tx-pane">
-            <div class="tx-pane-head">
-              <span>Zero-retention telemetry</span>
-              <span id="tx-target-label">Route: Email + PDF</span>
+          <div class="calc-pane calc-pane-output" aria-live="polite">
+            <div class="calc-result-top">
+              <h2 class="calc-headline" id="calc-headline">Save $${(75 - starterMonthly) * 12} AUD / year</h2>
+              <p class="calc-subline" id="calc-subline">AskForms Starter includes 2,500 submissions, zero branding, and zero response storage.</p>
             </div>
-            <div class="tx-telemetry">
-              <div class="tx-metric-box">
-                <div class="tx-metric-lbl">STORED ON OUR SERVERS</div>
-                <div class="tx-metric-val is-mint" id="tx-stored-val">0.00 KB</div>
+
+            <div class="calc-bars">
+              <div class="calc-bar-row">
+                <div class="calc-bar-meta">
+                  <span class="calc-bar-plan" id="calc-af-name">AskForms Starter</span>
+                  <span class="calc-bar-price" id="calc-af-price">$${starterMonthly} AUD / mo</span>
+                </div>
+                <div class="calc-bar-track">
+                  <div class="calc-bar-fill is-af" id="calc-af-bar" style="transform: scaleX(${(starterMonthly / 75).toFixed(3)});"></div>
+                </div>
               </div>
-              <div class="tx-metric-box">
-                <div class="tx-metric-lbl">EDGE DISPATCH TIME</div>
-                <div class="tx-metric-val" id="tx-latency-val">16 ms</div>
+
+              <div class="calc-bar-row">
+                <div class="calc-bar-meta">
+                  <span class="calc-bar-plan is-muted" id="calc-comp-name">Jotform Silver</span>
+                  <span class="calc-bar-price is-muted" id="calc-comp-price">~$75 AUD / mo</span>
+                </div>
+                <div class="calc-bar-track">
+                  <div class="calc-bar-fill is-comp" id="calc-comp-bar" style="transform: scaleX(1);"></div>
+                </div>
               </div>
             </div>
-            <div class="tx-receipt">
-              <span id="tx-receipt-msg">Try transmitting a test payload to see pass-through purge.</span>
-              <span class="tx-receipt-tag" id="tx-receipt-tag">IDLE</span>
+
+            <div class="calc-foot-row">
+              <button type="button" class="calc-cta-btn" id="calc-cta-btn" data-plan-target="starter">
+                <span id="calc-cta-label">Start Starter ($${starterMonthly} AUD/mo)</span>
+                <span class="calc-cta-sub" id="calc-cta-sub">0 bytes stored &#8594;</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1468,7 +1638,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
 
         <div class="pricing-grid">
           <!-- T0: Free -->
-          <article class="price-card sheen-card">
+          <article class="price-card sheen-card" id="card-plan-free">
             <div>
               <div class="price-head">
                 <h3 class="price-name">Free</h3>
@@ -1492,7 +1662,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           </article>
 
           <!-- T1: Starter -->
-          <article class="price-card is-featured">
+          <article class="price-card is-featured" id="card-plan-starter">
             <div>
               <div class="price-head">
                 <h3 class="price-name">Starter</h3>
@@ -1519,7 +1689,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
           </article>
 
           <!-- T2: Unlimited -->
-          <article class="price-card sheen-card">
+          <article class="price-card sheen-card" id="card-plan-unlimited">
             <div>
               <div class="price-head">
                 <h3 class="price-name">Unlimited</h3>
@@ -1770,53 +1940,244 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         drawFrame(0);
       }
 
-      // 4. Interactive Zero-Trace Transmitter Simulator
-      var selectedDest = 'Email + PDF';
-      var txTargetLbl = document.getElementById('tx-target-label');
-      var txForm = document.getElementById('tx-sim-form');
-      var txInputs = document.getElementById('tx-inputs');
-      var txMeridian = document.getElementById('tx-meridian');
-      var txStored = document.getElementById('tx-stored-val');
-      var txLatency = document.getElementById('tx-latency-val');
-      var txReceiptMsg = document.getElementById('tx-receipt-msg');
-      var txReceiptTag = document.getElementById('tx-receipt-tag');
-      var txCount = 0;
+      // 4. Interactive Form Savings & Plan Fit Calculator
+      var CALC_STOPS = [100, 250, 1000, 2500, 10000, 25000];
+      var CALC_STOP_LABELS = ['100', '250', '1,000', '2,500', '10,000', '25,000+'];
+      var afStarterMo = ${starterMonthly};
+      var afUnlimitedMo = ${unlimitedMonthly};
 
-      document.querySelectorAll('[data-tx-dest]').forEach(function (btn) {
+      var calcState = {
+        comp: 'jotform',
+        stopIdx: 3,
+        noBrand: true,
+        customDom: false
+      };
+
+      var calcSeg = document.querySelector('[data-slide-seg="calc"]');
+      var calcSlider = document.getElementById('calc-subs-slider');
+      var calcVolOut = document.getElementById('calc-vol-readout');
+      var calcTogBrand = document.getElementById('calc-tog-branding');
+      var calcTogDom = document.getElementById('calc-tog-domain');
+      var calcHeadline = document.getElementById('calc-headline');
+      var calcSubline = document.getElementById('calc-subline');
+      var calcAfName = document.getElementById('calc-af-name');
+      var calcAfPrice = document.getElementById('calc-af-price');
+      var calcAfBar = document.getElementById('calc-af-bar');
+      var calcCompName = document.getElementById('calc-comp-name');
+      var calcCompPrice = document.getElementById('calc-comp-price');
+      var calcCompBar = document.getElementById('calc-comp-bar');
+      var calcCtaBtn = document.getElementById('calc-cta-btn');
+      var calcCtaLabel = document.getElementById('calc-cta-label');
+
+      var lastDisplayedSave = (75 - afStarterMo) * 12;
+      var saveAnimFrame = 0;
+
+      function animateSavingsHeadline(targetVal) {
+        if (!calcHeadline) return;
+        if (saveAnimFrame) cancelAnimationFrame(saveAnimFrame);
+        if (prefersReduced) {
+          lastDisplayedSave = targetVal;
+          calcHeadline.textContent = 'Save $' + targetVal.toLocaleString('en-AU') + ' AUD / year';
+          return;
+        }
+        var startVal = lastDisplayedSave;
+        var startTs = performance.now();
+        var dur = 240;
+        function step(now) {
+          var t = Math.min(1, (now - startTs) / dur);
+          var ease = 1 - Math.pow(1 - t, 3);
+          var cur = Math.round(startVal + (targetVal - startVal) * ease);
+          calcHeadline.textContent = 'Save $' + cur.toLocaleString('en-AU') + ' AUD / year';
+          if (t < 1) {
+            saveAnimFrame = requestAnimationFrame(step);
+          } else {
+            lastDisplayedSave = targetVal;
+          }
+        }
+        saveAnimFrame = requestAnimationFrame(step);
+      }
+
+      function computeAskFormsPlan(subs, noBrand, customDom) {
+        if (subs <= 250 && !noBrand && !customDom) {
+          return { key: 'free', name: 'AskForms Free', monthly: 0, cta: 'Start Free ($0 / mo)' };
+        }
+        if (subs <= 2500) {
+          return { key: 'starter', name: 'AskForms Starter', monthly: afStarterMo, cta: 'Start Starter ($' + afStarterMo + ' AUD/mo)' };
+        }
+        return { key: 'unlimited', name: 'AskForms Unlimited', monthly: afUnlimitedMo, cta: 'Start Unlimited ($' + afUnlimitedMo + ' AUD/mo)' };
+      }
+
+      function computeCompetitorPlan(comp, subs, noBrand, customDom) {
+        if (comp === 'jotform') {
+          if (customDom || subs > 10000) {
+            return {
+              name: 'Jotform Enterprise',
+              enterprise: true,
+              monthly: 240,
+              reason: 'Jotform locks ' + (customDom ? 'custom domains' : '25,000+ monthly submissions') + ' behind quote-only Enterprise.'
+            };
+          }
+          if (subs <= 100 && !noBrand) return { name: 'Jotform Starter', enterprise: false, monthly: 0 };
+          if (subs <= 1000) return { name: 'Jotform Bronze', enterprise: false, monthly: 60 };
+          if (subs <= 2500) return { name: 'Jotform Silver', enterprise: false, monthly: 75 };
+          return { name: 'Jotform Gold', enterprise: false, monthly: 199 };
+        }
+        if (comp === 'typeform') {
+          if (customDom || subs > 10000) {
+            return {
+              name: 'Typeform Enterprise',
+              enterprise: true,
+              monthly: 240,
+              reason: 'Typeform locks ' + (customDom ? 'custom domains' : '25,000+ monthly submissions') + ' behind quote-only Enterprise.'
+            };
+          }
+          if (subs <= 100 && !noBrand) return { name: 'Typeform Basic', enterprise: false, monthly: 60 };
+          if (subs <= 1000) return { name: 'Typeform Plus', enterprise: false, monthly: 120 };
+          return { name: 'Typeform Business', enterprise: false, monthly: 199 };
+        }
+        if (comp === 'fillout') {
+          if (customDom || subs > 5000) return { name: 'Fillout Business', enterprise: false, monthly: 137 };
+          if (noBrand || subs > 2000) return { name: 'Fillout Pro', enterprise: false, monthly: 75 };
+          if (subs > 1000) return { name: 'Fillout Starter', enterprise: false, monthly: 29 };
+          return { name: 'Fillout Free', enterprise: false, monthly: 0 };
+        }
+        if (noBrand || customDom) return { name: 'Tally Pro', enterprise: false, monthly: 44 };
+        return { name: 'Tally Free', enterprise: false, monthly: 0 };
+      }
+
+      function renderCalculator(triggerBurst) {
+        var idx = Math.max(0, Math.min(CALC_STOPS.length - 1, calcState.stopIdx));
+        var subs = CALC_STOPS[idx];
+        var pct = (idx / (CALC_STOPS.length - 1)) * 100;
+
+        if (calcSlider) {
+          calcSlider.value = String(idx);
+          calcSlider.style.setProperty('--pct', pct + '%');
+        }
+        if (calcVolOut) {
+          calcVolOut.innerHTML = CALC_STOP_LABELS[idx] + ' <span>/ mo</span>';
+        }
+        document.querySelectorAll('[data-calc-stop]').forEach(function (btn) {
+          btn.classList.toggle('active', Number(btn.getAttribute('data-calc-stop')) === idx);
+        });
+        if (calcTogBrand) calcTogBrand.setAttribute('aria-checked', String(calcState.noBrand));
+        if (calcTogDom) calcTogDom.setAttribute('aria-checked', String(calcState.customDom));
+
+        var af = computeAskFormsPlan(subs, calcState.noBrand, calcState.customDom);
+        var comp = computeCompetitorPlan(calcState.comp, subs, calcState.noBrand, calcState.customDom);
+
+        if (calcAfName) calcAfName.textContent = af.name;
+        if (calcAfPrice) calcAfPrice.textContent = af.monthly === 0 ? '$0 AUD / mo' : '$' + af.monthly + ' AUD / mo';
+        if (calcCompName) calcCompName.textContent = comp.name;
+        if (calcCompPrice) calcCompPrice.textContent = comp.enterprise ? 'Enterprise quote' : (comp.monthly === 0 ? '$0 AUD / mo' : '~$' + comp.monthly + ' AUD / mo');
+
+        if (comp.enterprise) {
+          if (saveAnimFrame) cancelAnimationFrame(saveAnimFrame);
+          if (calcHeadline) calcHeadline.textContent = 'Skip Enterprise paywalls';
+          if (calcSubline) calcSubline.textContent = comp.reason + ' Included on ' + af.name + ' with zero response storage.';
+          if (calcAfBar) calcAfBar.style.transform = 'scaleX(' + Math.max(0.14, Math.min(0.28, af.monthly / 220)).toFixed(3) + ')';
+          if (calcCompBar) {
+            calcCompBar.classList.add('is-enterprise');
+            calcCompBar.style.transform = 'scaleX(1)';
+          }
+        } else {
+          if (calcCompBar) calcCompBar.classList.remove('is-enterprise');
+          var maxMo = Math.max(af.monthly, comp.monthly, 20);
+          var afScale = af.monthly === 0 ? 0.04 : Math.max(0.08, af.monthly / maxMo);
+          var compScale = comp.monthly === 0 ? 0.04 : Math.max(0.08, comp.monthly / maxMo);
+          if (calcAfBar) calcAfBar.style.transform = 'scaleX(' + afScale.toFixed(3) + ')';
+          if (calcCompBar) calcCompBar.style.transform = 'scaleX(' + compScale.toFixed(3) + ')';
+
+          if (comp.monthly > af.monthly) {
+            var annualSave = (comp.monthly - af.monthly) * 12;
+            animateSavingsHeadline(annualSave);
+            if (calcSubline) {
+              if (af.key === 'unlimited') {
+                calcSubline.textContent = 'AskForms Unlimited covers up to 50k monthly submissions, 5 custom domains, and zero storage.';
+              } else if (af.key === 'starter') {
+                calcSubline.textContent = 'AskForms Starter includes 2,500 submissions, zero branding, and ' + (calcState.customDom ? 'your own custom domain.' : 'zero response storage.');
+              } else {
+                calcSubline.textContent = 'AskForms Free includes 250 monthly submissions with zero response storage.';
+              }
+            }
+          } else if (comp.monthly === 0 && af.monthly === 0) {
+            if (saveAnimFrame) cancelAnimationFrame(saveAnimFrame);
+            lastDisplayedSave = 0;
+            if (calcHeadline) calcHeadline.textContent = '$0 / mo · Zero data stored';
+            if (calcSubline) calcSubline.textContent = 'Start free with 250 monthly submissions, 21 field types, and zero server-side response storage.';
+          } else {
+            if (saveAnimFrame) cancelAnimationFrame(saveAnimFrame);
+            lastDisplayedSave = 0;
+            if (calcHeadline) calcHeadline.textContent = 'Zero storage + white-label';
+            if (calcSubline) calcSubline.textContent = comp.name + ' keeps vendor branding and stores data on vendor servers. ' + af.name + ' adds custom domains and zero storage.';
+          }
+        }
+
+        if (calcCtaBtn) calcCtaBtn.setAttribute('data-plan-target', af.key);
+        if (calcCtaLabel) calcCtaLabel.textContent = af.cta;
+
+        if (triggerBurst && !prefersReduced) spawnHeroBurst();
+      }
+
+      document.querySelectorAll('[data-calc-comp]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          selectedDest = btn.getAttribute('data-tx-dest') || 'Email + PDF';
-          document.querySelectorAll('[data-tx-dest]').forEach(function (b) { b.classList.toggle('active', b === btn); });
-          if (txTargetLbl) txTargetLbl.textContent = 'Route: ' + selectedDest;
+          calcState.comp = btn.getAttribute('data-calc-comp') || 'jotform';
+          if (calcSeg) {
+            calcSeg.querySelectorAll('.slide-seg-btn').forEach(function (b) {
+              var active = b === btn;
+              b.classList.toggle('active', active);
+              b.setAttribute('aria-selected', String(active));
+            });
+            positionSlideSeg(calcSeg);
+          }
+          renderCalculator(true);
         });
       });
 
-      function runTransmitSimulation() {
-        txCount += 1;
-        var nameVal = (document.getElementById('tx-name') || {}).value || 'Alex Taylor';
-        var payloadKb = (1.1 + ((nameVal.length % 9) * 0.1)).toFixed(2);
-        var ms = 13 + (txCount % 6);
-
-        if (txInputs) txInputs.classList.add('is-dissolving');
-        if (txMeridian) txMeridian.classList.add('is-pulsing');
-        if (txStored) txStored.textContent = payloadKb + ' KB';
-        if (txReceiptMsg) txReceiptMsg.textContent = 'Streaming to ' + selectedDest + '...';
-        if (txReceiptTag) txReceiptTag.textContent = 'IN FLIGHT';
-        if (!prefersReduced) spawnHeroBurst();
-
-        setTimeout(function () {
-          if (txInputs) txInputs.classList.remove('is-dissolving');
-          if (txMeridian) txMeridian.classList.remove('is-pulsing');
-          if (txStored) txStored.textContent = '0.00 KB';
-          if (txLatency) txLatency.textContent = ms + ' ms';
-          if (txReceiptMsg) txReceiptMsg.textContent = '"' + nameVal.slice(0, 22) + '" delivered to ' + selectedDest + ' & wiped.';
-          if (txReceiptTag) txReceiptTag.textContent = 'PURGED';
-        }, prefersReduced ? 10 : 420);
+      if (calcSlider) {
+        calcSlider.addEventListener('input', function () {
+          calcState.stopIdx = Number(calcSlider.value);
+          renderCalculator(false);
+        });
+        calcSlider.addEventListener('change', function () {
+          if (!prefersReduced) spawnHeroBurst();
+        });
       }
 
-      if (txForm) {
-        txForm.addEventListener('submit', function (e) {
-          e.preventDefault();
-          runTransmitSimulation();
+      document.querySelectorAll('[data-calc-stop]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          calcState.stopIdx = Number(btn.getAttribute('data-calc-stop') || 3);
+          renderCalculator(true);
+        });
+      });
+
+      if (calcTogBrand) {
+        calcTogBrand.addEventListener('click', function () {
+          calcState.noBrand = !calcState.noBrand;
+          renderCalculator(true);
+        });
+      }
+      if (calcTogDom) {
+        calcTogDom.addEventListener('click', function () {
+          calcState.customDom = !calcState.customDom;
+          renderCalculator(true);
+        });
+      }
+
+      if (calcCtaBtn) {
+        calcCtaBtn.addEventListener('click', function () {
+          var planKey = calcCtaBtn.getAttribute('data-plan-target') || 'starter';
+          var card = document.getElementById('card-plan-' + planKey);
+          if (card) {
+            card.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
+            document.querySelectorAll('.price-card').forEach(function (c) { c.classList.remove('is-calc-picked'); });
+            card.classList.add('is-calc-picked');
+            setTimeout(function () {
+              var firstInput = card.querySelector('input[name="holder"]');
+              if (firstInput) firstInput.focus({ preventScroll: true });
+            }, prefersReduced ? 10 : 480);
+            setTimeout(function () { card.classList.remove('is-calc-picked'); }, 2200);
+          }
         });
       }
 
@@ -1859,7 +2220,7 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
         });
       }
 
-      // 8. 60fps Sliding Spring Thumb for Competitor Segmented Control
+      // 8. 60fps Sliding Spring Thumb for Segmented Controls
       function positionSlideSeg(seg) {
         var active = seg.querySelector('.slide-seg-btn.active');
         var thumb = seg.querySelector('.slide-seg-thumb');
@@ -1872,6 +2233,9 @@ export function renderCommercialSitePage(workspace = {}, defaultFormId = 'templa
       }
       window.addEventListener('resize', syncAllSlideSegs);
       requestAnimationFrame(syncAllSlideSegs);
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(syncAllSlideSegs);
+      }
 
       // 9. Launch Live Embedded Form Drawers
       document.querySelectorAll('[data-launch-tpl]').forEach(function (btn) {
