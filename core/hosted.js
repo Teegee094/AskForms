@@ -81,6 +81,26 @@ export function validateCustomHostname(rawHost = '') {
   return cleaned;
 }
 
+export const CONSUMER_EMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'yahoo.com',
+  'icloud.com',
+  'me.com',
+  'proton.me',
+  'protonmail.com',
+]);
+
+export function parseRecipientEmails(raw = '') {
+  return String(raw || '')
+    .split(/[,;\n]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s));
+}
+
 export const HOSTED_PLANS = {
   free: {
     id: 'free',
@@ -90,6 +110,7 @@ export const HOSTED_PLANS = {
     maxForms: 3,
     monthlyLimit: 250,
     maxDomains: 0,
+    maxRecipientDomains: 1,
     removeBranding: false,
   },
   starter: {
@@ -100,6 +121,7 @@ export const HOSTED_PLANS = {
     maxForms: null,
     monthlyLimit: 2500,
     maxDomains: 1,
+    maxRecipientDomains: 1,
     removeBranding: true,
   },
   unlimited: {
@@ -110,6 +132,7 @@ export const HOSTED_PLANS = {
     maxForms: null,
     monthlyLimit: 50000,
     maxDomains: 5,
+    maxRecipientDomains: 5,
     removeBranding: true,
   },
 };
@@ -157,6 +180,7 @@ export function evaluateHostedPolicy({
       limit: null,
       maxForms: null,
       maxDomains: null,
+      maxRecipientDomains: null,
       usageMonth,
     };
   }
@@ -179,6 +203,7 @@ export function evaluateHostedPolicy({
       limit: 999999,
       maxForms: null,
       maxDomains: 25,
+      maxRecipientDomains: null,
       usageMonth,
     };
   }
@@ -203,6 +228,72 @@ export function evaluateHostedPolicy({
     limit,
     maxForms: planCfg.maxForms,
     maxDomains: planCfg.maxDomains,
+    maxRecipientDomains: planCfg.maxRecipientDomains,
     usageMonth,
   };
+}
+
+export function validateRecipientEmailDomains({
+  to = '',
+  cc = '',
+  accountEmail = '',
+  otherFormEmails = [],
+  policy = {},
+} = {}) {
+  if (!policy?.isHosted || policy.isAdminTier || policy.maxRecipientDomains === null || policy.maxRecipientDomains === undefined) {
+    return { ok: true, domains: [] };
+  }
+  const incomingEmails = [...parseRecipientEmails(to), ...parseRecipientEmails(cc)];
+  if (incomingEmails.length === 0) return { ok: true, domains: [] };
+
+  const cleanAccountEmail = String(accountEmail || '').trim().toLowerCase();
+  const accountDomain = extractEmailDomain(cleanAccountEmail);
+  const isConsumerAcct = CONSUMER_EMAIL_DOMAINS.has(accountDomain);
+
+  // Free tier: must match the account's own email domain (or exact email if consumer Gmail/Outlook)
+  if (policy.plan === 'free') {
+    for (const em of incomingEmails) {
+      const dom = extractEmailDomain(em);
+      if (isConsumerAcct) {
+        if (em !== cleanAccountEmail) {
+          return {
+            ok: false,
+            upgradeRequired: true,
+            error: `Free plan only delivers form emails to your account address (${cleanAccountEmail}). Upgrade to Starter or Unlimited to route forms to other emails or domains.`,
+          };
+        }
+      } else if (accountDomain && dom !== accountDomain) {
+        return {
+          ok: false,
+          upgradeRequired: true,
+          error: `Free plan only allows receiving form emails on your account domain (@${accountDomain}). Upgrade to Unlimited (up to 5 domains) to route forms to other domains.`,
+        };
+      }
+    }
+    return { ok: true, domains: accountDomain ? [accountDomain] : [] };
+  }
+
+  // Starter (1 domain) & Unlimited (5 domains): count distinct business recipient domains across workspace
+  const maxDoms = Number(policy.maxRecipientDomains || 1);
+  const usedDomains = new Set();
+  const considerEmail = (em) => {
+    const dom = extractEmailDomain(em);
+    if (!dom) return;
+    // Allow the account's own personal consumer email without consuming a business domain slot
+    if (isConsumerAcct && em === cleanAccountEmail) return;
+    usedDomains.add(dom);
+  };
+  for (const rawList of otherFormEmails || []) {
+    for (const em of parseRecipientEmails(rawList)) considerEmail(em);
+  }
+  for (const em of incomingEmails) considerEmail(em);
+
+  if (usedDomains.size > maxDoms) {
+    return {
+      ok: false,
+      upgradeRequired: true,
+      error: `Your ${policy.planLabel || 'current'} plan supports up to ${maxDoms} recipient email ${maxDoms === 1 ? 'domain' : 'domains'} across your forms (${Array.from(usedDomains).slice(0, 5).join(', ')}). Upgrade to Unlimited for up to 5 domains.`,
+    };
+  }
+  return { ok: true, domains: Array.from(usedDomains) };
 }

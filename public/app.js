@@ -3,7 +3,7 @@ import { icons } from './icons.js?v=8';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=8';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
-import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
+import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=6';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
 import { renderSuperAdminAccountDrawer, renderSuperAdminView } from './js/superadmin.js?v=5';
 import { renderClientAnalyticsView } from './js/analytics.js?v=1';
@@ -2714,7 +2714,7 @@ function renderDrawer() {
     const fields = state.builderConfig?.fields || [];
     html = renderConditionDrawer(d.draftRule || {}, d.ruleIdx ?? -1, fields, getFormPageCount(fields));
   } else if (d.kind === 'dest-email') {
-    html = renderDestinationDrawer({ kind: 'email', draft: d.draft }, state.builderConfig || {}, state.workspace || {});
+    html = renderDestinationDrawer({ kind: 'email', draft: d.draft, planTier: getPlanTierState() }, state.builderConfig || {}, state.workspace || {});
   } else if (d.kind === 'dest-autoresponder') {
     html = renderDestinationDrawer({ kind: 'autoresponder', draft: d.draft }, state.builderConfig || {}, state.workspace || {});
   } else if (d.kind === 'dest-webhook') {

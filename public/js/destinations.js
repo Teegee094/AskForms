@@ -297,6 +297,22 @@ export function renderDestinationDrawer(drawerCtx = {}, formConfig = {}, workspa
               <input class="input" id="dest-email-cc" name="cc" value="${escapeHtml(email.cc || '')}" placeholder="Optional comma-separated" />
             </div>
           </div>
+          ${(() => {
+            const pt = drawerCtx.planTier || null;
+            if (!pt || !pt.isHosted) return '';
+            const msg = pt.isAdminTier
+              ? 'Admin Unlimited: Route this form to any client email domain (unlimited domains).'
+              : pt.isFree
+                ? 'Free plan: Recipient emails must match your account domain. Upgrade to Unlimited to route forms to up to 5 domains.'
+                : pt.isStarter
+                  ? 'Starter plan: Supports 1 recipient email domain across your forms. Upgrade to Unlimited for up to 5 client domains.'
+                  : 'Unlimited plan: Supports up to 5 distinct recipient email domains across your forms.';
+            const showUpgrade = pt.isFree || pt.isStarter;
+            return `<div style="margin:-6px 0 14px;padding:9px 12px;border-radius:9px;background:var(--bg-canvas);border:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-muted);">
+              <span>${escapeHtml(msg)}</span>
+              ${showUpgrade ? `<button type="button" class="btn btn-secondary btn-sm" data-open-upgrade="unlimited" style="height:26px;font-size:11.5px;padding:0 10px;">Upgrade</button>` : ''}
+            </div>`;
+          })()}
 
           ${
             provider === 'smtp_relay'

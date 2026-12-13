@@ -48,6 +48,7 @@ import {
   isAdminUnlimitedEmail,
   isDisposableEmailDomain,
   validateCustomHostname,
+  validateRecipientEmailDomains,
   verifyMagicLinkToken,
 } from '../core/hosted.js';
 import {
@@ -3387,6 +3388,32 @@ export async function onRequest(context) {
     if (existing) id = `${id}-${crypto.randomUUID().slice(0, 4)}`;
 
     const config = await mergeFormConfigUpdate(normalizeFormConfig({ id, slug: id, name }), { ...body, slug: id }, name);
+    if (tenantAccountId && (config.destinations?.email?.to || config.destinations?.email?.cc)) {
+      const policy = await evaluateAccountPolicy(db, tenantAccountId, env);
+      const acctRow = await db.prepare('SELECT email FROM accounts WHERE id = ? LIMIT 1').bind(tenantAccountId).first().catch(() => null);
+      const otherRows = await db
+        .prepare('SELECT email_recipients, config_json FROM forms WHERE account_id = ? AND COALESCE(is_archived, 0) = 0')
+        .bind(tenantAccountId)
+        .all()
+        .catch(() => ({ results: [] }));
+      const otherEmails = (otherRows?.results || []).flatMap((r) => {
+        let cc = '';
+        try {
+          cc = JSON.parse(r.config_json || '{}')?.destinations?.email?.cc || '';
+        } catch {}
+        return [r.email_recipients || '', cc].filter(Boolean);
+      });
+      const recCheck = validateRecipientEmailDomains({
+        to: config.destinations?.email?.to || '',
+        cc: config.destinations?.email?.cc || '',
+        accountEmail: acctRow?.email || edgeSession?.email || '',
+        otherFormEmails: otherEmails,
+        policy,
+      });
+      if (!recCheck.ok) {
+        return jsonResp(403, { error: recCheck.error, upgradeRequired: Boolean(recCheck.upgradeRequired) });
+      }
+    }
     const ownerAccountId = tenantAccountId || '';
     const defaultClientName = tenantAccountId ? (edgeSession?.holder || 'Hosted Workspace') : 'Website';
     await db
@@ -3524,6 +3551,33 @@ export async function onRequest(context) {
       if (nextConfig.slug !== existingHydrated.slug) {
         const clash = await db.prepare('SELECT id FROM forms WHERE (slug = ? OR id = ?) AND id != ?').bind(nextConfig.slug, nextConfig.slug, form.id).first();
         if (clash) return jsonResp(409, { error: `Slug "${nextConfig.slug}" is already in use.` });
+      }
+
+      if (tenantAccountId && (nextConfig.destinations?.email?.to || nextConfig.destinations?.email?.cc)) {
+        const policy = await evaluateAccountPolicy(db, tenantAccountId, env);
+        const acctRow = await db.prepare('SELECT email FROM accounts WHERE id = ? LIMIT 1').bind(tenantAccountId).first().catch(() => null);
+        const otherRows = await db
+          .prepare('SELECT email_recipients, config_json FROM forms WHERE account_id = ? AND id != ? AND COALESCE(is_archived, 0) = 0')
+          .bind(tenantAccountId, form.id)
+          .all()
+          .catch(() => ({ results: [] }));
+        const otherEmails = (otherRows?.results || []).flatMap((r) => {
+          let cc = '';
+          try {
+            cc = JSON.parse(r.config_json || '{}')?.destinations?.email?.cc || '';
+          } catch {}
+          return [r.email_recipients || '', cc].filter(Boolean);
+        });
+        const recCheck = validateRecipientEmailDomains({
+          to: nextConfig.destinations?.email?.to || '',
+          cc: nextConfig.destinations?.email?.cc || '',
+          accountEmail: acctRow?.email || edgeSession?.email || '',
+          otherFormEmails: otherEmails,
+          policy,
+        });
+        if (!recCheck.ok) {
+          return jsonResp(403, { error: recCheck.error, upgradeRequired: Boolean(recCheck.upgradeRequired) });
+        }
       }
 
       await db
