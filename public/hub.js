@@ -296,14 +296,44 @@
     }
   }
 
-  // Auto-resize inline iframes when embedded AskForms posts height
+  // Auto-resize inline iframes & sync per-form header theme/logo when embedded AskForms posts messages
   window.addEventListener('message', function (ev) {
-    if (!ev.data || ev.data.type !== 'askforms:resize') return;
-    var h = Number(ev.data.height);
-    if (!h || h < 200) return;
-    if (inlineHost) {
-      var frame = inlineHost.querySelector('iframe.afh-iframe');
-      if (frame) frame.style.height = Math.min(2600, h + 16) + 'px';
+    if (!ev.data) return;
+    if (ev.data.type === 'askforms:resize') {
+      var h = Number(ev.data.height);
+      if (!h || h < 200) return;
+      if (inlineHost) {
+        var frame = inlineHost.querySelector('iframe.afh-iframe');
+        if (frame) frame.style.height = Math.min(2600, h + 16) + 'px';
+      }
+      return;
+    }
+    if (ev.data.type === 'askforms:theme' && activeSlug) {
+      [inlineHost, panelEl].forEach(function (host) {
+        if (!host) return;
+        var head = host.querySelector('.afh-head');
+        var titleEl = host.querySelector('.afh-title');
+        var closeBtnEl = host.querySelector('.afh-close');
+        var logoEl = host.querySelector('.afh-logo');
+        if (head && ev.data.headerBg) head.style.background = String(ev.data.headerBg);
+        if (head && ev.data.headerText) head.style.color = String(ev.data.headerText);
+        if (titleEl && ev.data.headerText) titleEl.style.color = String(ev.data.headerText);
+        if (closeBtnEl && ev.data.headerText) closeBtnEl.style.color = String(ev.data.headerText);
+        if (ev.data.logoUrl) {
+          if (logoEl) {
+            logoEl.src = String(ev.data.logoUrl);
+          } else if (head) {
+            var left = head.querySelector('.afh-head-left');
+            if (left) {
+              var img = document.createElement('img');
+              img.className = 'afh-logo';
+              img.alt = '';
+              img.src = String(ev.data.logoUrl);
+              left.insertBefore(img, left.firstChild);
+            }
+          }
+        }
+      });
     }
   });
 

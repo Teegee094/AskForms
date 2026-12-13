@@ -325,6 +325,40 @@ export function normalizeFormConfig(formRow = {}, legacyWebhooks = []) {
       formWidth: ['compact', 'standard', 'wide'].includes(rawDesign.formWidth) ? rawDesign.formWidth : 'standard',
       logoUrl: String(rawDesign.logoUrl || '').trim(),
       customCss: String(rawDesign.customCss || '').slice(0, 6000),
+      websiteScan:
+        rawDesign.websiteScan && typeof rawDesign.websiteScan === 'object'
+          ? {
+              url: String(rawDesign.websiteScan.url || '').trim().slice(0, 300),
+              brand_name: String(rawDesign.websiteScan.brand_name || '').trim().slice(0, 120),
+              logo_url: String(rawDesign.websiteScan.logo_url || '').trim().slice(0, 1200),
+              logo_candidates: Array.isArray(rawDesign.websiteScan.logo_candidates)
+                ? rawDesign.websiteScan.logo_candidates
+                    .slice(0, 6)
+                    .map((c) => ({
+                      url: String(c?.url || '').trim().slice(0, 1200),
+                      source: String(c?.source || '').trim().slice(0, 60),
+                    }))
+                    .filter((c) => c.url)
+                : [],
+              palette: Array.isArray(rawDesign.websiteScan.palette)
+                ? rawDesign.websiteScan.palette
+                    .map((c) => String(c || '').trim())
+                    .filter((c) => /^#[0-9a-fA-F]{6}$/.test(c))
+                    .slice(0, 8)
+                : [],
+              header_color: String(rawDesign.websiteScan.header_color || '').trim(),
+              header_text_color: String(rawDesign.websiteScan.header_text_color || '').trim(),
+              accent_color: String(rawDesign.websiteScan.accent_color || '').trim(),
+              accent_text_color: String(rawDesign.websiteScan.accent_text_color || '').trim(),
+              field_color: String(rawDesign.websiteScan.field_color || '').trim(),
+              surface_color: String(rawDesign.websiteScan.surface_color || '').trim(),
+              bg_color: String(rawDesign.websiteScan.bg_color || '').trim(),
+              font_preset: String(rawDesign.websiteScan.font_preset || '').trim(),
+              radius_preset: String(rawDesign.websiteScan.radius_preset || '').trim(),
+              button_shape: String(rawDesign.websiteScan.button_shape || '').trim(),
+              field_radius: String(rawDesign.websiteScan.field_radius || '').trim(),
+            }
+          : null,
     },
     fields,
     conditions: rawConditions.map(normalizeCondition).filter((c) => c.ifField || c.target),

@@ -948,7 +948,26 @@ export function renderPublicFormPage({
           window.parent.postMessage({ type: 'formflow:resize', formId: FORM_ID, height: h }, '*');
         }
       }
-      window.addEventListener('load', postHeight);
+      function postTheme() {
+        if (window.parent !== window) {
+          window.parent.postMessage(
+            {
+              type: 'askforms:theme',
+              formId: FORM_ID,
+              title: ${JSON.stringify(form.name || '')},
+              headerBg: ${JSON.stringify(theme.headerBg)},
+              headerText: ${JSON.stringify(theme.headerText)},
+              logoUrl: ${JSON.stringify(theme.logoUrl || '')},
+            },
+            '*'
+          );
+        }
+      }
+      postTheme();
+      window.addEventListener('load', function () {
+        postHeight();
+        postTheme();
+      });
       window.addEventListener('resize', postHeight);
 
       // Signature pads

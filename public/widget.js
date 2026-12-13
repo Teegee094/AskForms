@@ -72,6 +72,7 @@
     '.af-panel.af-mode-lightbox.af-open{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto;}',
     '.af-head{padding:16px 20px;background:' + accentColor + ';color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;}',
     '.af-head-left{display:flex;align-items:center;gap:10px;min-width:0;}',
+    '.af-head-logo{height:26px;max-width:120px;object-fit:contain;display:block;border-radius:6px;background:#ffffff;padding:2px 4px;flex-shrink:0;}',
     '.af-head-title{font-size:15px;font-weight:700;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.af-close{width:32px;height:32px;border-radius:999px;border:0;background:rgba(255,255,255,0.14);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.14s ease;}',
     '.af-close:hover{background:rgba(255,255,255,0.24);}',
@@ -124,7 +125,7 @@
   panel.innerHTML =
     '<div class="af-head">' +
     '  <div class="af-head-left">' +
-    markSvg +
+    '    <span id="af-panel-logo" style="display:inline-flex;align-items:center;flex-shrink:0;">' + markSvg + '</span>' +
     '    <div class="af-head-title" id="af-panel-title">' + panelTitle + '</div>' +
     '  </div>' +
     '  <button type="button" class="af-close" aria-label="Close">' + closeSvg + '</button>' +
@@ -219,10 +220,10 @@
   });
 
   document.addEventListener('click', function (e) {
-    var trigger = e.target.closest('[data-askforms], a[href^="#askforms"]');
+    var trigger = e.target.closest('[data-askforms], [data-askforms-open], a[href^="#askforms"]');
     if (!trigger) return;
     e.preventDefault();
-    var attrForm = trigger.getAttribute('data-askforms');
+    var attrForm = trigger.getAttribute('data-askforms') || trigger.getAttribute('data-askforms-open');
     var attrMode = trigger.getAttribute('data-askforms-mode');
     var attrTitle = trigger.getAttribute('data-askforms-title');
     var href = trigger.getAttribute('href') || '';
@@ -240,6 +241,25 @@
       var h = Math.max(320, Number(e.data.height) || 0);
       if (inlineIframe && h > 0) {
         inlineIframe.style.height = (h + 12) + 'px';
+      }
+      return;
+    }
+    if (e.data.type === 'askforms:theme') {
+      var headEl = panel.querySelector('.af-head');
+      var closeEl = panel.querySelector('.af-close');
+      var titleEl = panel.querySelector('#af-panel-title');
+      var logoSlot = panel.querySelector('#af-panel-logo');
+      if (headEl && e.data.headerBg) headEl.style.background = String(e.data.headerBg);
+      if (headEl && e.data.headerText) headEl.style.color = String(e.data.headerText);
+      if (closeEl && e.data.headerText) closeEl.style.color = String(e.data.headerText);
+      if (titleEl && e.data.title) titleEl.textContent = String(e.data.title);
+      if (logoSlot && e.data.logoUrl) {
+        var img = document.createElement('img');
+        img.className = 'af-head-logo';
+        img.alt = '';
+        img.src = String(e.data.logoUrl);
+        logoSlot.innerHTML = '';
+        logoSlot.appendChild(img);
       }
     }
   });

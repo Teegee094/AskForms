@@ -1,7 +1,7 @@
 import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=17';
 import { icons } from './icons.js?v=8';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
-import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=7';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=8';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
@@ -3302,7 +3302,14 @@ document.addEventListener('click', async (e) => {
     renderDrawer();
     try {
       const res = await api.analyzeWebsiteBrand(urlVal);
-      state.drawer.scanResult = res.brand || null;
+      const scanned = res.brand ? { ...res.brand, url: urlVal } : null;
+      state.drawer.scanResult = scanned;
+      if (scanned) {
+        state.drawer.draftDesign = {
+          ...(state.drawer.draftDesign || state.builderConfig?.design || {}),
+          websiteScan: scanned,
+        };
+      }
       state.drawer.scanning = false;
       renderDrawer();
       showToast('Website design scanned! Click Apply to Form.');
@@ -3315,28 +3322,42 @@ document.addEventListener('click', async (e) => {
   }
 
   const dsPickSwatch = e.target.closest('[data-ds-pick-swatch]');
-  if (dsPickSwatch && state.drawer?.kind === 'design' && state.drawer.scanResult) {
-    state.drawer.scanResult = {
-      ...state.drawer.scanResult,
-      accent_color: dsPickSwatch.getAttribute('data-ds-pick-swatch'),
-    };
-    renderDrawer();
+  if (dsPickSwatch && state.drawer?.kind === 'design') {
+    const curScan = state.drawer.scanResult || state.drawer.draftDesign?.websiteScan || null;
+    if (curScan) {
+      const nextScan = { ...curScan, accent_color: dsPickSwatch.getAttribute('data-ds-pick-swatch') };
+      state.drawer.scanResult = nextScan;
+      state.drawer.draftDesign = {
+        ...(state.drawer.draftDesign || state.builderConfig?.design || {}),
+        websiteScan: nextScan,
+      };
+      renderDrawer();
+    }
     return;
   }
 
   const dsPickLogo = e.target.closest('[data-ds-pick-logo]');
-  if (dsPickLogo && state.drawer?.kind === 'design' && state.drawer.scanResult) {
-    state.drawer.scanResult = {
-      ...state.drawer.scanResult,
-      logo_url: dsPickLogo.getAttribute('data-ds-pick-logo'),
+  if (dsPickLogo && state.drawer?.kind === 'design') {
+    const pickedUrl = dsPickLogo.getAttribute('data-ds-pick-logo') || '';
+    const curScan = state.drawer.scanResult || state.drawer.draftDesign?.websiteScan || null;
+    const nextScan = curScan ? { ...curScan, logo_url: pickedUrl } : null;
+    if (nextScan) state.drawer.scanResult = nextScan;
+    state.drawer.draftDesign = {
+      ...(state.drawer.draftDesign || state.builderConfig?.design || {}),
+      logoUrl: pickedUrl,
+      ...(nextScan ? { websiteScan: nextScan } : {}),
     };
     renderDrawer();
+    showToast('Logo selected! Click Save Design to publish.');
     return;
   }
 
-  if (e.target.closest('[data-ds-apply-scan]') && state.drawer?.kind === 'design' && state.drawer.scanResult) {
-    const b = state.drawer.scanResult;
+  if (e.target.closest('[data-ds-apply-scan]') && state.drawer?.kind === 'design') {
+    const b = state.drawer.scanResult || state.drawer.draftDesign?.websiteScan || null;
+    if (!b) return;
     const baseDraft = state.drawer.draftDesign || { ...(state.builderConfig?.design || {}) };
+    const savedScan = { ...b, url: state.drawer.scanUrl || b.url || '' };
+    state.drawer.scanResult = savedScan;
     state.drawer.draftDesign = {
       ...baseDraft,
       headerColor: b.header_color || b.accent_color || baseDraft.headerColor || '#14383e',
@@ -3352,6 +3373,7 @@ document.addEventListener('click', async (e) => {
       buttonShape: b.button_shape || baseDraft.buttonShape || 'pill',
       fieldRadius: b.field_radius || baseDraft.fieldRadius || 'soft',
       logoUrl: b.logo_url || baseDraft.logoUrl || '',
+      websiteScan: savedScan,
     };
     renderDrawer();
     showToast('Website design applied! Click Save Design to publish.');

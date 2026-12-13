@@ -1236,10 +1236,12 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
   const buttonWidth = design.buttonWidth || workspace.button_width || 'full';
   const labelAlign = design.labelAlign || 'top';
   const formWidth = design.formWidth || 'standard';
+  const savedScan = design.websiteScan && typeof design.websiteScan === 'object' ? design.websiteScan : null;
   const canScanWebsite = drawerCtx.canScanWebsite !== false;
-  const scanUrl = drawerCtx.scanUrl ?? workspace.website_url ?? '';
+  const scanUrl = drawerCtx.scanUrl ?? savedScan?.url ?? workspace.website_url ?? '';
   const scanning = Boolean(drawerCtx.scanning);
-  const scanResult = drawerCtx.scanResult || null;
+  const scanResult = drawerCtx.scanResult || savedScan || null;
+  const activeLogoUrl = design.logoUrl || scanResult?.logo_url || '';
 
   const askformsDefaultPalette = ['#14383e', '#0d262b', '#4fd1c5', '#2c7a7b', '#f7f9fa', '#eef4f6', '#ffffff'];
   const rawPalette =
@@ -1317,14 +1319,18 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
                     : ''
                 }
                 ${
-                  Array.isArray(scanResult.logo_candidates) && scanResult.logo_candidates.length > 1
-                    ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                        ${scanResult.logo_candidates
-                          .slice(0, 4)
-                          .map(
-                            (c) => `<button type="button" data-ds-pick-logo="${escapeHtml(c.url)}" title="${escapeHtml(c.source || 'Logo')}" style="padding:3px 6px;border-radius:7px;border:1.5px solid ${scanResult.logo_url === c.url ? 'var(--brand-petrol)' : 'var(--border)'};background:#ffffff;cursor:pointer;display:inline-flex;align-items:center;"><img src="${escapeHtml(c.url)}" alt="" style="height:20px;max-width:56px;object-fit:contain;display:block;" /></button>`
-                          )
-                          .join('')}
+                  Array.isArray(scanResult.logo_candidates) && scanResult.logo_candidates.length > 0
+                    ? `<div>
+                        <div style="font-size:11px;font-weight:600;color:var(--ink-muted);margin-bottom:5px;">Detected Logos (click to select)</div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          ${scanResult.logo_candidates
+                            .slice(0, 6)
+                            .map((c) => {
+                              const isPicked = activeLogoUrl === c.url;
+                              return `<button type="button" data-ds-pick-logo="${escapeHtml(c.url)}" title="${escapeHtml(c.source || 'Logo')}" style="padding:4px 7px;border-radius:7px;border:2px solid ${isPicked ? 'var(--brand-petrol)' : 'var(--border)'};background:${isPicked ? '#f0fdfa' : '#ffffff'};cursor:pointer;display:inline-flex;align-items:center;gap:4px;"><img src="${escapeHtml(c.url)}" alt="" style="height:22px;max-width:64px;object-fit:contain;display:block;" /></button>`;
+                            })
+                            .join('')}
+                        </div>
                       </div>`
                     : ''
                 }
