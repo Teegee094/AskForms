@@ -1226,6 +1226,10 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
   const inputStyle = design.inputStyle || 'outlined';
   const labelAlign = design.labelAlign || 'top';
   const formWidth = design.formWidth || 'standard';
+  const canScanWebsite = drawerCtx.canScanWebsite !== false;
+  const scanUrl = drawerCtx.scanUrl ?? workspace.website_url ?? '';
+  const scanning = Boolean(drawerCtx.scanning);
+  const scanResult = drawerCtx.scanResult || null;
 
   const tabs = [
     { id: 'colors', label: 'Colors & Themes' },
@@ -1233,9 +1237,67 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
     { id: 'css', label: 'Custom CSS' },
   ];
 
+  const websiteScanHtml = !canScanWebsite
+    ? `<div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-canvas);margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-primary);">Pull Design from Website <span class="tag" style="margin-left:5px;background:#fef3c7;color:#92400e;">Starter+</span></div>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Scan any website URL to match this form's colours, logo, and typography.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-open-upgrade="starter">Upgrade</button>
+      </div>`
+    : `<div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-canvas);margin-bottom:16px;">
+        <div style="font-size:12.5px;font-weight:700;color:var(--ink-primary);margin-bottom:3px;">Pull Design from Website</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:9px;">Scan any website URL to apply its logo, colours, and font style to this form only.</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input class="input" id="ds-scan-url" type="url" value="${escapeHtml(scanUrl)}" placeholder="https://yourwebsite.com.au" style="height:34px;font-size:12.5px;flex:1;" />
+          <button type="button" class="btn btn-secondary btn-sm" data-ds-scan-website="1" ${scanning ? 'disabled' : ''} style="white-space:nowrap;">${scanning ? 'Scanning...' : 'Scan Site'}</button>
+        </div>
+        ${
+          scanResult
+            ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:9px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                    ${scanResult.logo_url ? `<img src="${escapeHtml(scanResult.logo_url)}" alt="" style="width:26px;height:26px;object-fit:contain;border-radius:6px;background:#ffffff;border:1px solid var(--border);padding:2px;" />` : ''}
+                    <div style="min-width:0;">
+                      <div style="font-size:12.5px;font-weight:700;color:var(--ink-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(scanResult.brand_name || 'Website')}</div>
+                      <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(scanResult.font_preset || 'minimal')} &middot; ${escapeHtml(scanResult.radius_preset || 'balanced')}</div>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" data-ds-apply-scan="1">${icons.check} Apply to Form</button>
+                </div>
+                ${
+                  Array.isArray(scanResult.palette) && scanResult.palette.length > 0
+                    ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        ${scanResult.palette
+                          .slice(0, 8)
+                          .map(
+                            (hex) => `<button type="button" data-ds-pick-swatch="${escapeHtml(hex)}" title="Use ${escapeHtml(hex)} as primary accent" style="display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:7px;border:1.5px solid ${String(scanResult.accent_color || '').toLowerCase() === String(hex).toLowerCase() ? 'var(--brand-petrol)' : 'var(--border)'};background:#ffffff;cursor:pointer;font-size:11px;font-family:var(--font-mono);color:var(--ink-secondary);"><span style="width:11px;height:11px;border-radius:3px;background:${escapeHtml(hex)};border:1px solid rgba(0,0,0,0.12);"></span>${escapeHtml(hex)}</button>`
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+                ${
+                  Array.isArray(scanResult.logo_candidates) && scanResult.logo_candidates.length > 1
+                    ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        ${scanResult.logo_candidates
+                          .slice(0, 4)
+                          .map(
+                            (c) => `<button type="button" data-ds-pick-logo="${escapeHtml(c.url)}" title="${escapeHtml(c.source || 'Logo')}" style="padding:3px 6px;border-radius:7px;border:1.5px solid ${scanResult.logo_url === c.url ? 'var(--brand-petrol)' : 'var(--border)'};background:#ffffff;cursor:pointer;display:inline-flex;align-items:center;"><img src="${escapeHtml(c.url)}" alt="" style="height:20px;max-width:56px;object-fit:contain;display:block;" /></button>`
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+              </div>`
+            : ''
+        }
+      </div>`;
+
   let bodyHtml = '';
   if (activeTab === 'colors') {
     bodyHtml = `
+      ${websiteScanHtml}
       <div class="field-group">
         <label class="field-label">Theme Presets</label>
         <div class="theme-preset-grid">

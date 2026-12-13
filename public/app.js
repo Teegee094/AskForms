@@ -1,7 +1,7 @@
 import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=17';
 import { icons } from './icons.js?v=8';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
-import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=5';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=6';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
@@ -2668,7 +2668,11 @@ function renderDrawer() {
       tab: d.tab || 'general',
     });
   } else if (d.kind === 'design') {
-    html = renderDesignDrawer(state.builderConfig || {}, state.workspace || {}, d);
+    const pt = getPlanTierState();
+    html = renderDesignDrawer(state.builderConfig || {}, state.workspace || {}, {
+      ...d,
+      canScanWebsite: Boolean(isDemoMode() || !pt.isHosted || !pt.isFree),
+    });
   } else if (d.kind === 'logic') {
     const fields = state.builderConfig?.fields || [];
     html = renderConditionDrawer(d.draftRule || {}, d.ruleIdx ?? -1, fields, getFormPageCount(fields));
@@ -3260,6 +3264,69 @@ document.addEventListener('click', async (e) => {
       render();
       showToast(err.message || 'Could not analyze that website');
     }
+    return;
+  }
+
+  if (e.target.closest('[data-ds-scan-website]') && state.drawer?.kind === 'design') {
+    const inputEl = document.getElementById('ds-scan-url');
+    const urlVal = String(inputEl?.value || '').trim();
+    if (!urlVal) {
+      showToast('Enter a website URL to scan');
+      inputEl?.focus();
+      return;
+    }
+    state.drawer.scanUrl = urlVal;
+    state.drawer.scanning = true;
+    renderDrawer();
+    try {
+      const res = await api.analyzeWebsiteBrand(urlVal);
+      state.drawer.scanResult = res.brand || null;
+      state.drawer.scanning = false;
+      renderDrawer();
+      showToast('Website design scanned! Click Apply to Form.');
+    } catch (err) {
+      state.drawer.scanning = false;
+      renderDrawer();
+      showToast(err.message || 'Could not scan that website');
+    }
+    return;
+  }
+
+  const dsPickSwatch = e.target.closest('[data-ds-pick-swatch]');
+  if (dsPickSwatch && state.drawer?.kind === 'design' && state.drawer.scanResult) {
+    state.drawer.scanResult = {
+      ...state.drawer.scanResult,
+      accent_color: dsPickSwatch.getAttribute('data-ds-pick-swatch'),
+    };
+    renderDrawer();
+    return;
+  }
+
+  const dsPickLogo = e.target.closest('[data-ds-pick-logo]');
+  if (dsPickLogo && state.drawer?.kind === 'design' && state.drawer.scanResult) {
+    state.drawer.scanResult = {
+      ...state.drawer.scanResult,
+      logo_url: dsPickLogo.getAttribute('data-ds-pick-logo'),
+    };
+    renderDrawer();
+    return;
+  }
+
+  if (e.target.closest('[data-ds-apply-scan]') && state.drawer?.kind === 'design' && state.drawer.scanResult) {
+    const b = state.drawer.scanResult;
+    const baseDraft = state.drawer.draftDesign || { ...(state.builderConfig?.design || {}) };
+    state.drawer.draftDesign = {
+      ...baseDraft,
+      bgColor: b.bg_color || baseDraft.bgColor || '#eef4f6',
+      surfaceColor: b.surface_color || baseDraft.surfaceColor || '#ffffff',
+      accentColor: b.accent_color || baseDraft.accentColor || '#14383e',
+      accentTextColor: b.accent_text_color || baseDraft.accentTextColor || '#ffffff',
+      fontPreset: b.font_preset || baseDraft.fontPreset || 'minimal',
+      radiusPreset: b.radius_preset || baseDraft.radiusPreset || 'balanced',
+      logoUrl: b.logo_url || baseDraft.logoUrl || '',
+    };
+    renderDrawer();
+    showToast('Website design applied! Click Save Design to publish.');
     return;
   }
 
