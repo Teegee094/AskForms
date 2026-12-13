@@ -1,7 +1,7 @@
 import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=17';
 import { icons } from './icons.js?v=8';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
-import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=6';
+import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=7';
 import { getFormPageCount, renderConditionDrawer, renderLogicTab } from './js/logic-ui.js?v=4';
 import { renderDestinationDrawer, renderDestinationsTab, renderEmailsSection, renderIntegrationsSection } from './js/destinations.js?v=5';
 import { PUBLISH_NAV_ITEMS, defaultSampleValueForField, renderPasswordDrawer, renderPublishTab } from './js/publish.js?v=9';
@@ -2776,7 +2776,29 @@ function captureDesignDrawerInputs() {
   if (!formEl || !d || d.kind !== 'design') return;
   d.draftDesign = d.draftDesign || {};
   const fd = new FormData(formEl);
-  ['bgColor', 'surfaceColor', 'accentColor', 'accentTextColor', 'formWidth', 'inputStyle', 'labelAlign', 'fontPreset', 'radiusPreset', 'logoUrl', 'customCss'].forEach((k) => {
+  [
+    'headerColor',
+    'headerTextColor',
+    'bgColor',
+    'surfaceColor',
+    'fieldColor',
+    'accentColor',
+    'accentTextColor',
+    'formWidth',
+    'inputStyle',
+    'fieldRadius',
+    'fieldDensity',
+    'buttonShape',
+    'buttonStyle',
+    'buttonWidth',
+    'labelAlign',
+    'fontPreset',
+    'headingWeight',
+    'typeScale',
+    'radiusPreset',
+    'logoUrl',
+    'customCss',
+  ].forEach((k) => {
     if (fd.has(k)) d.draftDesign[k] = String(fd.get(k) || '').trim();
   });
 }
@@ -3317,16 +3339,35 @@ document.addEventListener('click', async (e) => {
     const baseDraft = state.drawer.draftDesign || { ...(state.builderConfig?.design || {}) };
     state.drawer.draftDesign = {
       ...baseDraft,
-      bgColor: b.bg_color || baseDraft.bgColor || '#eef4f6',
-      surfaceColor: b.surface_color || baseDraft.surfaceColor || '#ffffff',
+      headerColor: b.header_color || b.accent_color || baseDraft.headerColor || '#14383e',
+      headerTextColor: b.header_text_color || baseDraft.headerTextColor || '#ffffff',
       accentColor: b.accent_color || baseDraft.accentColor || '#14383e',
       accentTextColor: b.accent_text_color || baseDraft.accentTextColor || '#ffffff',
+      fieldColor: b.field_color || baseDraft.fieldColor || '#ffffff',
+      surfaceColor: b.surface_color || baseDraft.surfaceColor || '#ffffff',
+      bgColor: b.bg_color || baseDraft.bgColor || '#eef4f6',
+      brandPalette: Array.isArray(b.palette) ? b.palette : baseDraft.brandPalette || [],
       fontPreset: b.font_preset || baseDraft.fontPreset || 'minimal',
       radiusPreset: b.radius_preset || baseDraft.radiusPreset || 'balanced',
+      buttonShape: b.button_shape || baseDraft.buttonShape || 'pill',
+      fieldRadius: b.field_radius || baseDraft.fieldRadius || 'soft',
       logoUrl: b.logo_url || baseDraft.logoUrl || '',
     };
     renderDrawer();
     showToast('Website design applied! Click Save Design to publish.');
+    return;
+  }
+
+  const dsPresetBtn = e.target.closest('[data-ds-preset-target]');
+  if (dsPresetBtn && state.drawer?.kind === 'design') {
+    const targetId = dsPresetBtn.getAttribute('data-ds-preset-target');
+    const hex = dsPresetBtn.getAttribute('data-ds-preset-hex');
+    const hexEl = document.getElementById(targetId);
+    const pickerEl = document.getElementById(`${targetId}-picker`);
+    if (hexEl && hex) hexEl.value = hex;
+    if (pickerEl && hex) pickerEl.value = hex;
+    captureDesignDrawerInputs();
+    renderDrawer();
     return;
   }
 
@@ -4547,6 +4588,23 @@ document.addEventListener('change', async (e) => {
   if (e.target.id === 'cf-tpl-industry') {
     state.createTemplateIndustry = e.target.value || 'all';
     renderDrawer();
+    return;
+  }
+
+  if (e.target.id === 'ds-logo-file' && e.target.files?.[0]) {
+    const file = e.target.files[0];
+    if (file.size > 512 * 1024) {
+      showToast('Logo image must be under 512 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const urlInput = document.getElementById('ds-logo');
+      if (urlInput) urlInput.value = String(reader.result || '');
+      captureDesignDrawerInputs();
+      showToast('Logo attached! Click Save Design to publish.');
+    };
+    reader.readAsDataURL(file);
     return;
   }
 

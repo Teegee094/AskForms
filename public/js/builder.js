@@ -1217,13 +1217,23 @@ export function renderFieldDrawer(fields, drawerCtx) {
 export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
   const activeTab = drawerCtx.tab || 'colors';
   const design = drawerCtx.draftDesign || cfg.design || {};
-  const bg = design.bgColor || workspace.bg_color || '#eef4f6';
-  const surface = design.surfaceColor || workspace.surface_color || '#ffffff';
+  const headerBg = design.headerColor || workspace.header_color || design.accentColor || workspace.accent_color || '#14383e';
+  const headerText = design.headerTextColor || workspace.header_text_color || '#ffffff';
   const accent = design.accentColor || workspace.accent_color || '#14383e';
   const accentText = design.accentTextColor || workspace.accent_text_color || '#ffffff';
+  const fieldBg = design.fieldColor || workspace.field_color || '#ffffff';
+  const surface = design.surfaceColor || workspace.surface_color || '#ffffff';
+  const bg = design.bgColor || workspace.bg_color || '#eef4f6';
   const fontPreset = design.fontPreset || workspace.font_preset || 'minimal';
+  const headingWeight = String(design.headingWeight || workspace.heading_weight || '700');
+  const typeScale = design.typeScale || workspace.type_scale || 'standard';
   const radiusPreset = design.radiusPreset || workspace.radius_preset || 'balanced';
-  const inputStyle = design.inputStyle || 'outlined';
+  const inputStyle = design.inputStyle || workspace.input_style || 'outlined';
+  const fieldRadius = design.fieldRadius || workspace.field_radius || 'soft';
+  const fieldDensity = design.fieldDensity || workspace.field_density || 'standard';
+  const buttonShape = design.buttonShape || workspace.button_shape || 'pill';
+  const buttonStyle = design.buttonStyle || workspace.button_style || 'solid';
+  const buttonWidth = design.buttonWidth || workspace.button_width || 'full';
   const labelAlign = design.labelAlign || 'top';
   const formWidth = design.formWidth || 'standard';
   const canScanWebsite = drawerCtx.canScanWebsite !== false;
@@ -1231,9 +1241,38 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
   const scanning = Boolean(drawerCtx.scanning);
   const scanResult = drawerCtx.scanResult || null;
 
+  const askformsDefaultPalette = ['#14383e', '#0d262b', '#4fd1c5', '#2c7a7b', '#f7f9fa', '#eef4f6', '#ffffff'];
+  const rawPalette =
+    (Array.isArray(scanResult?.palette) && scanResult.palette.length > 0 ? scanResult.palette : null) ||
+    (Array.isArray(design.brandPalette) && design.brandPalette.length > 0 ? design.brandPalette : null) ||
+    (Array.isArray(workspace.brand_palette) && workspace.brand_palette.length > 0 ? workspace.brand_palette : null);
+  const presetSwatches = Array.from(
+    new Set(
+      (rawPalette ? [...rawPalette, '#ffffff', '#0f172a'] : askformsDefaultPalette)
+        .map((c) => String(c || '').trim().toLowerCase())
+        .filter((c) => /^#[0-9a-f]{6}$/.test(c))
+    )
+  ).slice(0, 8);
+
+  const renderColorControl = (id, name, label, effectiveVal, explicitVal) => `
+    <div class="field-group" style="margin-bottom:0;">
+      <label class="field-label" for="${id}">${escapeHtml(label)}</label>
+      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:6px;">
+        ${presetSwatches
+          .map(
+            (hex) => `<button type="button" data-ds-preset-target="${id}" data-ds-preset-hex="${escapeHtml(hex)}" title="Use ${escapeHtml(hex)}" style="width:17px;height:17px;border-radius:5px;background:${escapeHtml(hex)};border:${String(effectiveVal).toLowerCase() === hex ? '2px solid var(--brand-petrol)' : '1px solid rgba(15,23,42,0.22)'};padding:0;cursor:pointer;flex-shrink:0;"></button>`
+          )
+          .join('')}
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="color" id="${id}-picker" value="${escapeHtml(effectiveVal)}" data-sync-color="${id}" style="width:32px;height:32px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer;padding:1px;flex-shrink:0;" />
+        <input class="input mono" id="${id}" name="${name}" value="${escapeHtml(explicitVal || '')}" placeholder="${escapeHtml(effectiveVal)}" style="height:32px;font-size:12px;" />
+      </div>
+    </div>`;
+
   const tabs = [
-    { id: 'colors', label: 'Colors & Themes' },
-    { id: 'styles', label: 'Styles & Layout' },
+    { id: 'colors', label: 'Colors & Website' },
+    { id: 'styles', label: 'Type, Fields & Buttons' },
     { id: 'css', label: 'Custom CSS' },
   ];
 
@@ -1247,7 +1286,7 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
       </div>`
     : `<div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-canvas);margin-bottom:16px;">
         <div style="font-size:12.5px;font-weight:700;color:var(--ink-primary);margin-bottom:3px;">Pull Design from Website</div>
-        <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:9px;">Scan any website URL to apply its logo, colours, and font style to this form only.</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:9px;">Scan any website URL to pull recommended colours for header, buttons, fields, canvas, logo, and fonts for this form only.</div>
         <div style="display:flex;gap:8px;align-items:center;">
           <input class="input" id="ds-scan-url" type="url" value="${escapeHtml(scanUrl)}" placeholder="https://yourwebsite.com.au" style="height:34px;font-size:12.5px;flex:1;" />
           <button type="button" class="btn btn-secondary btn-sm" data-ds-scan-website="1" ${scanning ? 'disabled' : ''} style="white-space:nowrap;">${scanning ? 'Scanning...' : 'Scan Site'}</button>
@@ -1260,7 +1299,7 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
                     ${scanResult.logo_url ? `<img src="${escapeHtml(scanResult.logo_url)}" alt="" style="width:26px;height:26px;object-fit:contain;border-radius:6px;background:#ffffff;border:1px solid var(--border);padding:2px;" />` : ''}
                     <div style="min-width:0;">
                       <div style="font-size:12.5px;font-weight:700;color:var(--ink-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(scanResult.brand_name || 'Website')}</div>
-                      <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(scanResult.font_preset || 'minimal')} &middot; ${escapeHtml(scanResult.radius_preset || 'balanced')}</div>
+                      <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(scanResult.font_preset || 'minimal')} &middot; ${escapeHtml(scanResult.button_shape || 'pill')}</div>
                     </div>
                   </div>
                   <button type="button" class="btn btn-primary btn-sm" data-ds-apply-scan="1">${icons.check} Apply to Form</button>
@@ -1299,7 +1338,7 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
     bodyHtml = `
       ${websiteScanHtml}
       <div class="field-group">
-        <label class="field-label">Theme Presets</label>
+        <label class="field-label">Quick Theme Presets</label>
         <div class="theme-preset-grid">
           ${DESIGN_THEME_PRESETS.map(
             (p) => `
@@ -1311,91 +1350,144 @@ export function renderDesignDrawer(cfg = {}, workspace = {}, drawerCtx = {}) {
         </div>
       </div>
 
-      <div class="form-grid-2" style="margin-top:16px;">
-        <div class="field-group">
-          <label class="field-label" for="ds-bg">Page Canvas</label>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input type="color" value="${escapeHtml(bg)}" data-sync-color="ds-bg" style="width:36px;height:36px;border:0;background:transparent;cursor:pointer;" />
-            <input class="input mono" id="ds-bg" name="bgColor" value="${escapeHtml(design.bgColor || '')}" placeholder="${escapeHtml(bg)}" />
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="ds-surface">Form Surface</label>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input type="color" value="${escapeHtml(surface)}" data-sync-color="ds-surface" style="width:36px;height:36px;border:0;background:transparent;cursor:pointer;" />
-            <input class="input mono" id="ds-surface" name="surfaceColor" value="${escapeHtml(design.surfaceColor || '')}" placeholder="${escapeHtml(surface)}" />
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="ds-accent">Primary / Button Color</label>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input type="color" value="${escapeHtml(accent)}" data-sync-color="ds-accent" style="width:36px;height:36px;border:0;background:transparent;cursor:pointer;" />
-            <input class="input mono" id="ds-accent" name="accentColor" value="${escapeHtml(design.accentColor || '')}" placeholder="${escapeHtml(accent)}" />
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="ds-accent-text">Button Text Color</label>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input type="color" value="${escapeHtml(accentText)}" data-sync-color="ds-accent-text" style="width:36px;height:36px;border:0;background:transparent;cursor:pointer;" />
-            <input class="input mono" id="ds-accent-text" name="accentTextColor" value="${escapeHtml(design.accentTextColor || '')}" placeholder="${escapeHtml(accentText)}" />
-          </div>
-        </div>
+      <div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        ${renderColorControl('ds-header', 'headerColor', 'Header Colour', headerBg, design.headerColor)}
+        ${renderColorControl('ds-header-text', 'headerTextColor', 'Header Font', headerText, design.headerTextColor)}
+        ${renderColorControl('ds-accent', 'accentColor', 'Button Colour', accent, design.accentColor)}
+        ${renderColorControl('ds-accent-text', 'accentTextColor', 'Button Font', accentText, design.accentTextColor)}
+        ${renderColorControl('ds-field', 'fieldColor', 'Field Fill', fieldBg, design.fieldColor)}
+        ${renderColorControl('ds-surface', 'surfaceColor', 'Form Surface', surface, design.surfaceColor)}
+        ${renderColorControl('ds-bg', 'bgColor', 'Page Canvas', bg, design.bgColor)}
       </div>
     `;
   } else if (activeTab === 'styles') {
     bodyHtml = `
-      <div class="field-group">
-        <label class="field-label">Form Width</label>
-        <div class="seg-control">
-          <button type="button" class="seg-btn ${formWidth === 'compact' ? 'active' : ''}" data-ds-seg="formWidth:compact">Compact</button>
-          <button type="button" class="seg-btn ${formWidth === 'standard' ? 'active' : ''}" data-ds-seg="formWidth:standard">Standard</button>
-          <button type="button" class="seg-btn ${formWidth === 'wide' ? 'active' : ''}" data-ds-seg="formWidth:wide">Wide</button>
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div style="padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+          <div style="font-size:12px;font-weight:700;color:var(--ink-primary);margin-bottom:10px;">Typography</div>
+          <div class="form-grid-2">
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="ds-font">Font Family</label>
+              <select class="select" id="ds-font" name="fontPreset">
+                <option value="minimal" ${fontPreset === 'minimal' ? 'selected' : ''}>Minimal (Inter)</option>
+                <option value="modern" ${fontPreset === 'modern' ? 'selected' : ''}>Modern (Plus Jakarta)</option>
+                <option value="geometric" ${fontPreset === 'geometric' ? 'selected' : ''}>Geometric (DM Sans)</option>
+                <option value="editorial" ${fontPreset === 'editorial' ? 'selected' : ''}>Editorial (Newsreader)</option>
+                <option value="classic" ${fontPreset === 'classic' ? 'selected' : ''}>Classic Serif</option>
+                <option value="technical" ${fontPreset === 'technical' ? 'selected' : ''}>Technical (Mono)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="ds-heading-weight">Heading Weight</label>
+              <select class="select" id="ds-heading-weight" name="headingWeight">
+                <option value="600" ${headingWeight === '600' ? 'selected' : ''}>Semibold (600)</option>
+                <option value="700" ${headingWeight === '700' ? 'selected' : ''}>Bold (700)</option>
+                <option value="800" ${headingWeight === '800' ? 'selected' : ''}>Extra Bold (800)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-group" style="margin:10px 0 0;">
+            <label class="field-label">Type Scale</label>
+            <div class="seg-control">
+              <button type="button" class="seg-btn ${typeScale === 'compact' ? 'active' : ''}" data-ds-seg="typeScale:compact">Compact</button>
+              <button type="button" class="seg-btn ${typeScale === 'standard' ? 'active' : ''}" data-ds-seg="typeScale:standard">Standard</button>
+              <button type="button" class="seg-btn ${typeScale === 'comfortable' ? 'active' : ''}" data-ds-seg="typeScale:comfortable">Comfortable</button>
+            </div>
+            <input type="hidden" name="typeScale" value="${escapeHtml(typeScale)}" />
+          </div>
         </div>
-        <input type="hidden" name="formWidth" value="${escapeHtml(formWidth)}" />
-      </div>
 
-      <div class="field-group">
-        <label class="field-label">Input Style</label>
-        <div class="seg-control">
-          <button type="button" class="seg-btn ${inputStyle === 'outlined' ? 'active' : ''}" data-ds-seg="inputStyle:outlined">Outlined</button>
-          <button type="button" class="seg-btn ${inputStyle === 'filled' ? 'active' : ''}" data-ds-seg="inputStyle:filled">Filled</button>
-          <button type="button" class="seg-btn ${inputStyle === 'underline' ? 'active' : ''}" data-ds-seg="inputStyle:underline">Underline</button>
+        <div style="padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+          <div style="font-size:12px;font-weight:700;color:var(--ink-primary);margin-bottom:10px;">Fields &amp; Layout</div>
+          <div class="field-group">
+            <label class="field-label">Input Style</label>
+            <div class="seg-control">
+              <button type="button" class="seg-btn ${inputStyle === 'outlined' ? 'active' : ''}" data-ds-seg="inputStyle:outlined">Outlined</button>
+              <button type="button" class="seg-btn ${inputStyle === 'filled' ? 'active' : ''}" data-ds-seg="inputStyle:filled">Filled</button>
+              <button type="button" class="seg-btn ${inputStyle === 'underline' ? 'active' : ''}" data-ds-seg="inputStyle:underline">Underline</button>
+            </div>
+            <input type="hidden" name="inputStyle" value="${escapeHtml(inputStyle)}" />
+          </div>
+          <div class="form-grid-2">
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="ds-field-radius">Field Corners</label>
+              <select class="select" id="ds-field-radius" name="fieldRadius">
+                <option value="sharp" ${fieldRadius === 'sharp' ? 'selected' : ''}>Sharp (4px)</option>
+                <option value="soft" ${fieldRadius === 'soft' ? 'selected' : ''}>Soft (8px)</option>
+                <option value="rounded" ${fieldRadius === 'rounded' ? 'selected' : ''}>Rounded (14px)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="ds-field-density">Field Spacing</label>
+              <select class="select" id="ds-field-density" name="fieldDensity">
+                <option value="compact" ${fieldDensity === 'compact' ? 'selected' : ''}>Compact</option>
+                <option value="standard" ${fieldDensity === 'standard' ? 'selected' : ''}>Standard</option>
+                <option value="spacious" ${fieldDensity === 'spacious' ? 'selected' : ''}>Spacious</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2" style="margin-top:10px;">
+            <div class="field-group" style="margin:0;">
+              <label class="field-label">Form Width</label>
+              <div class="seg-control">
+                <button type="button" class="seg-btn ${formWidth === 'compact' ? 'active' : ''}" data-ds-seg="formWidth:compact">Compact</button>
+                <button type="button" class="seg-btn ${formWidth === 'standard' ? 'active' : ''}" data-ds-seg="formWidth:standard">Std</button>
+                <button type="button" class="seg-btn ${formWidth === 'wide' ? 'active' : ''}" data-ds-seg="formWidth:wide">Wide</button>
+              </div>
+              <input type="hidden" name="formWidth" value="${escapeHtml(formWidth)}" />
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label class="field-label">Label Position</label>
+              <div class="seg-control cols-2">
+                <button type="button" class="seg-btn ${labelAlign === 'top' ? 'active' : ''}" data-ds-seg="labelAlign:top">Top</button>
+                <button type="button" class="seg-btn ${labelAlign === 'left' ? 'active' : ''}" data-ds-seg="labelAlign:left">Left</button>
+              </div>
+              <input type="hidden" name="labelAlign" value="${escapeHtml(labelAlign)}" />
+            </div>
+          </div>
         </div>
-        <input type="hidden" name="inputStyle" value="${escapeHtml(inputStyle)}" />
-      </div>
 
-      <div class="field-group">
-        <label class="field-label">Question Label Alignment</label>
-        <div class="seg-control cols-2">
-          <button type="button" class="seg-btn ${labelAlign === 'top' ? 'active' : ''}" data-ds-seg="labelAlign:top">Top Stacked</button>
-          <button type="button" class="seg-btn ${labelAlign === 'left' ? 'active' : ''}" data-ds-seg="labelAlign:left">Left Inline</button>
+        <div style="padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+          <div style="font-size:12px;font-weight:700;color:var(--ink-primary);margin-bottom:10px;">Buttons</div>
+          <div class="form-grid-2">
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="ds-btn-shape">Button Shape</label>
+              <select class="select" id="ds-btn-shape" name="buttonShape">
+                <option value="sharp" ${buttonShape === 'sharp' ? 'selected' : ''}>Sharp (4px)</option>
+                <option value="rounded" ${buttonShape === 'rounded' ? 'selected' : ''}>Rounded (10px)</option>
+                <option value="pill" ${buttonShape === 'pill' ? 'selected' : ''}>Pill (Full)</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="ds-btn-style">Button Style</label>
+              <select class="select" id="ds-btn-style" name="buttonStyle">
+                <option value="solid" ${buttonStyle === 'solid' ? 'selected' : ''}>Solid Fill</option>
+                <option value="outline" ${buttonStyle === 'outline' ? 'selected' : ''}>Outline</option>
+                <option value="soft" ${buttonStyle === 'soft' ? 'selected' : ''}>Soft Tint</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-group" style="margin:10px 0 0;">
+            <label class="field-label">Button Width</label>
+            <div class="seg-control cols-2">
+              <button type="button" class="seg-btn ${buttonWidth === 'full' ? 'active' : ''}" data-ds-seg="buttonWidth:full">Full Width</button>
+              <button type="button" class="seg-btn ${buttonWidth === 'auto' ? 'active' : ''}" data-ds-seg="buttonWidth:auto">Auto Fit</button>
+            </div>
+            <input type="hidden" name="buttonWidth" value="${escapeHtml(buttonWidth)}" />
+          </div>
         </div>
-        <input type="hidden" name="labelAlign" value="${escapeHtml(labelAlign)}" />
-      </div>
 
-      <div class="form-grid-2">
-        <div class="field-group">
-          <label class="field-label" for="ds-font">Typography Preset</label>
-          <select class="select" id="ds-font" name="fontPreset">
-            <option value="minimal" ${fontPreset === 'minimal' ? 'selected' : ''}>Minimal (Inter)</option>
-            <option value="modern" ${fontPreset === 'modern' ? 'selected' : ''}>Modern (Plus Jakarta)</option>
-            <option value="editorial" ${fontPreset === 'editorial' ? 'selected' : ''}>Editorial (Newsreader)</option>
-            <option value="bold" ${fontPreset === 'bold' ? 'selected' : ''}>Geometric (Manrope)</option>
-          </select>
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="ds-logo">Form Logo Override (Optional)</label>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+              Upload
+              <input type="file" id="ds-logo-file" accept="image/svg+xml,image/png,image/jpeg,image/webp" style="display:none;" />
+            </label>
+            <input class="input mono" id="ds-logo" name="logoUrl" value="${escapeHtml(design.logoUrl || '')}" placeholder="https://yourdomain.com/logo.png" style="flex:1;min-width:160px;" />
+          </div>
+          <input type="hidden" name="radiusPreset" value="${escapeHtml(radiusPreset)}" />
         </div>
-        <div class="field-group">
-          <label class="field-label" for="ds-radius">Corner Roundness</label>
-          <select class="select" id="ds-radius" name="radiusPreset">
-            <option value="sharp" ${radiusPreset === 'sharp' ? 'selected' : ''}>Sharp (6-8px)</option>
-            <option value="balanced" ${radiusPreset === 'balanced' ? 'selected' : ''}>Balanced (10-16px)</option>
-            <option value="soft" ${radiusPreset === 'soft' ? 'selected' : ''}>Soft (12-24px)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="field-group">
-        <label class="field-label" for="ds-logo">Form Logo Override URL (Optional)</label>
-        <input class="input mono" id="ds-logo" name="logoUrl" type="url" value="${escapeHtml(design.logoUrl || '')}" placeholder="https://yourdomain.com/logo.png" />
       </div>
     `;
   } else {
