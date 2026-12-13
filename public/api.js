@@ -451,6 +451,20 @@ export const api = {
     IS_DEMO_MODE
       ? Promise.reject(new Error('Billing portal is not available in Demo Studio.'))
       : request('/api/billing/portal', { method: 'POST', body: '{}' }),
+  renameProject: (from, to) => {
+    if (IS_DEMO_MODE) {
+      const s = loadDemoState();
+      const cleanFrom = String(from || '').trim();
+      const cleanTo = String(to || '').trim();
+      for (const f of s.forms || []) {
+        const cur = String(f.client_name || 'Website').trim() || 'Website';
+        if (cur === cleanFrom) f.client_name = cleanTo;
+      }
+      saveDemoState(s);
+      return Promise.resolve({ ok: true, from: cleanFrom, to: cleanTo });
+    }
+    return request('/api/projects/rename', { method: 'POST', body: JSON.stringify({ from, to }) });
+  },
   superAdminUpdatePlan: (accountId, payload) =>
     IS_DEMO_MODE
       ? Promise.reject(new Error('Not available'))

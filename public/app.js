@@ -1,4 +1,4 @@
-import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=17';
+import { api, copyText, escapeHtml, formatRelativeTime, isDemoMode } from './api.js?v=18';
 import { icons } from './icons.js?v=8';
 import { DESIGN_THEME_PRESETS, FORM_TEMPLATES, GOOGLE_SHEETS_APPS_SCRIPT, PREDEFINED_OPTION_SETS, TEMPLATE_INDUSTRIES, buildNewField } from './js/catalog.js?v=3';
 import { buildClientPreviewDoc, renderBuilderTab, renderDesignDrawer, renderElementsSidebarHtml, renderFieldDrawer } from './js/builder.js?v=8';
@@ -745,10 +745,15 @@ function renderSidebar() {
             const hasActive = items.some((f) => state.view === 'form' && f.id === state.selectedFormId);
             return `
               <div class="project-group ${isCollapsed ? 'collapsed' : ''} ${hasActive ? 'has-active' : ''}">
-                <button type="button" class="project-group-header" data-toggle-project="${escapeHtml(project)}">
-                  <span class="project-group-name">${escapeHtml(project)}</span>
-                  <span class="project-caret">${icons.chevron}</span>
-                </button>
+                <div style="display:flex;align-items:center;gap:2px;">
+                  <button type="button" class="project-group-header" data-toggle-project="${escapeHtml(project)}" style="flex:1;min-width:0;">
+                    <span class="project-group-name">${escapeHtml(project)}</span>
+                    <span class="project-caret">${icons.chevron}</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-rename-project="${escapeHtml(project)}" title="Rename project" aria-label="Rename ${escapeHtml(project)}" style="width:24px;height:24px;padding:0;justify-content:center;color:var(--ink-faint);flex-shrink:0;">
+                    ${icons.pen}
+                  </button>
+                </div>
                 <ul class="project-forms">
                   ${items
                     .map((f) => {
@@ -2649,6 +2654,36 @@ function renderProfileDrawer() {
   `;
 }
 
+function renderRenameProjectDrawer(projectName) {
+  const cur = String(projectName || '').trim() || 'Website';
+  const count = (state.forms || []).filter((f) => (String(f.client_name || 'Website').trim() || 'Website') === cur).length;
+  return `
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Rename Project</h2>
+        <p class="drawer-subtitle">Updates ${count} ${count === 1 ? 'form' : 'forms'} in this project folder.</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-drawer" aria-label="Close">${icons.close}</button>
+    </div>
+    <form id="drawer-rename-project-form" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="drawer-body" style="display:flex;flex-direction:column;gap:14px;">
+        <input type="hidden" name="from" value="${escapeHtml(cur)}" />
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="rp-to">New Project Name</label>
+          <input class="input" id="rp-to" name="to" value="${escapeHtml(cur)}" maxlength="80" required autofocus />
+        </div>
+        <div style="font-size:12.5px;color:var(--ink-muted);line-height:1.5;">
+          All forms currently grouped under <strong>${escapeHtml(cur)}</strong> will move to the new project name (including any Contact Hub category grouping).
+        </div>
+      </div>
+      <div class="drawer-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="close-drawer">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">${icons.check} Rename Project</button>
+      </div>
+    </form>
+  `;
+}
+
 function renderDrawer() {
   const d = state.drawer;
   if (!d) {
@@ -2661,6 +2696,8 @@ function renderDrawer() {
     html = renderCreateFormDrawer(d.presetClient || '');
   } else if (d.kind === 'profile') {
     html = renderProfileDrawer();
+  } else if (d.kind === 'rename-project') {
+    html = renderRenameProjectDrawer(d.project);
   } else if (d.kind === 'field') {
     html = renderFieldDrawer(state.builderConfig?.fields || [], {
       fieldIndex: d.fieldIdx,
@@ -2707,7 +2744,7 @@ function renderDrawer() {
   const prevScrollTop = prevDrawerKind === d.kind ? (els.drawer.querySelector('.drawer-body')?.scrollTop || 0) : 0;
   els.drawer.setAttribute('data-drawer-kind', d.kind || '');
   els.drawer.innerHTML = html;
-  els.drawer.classList.toggle('drawer-upgrade', d.kind === 'upgrade' || d.kind === 'profile');
+  els.drawer.classList.toggle('drawer-upgrade', d.kind === 'upgrade' || d.kind === 'profile' || d.kind === 'rename-project');
   els.drawer.classList.toggle('drawer-upgrade-checkout', d.kind === 'upgrade' && d.step === 'checkout');
   els.drawerBackdrop.classList.remove('hidden');
   els.drawer.classList.remove('hidden');
@@ -3117,6 +3154,14 @@ function render() {
 // EVENTS: CLICK DELEGATION
 // ============================================================
 document.addEventListener('click', async (e) => {
+  const renameProjBtn = e.target.closest('[data-rename-project]');
+  if (renameProjBtn) {
+    e.stopPropagation();
+    const project = renameProjBtn.getAttribute('data-rename-project');
+    if (project) openDrawer({ kind: 'rename-project', project });
+    return;
+  }
+
   const billingPortalBtn = e.target.closest('[data-open-billing-portal]');
   if (billingPortalBtn) {
     billingPortalBtn.disabled = true;
@@ -5169,6 +5214,36 @@ document.addEventListener('submit', async (e) => {
       showToast('Hosted URL slug updated');
     } catch (err) {
       showToast(err.message);
+    }
+    return;
+  }
+
+  if (formEl.id === 'drawer-rename-project-form') {
+    e.preventDefault();
+    const fd = new FormData(formEl);
+    const fromName = String(fd.get('from') || '').trim();
+    const toName = String(fd.get('to') || '').trim();
+    if (!toName) {
+      showToast('Enter a project name.');
+      return;
+    }
+    if (fromName === toName) {
+      closeDrawer();
+      return;
+    }
+    try {
+      await api.renameProject(fromName, toName);
+      if (state.projectFilter === fromName) state.projectFilter = toName;
+      if (state.collapsedProjects.has(fromName)) {
+        state.collapsedProjects.delete(fromName);
+        state.collapsedProjects.add(toName);
+      }
+      await refreshBootstrap();
+      closeDrawer();
+      render();
+      showToast(`Project renamed to "${toName}"`);
+    } catch (err) {
+      showToast(err.message || 'Unable to rename project');
     }
     return;
   }

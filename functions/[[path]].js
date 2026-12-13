@@ -3336,6 +3336,27 @@ export async function onRequest(context) {
     return jsonResp(200, { removed: true, workspace: sanitizeWorkspaceForClient(await getWorkspace(db, '', env)) });
   }
 
+  if (pathname === '/api/projects/rename' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const fromName = String(body.from || '').trim().slice(0, 80);
+    const toName = String(body.to || '').trim().slice(0, 80);
+    if (!fromName || !toName) {
+      return jsonResp(400, { error: 'Both current and new project names are required.' });
+    }
+    if (tenantAccountId !== null) {
+      await db
+        .prepare("UPDATE forms SET client_name = ? WHERE account_id = ? AND TRIM(COALESCE(NULLIF(client_name, ''), 'Website')) = ?")
+        .bind(toName, tenantAccountId, fromName)
+        .run();
+    } else {
+      await db
+        .prepare("UPDATE forms SET client_name = ? WHERE TRIM(COALESCE(NULLIF(client_name, ''), 'Website')) = ?")
+        .bind(toName, fromName)
+        .run();
+    }
+    return jsonResp(200, { ok: true, from: fromName, to: toName });
+  }
+
   if (pathname === '/api/forms' && method === 'GET') {
     return jsonResp(200, {
       forms: await listFormsWithCounts(db, tenantAccountId),
