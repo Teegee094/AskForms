@@ -2703,12 +2703,19 @@ function renderDrawer() {
     return;
   }
 
+  const prevDrawerKind = els.drawer.getAttribute('data-drawer-kind') || '';
+  const prevScrollTop = prevDrawerKind === d.kind ? (els.drawer.querySelector('.drawer-body')?.scrollTop || 0) : 0;
+  els.drawer.setAttribute('data-drawer-kind', d.kind || '');
   els.drawer.innerHTML = html;
   els.drawer.classList.toggle('drawer-upgrade', d.kind === 'upgrade' || d.kind === 'profile');
   els.drawer.classList.toggle('drawer-upgrade-checkout', d.kind === 'upgrade' && d.step === 'checkout');
   els.drawerBackdrop.classList.remove('hidden');
   els.drawer.classList.remove('hidden');
   els.drawer.setAttribute('aria-hidden', 'false');
+  if (prevScrollTop > 0) {
+    const nextBody = els.drawer.querySelector('.drawer-body');
+    if (nextBody) nextBody.scrollTop = prevScrollTop;
+  }
 
   if (d.kind === 'upgrade') {
     wireUpgradeDrawerEvents(d);
@@ -3383,13 +3390,19 @@ document.addEventListener('click', async (e) => {
   const dsPresetBtn = e.target.closest('[data-ds-preset-target]');
   if (dsPresetBtn && state.drawer?.kind === 'design') {
     const targetId = dsPresetBtn.getAttribute('data-ds-preset-target');
-    const hex = dsPresetBtn.getAttribute('data-ds-preset-hex');
+    const hex = String(dsPresetBtn.getAttribute('data-ds-preset-hex') || '').toLowerCase();
     const hexEl = document.getElementById(targetId);
     const pickerEl = document.getElementById(`${targetId}-picker`);
     if (hexEl && hex) hexEl.value = hex;
     if (pickerEl && hex) pickerEl.value = hex;
+    const group = dsPresetBtn.parentElement;
+    if (group) {
+      group.querySelectorAll('[data-ds-preset-target]').forEach((btn) => {
+        const bHex = String(btn.getAttribute('data-ds-preset-hex') || '').toLowerCase();
+        btn.style.border = bHex === hex ? '2px solid var(--brand-petrol)' : '1px solid rgba(15,23,42,0.22)';
+      });
+    }
     captureDesignDrawerInputs();
-    renderDrawer();
     return;
   }
 
